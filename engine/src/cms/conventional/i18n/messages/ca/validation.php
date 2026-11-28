@@ -28,7 +28,7 @@ return [
     'validation.name_pair' => 'Cal introduir tots dos noms per a aquest idioma o deixar-los buits.',
     'validation.term.limit' => 'Cal eliminar una selecció abans de crear un altre terme.',
     'validation.term.label' => 'El terme nou necessita una etiqueta vàlida en cada idioma.',
-    'validation.layout.image_not_ready' => 'Cal triar una imatge a punt de la biblioteca de mitjans',
+    'validation.layout.image_not_ready' => 'Cal triar una imatge preparada de la biblioteca de mitjans',
     'validation.layout.row_required' => 'Cal afegir almenys una fila a la composició',
     'validation.layout.undo_invalid' => 'La composició per desfer no és vàlida.',
     'validation.rich.locales' => 'Els idiomes del text enriquit no són vàlids',

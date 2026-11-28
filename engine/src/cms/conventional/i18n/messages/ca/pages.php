@@ -55,7 +55,7 @@ return [
     'preview.list.title' => 'Previsualitzacions',
     'preview.list.lede' => 'Mira la web tal com es publicaria.',
     'preview.what' => 'Què previsualitzar',
-    'preview.what.ready' => 'Contingut marcat a punt',
+    'preview.what.ready' => 'Contingut preparat per publicar',
     'preview.what.ready_help' => 'El que sortiria a la web en publicar.',
     'preview.what.drafts' => 'Tot, esborranys inclosos',
     'preview.what.drafts_help' => 'Només per revisar; no es pot publicar.',

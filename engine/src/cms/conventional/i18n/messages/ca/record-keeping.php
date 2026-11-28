@@ -5,9 +5,9 @@ declare(strict_types=1);
 return [
     'client.keep.saving' => 'Desant',
     'client.keep.saved' => 'Desat a les {time}',
-    'client.keep.state.draft' => 'No entra a cap publicació fins que es marqui com a punt.',
+    'client.keep.state.draft' => 'No entra a cap publicació fins que es marqui com a «preparat per publicar».',
     'client.keep.state.published' => 'Inclòs a les publicacions.',
-    'client.keep.state.published_changes' => 'Les publicacions prenen la versió a punt; aquests canvis esperen que els marquis com a punt.',
+    'client.keep.state.published_changes' => 'Les publicacions prenen la versió preparada per publicar; aquests canvis esperen que els marquis com a «preparats per publicar».',
     'client.keep.state.archived' => 'Fora de la web.',
     'client.keep.failed' => 'No s’ha desat: {reason}',
     'client.keep.retry' => 'Torna-ho a provar',

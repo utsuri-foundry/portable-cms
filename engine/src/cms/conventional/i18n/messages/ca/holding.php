@@ -41,7 +41,7 @@ return [
     'holding.mode.coming_soon' => 'La pàgina Properament',
     'holding.mode.coming_soon_help' => 'una pàgina amb el missatge de sota; les pàgines de la web es mantenen privades',
     'holding.mode.live' => 'La web',
-    'holding.mode.live_help' => 'totes les pàgines marcades a punt',
+    'holding.mode.live_help' => 'totes les pàgines preparades per publicar',
     'holding.message' => 'Missatge',
     'holding.message_help' => 'El que llegeixen els visitants a la pàgina Properament.',
     'holding.contact' => 'Contacte',

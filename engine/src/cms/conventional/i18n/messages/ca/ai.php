@@ -32,7 +32,7 @@ return [
     'ai.failure.stale' => 'Aquests suggeriments estan desactualitzats perquè el registre, la imatge, els idiomes o la taxonomia han canviat. Cal demanar suggeriments nous.',
     'ai.failure.quota_exceeded' => 'S’ha esgotat el límit diari de sol·licituds o de cost. Es pot continuar editant amb normalitat.',
     'ai.failure.excluded' => 'Aquest contingut està exclòs de la IA, o no s’ha marcat el permís per enviar la imatge i el context.',
-    'ai.failure.source_unavailable' => 'Cal seleccionar una imatge desada i a punt d’aquest registre abans de demanar assistència.',
+    'ai.failure.source_unavailable' => 'Cal seleccionar una imatge desada i preparada d’aquest registre abans de demanar assistència.',
     'ai.failure.unavailable' => 'L’assistència amb IA no està disponible. Es pot continuar editant amb normalitat.',
     'ai.failure.target_limit' => 'Aquest suggeriment supera el límit del camp seleccionat. Cal copiar-ne manualment una versió més curta.',
     'ai.failure.default' => 'No s’ha pogut aplicar la sol·licitud d’assistència. El contingut es conserva.',

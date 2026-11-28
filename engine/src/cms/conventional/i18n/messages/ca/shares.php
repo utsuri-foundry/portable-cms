@@ -6,7 +6,7 @@ return [
     'share.title' => 'Comparteix',
     'share.links' => 'Enllaços compartits',
     'share.what' => 'Què mostra l’enllaç',
-    'share.what_help' => 'Aquesta previsualització queda tal com és ara. La més recent canvia cada vegada que n’hi ha una de nova a punt, esborranys inclosos.',
+    'share.what_help' => 'Aquesta previsualització queda tal com és ara. La més recent canvia cada vegada que se’n prepara una de nova, esborranys inclosos.',
     'share.kind.preview' => 'Aquesta previsualització',
     'share.kind.newest' => 'Sempre la previsualització més recent',
     'share.how_long' => 'Durant quant de temps',
