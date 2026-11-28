@@ -63,7 +63,7 @@ const outline = (selector) =>
 	`(()=>{const m=document.querySelector('cms-live-mark');const e=document.querySelector(${JSON.stringify(selector)});if(!m||getComputedStyle(m).display==='none'||!e)return null;const a=m.getBoundingClientRect(),b=e.getBoundingClientRect();return {label:m.textContent,covers:Math.abs(a.top-b.top)<1&&Math.abs(a.left-b.left)<1&&Math.abs(a.width-b.width)<1}})()`;
 const hidden =
 	"(()=>{const m=document.querySelector('cms-live-mark');return !m||getComputedStyle(m).display==='none'})()";
-const isolation = `(()=>{const t=(f)=>{try{return String(f())}catch(e){return e.name}};return {origin:self.origin,cookie:t(()=>document.cookie),storage:t(()=>localStorage.getItem('admin-secret')),parent:t(()=>window.parent.document.title),bridge:!!document.querySelector('script[src$="_cms/live-bridge.js"]'),heading:document.querySelector('h1')?.textContent.trim()}})()`;
+const isolation = `(()=>{const t=(f)=>{try{return String(f())}catch(e){return e.name}};return {origin:self.origin,cookie:t(()=>document.cookie),storage:t(()=>localStorage.getItem('admin-secret')),parent:t(()=>window.parent.document.title),bridge:!!document.querySelector('script[src*="_cms/live-bridge.js?v="]'),heading:document.querySelector('h1')?.textContent.trim()}})()`;
 /** Clicks the middle of an element in the shown page with the mouse, as an editor would. */
 async function clickInPage(selector) {
 	const point = await inPage(

@@ -26,6 +26,7 @@ use Utsuri\PortableCms\Conventional\Preview\PreviewRepository;
 use Utsuri\PortableCms\Conventional\Preview\PreviewService;
 use Utsuri\PortableCms\Conventional\Preview\PreviewSnapshot;
 use Utsuri\PortableCms\Conventional\Preview\PreviewStatus;
+use Utsuri\PortableCms\Conventional\View\AdminAssets;
 
 final class MemoryExportRepository implements ExportRepository
 {
@@ -908,7 +909,7 @@ $tests['authenticated JSON upload routes preserve security and resumable semanti
         ));
         assertTrueValue(str_contains($edit->body, 'data-media-upload'), 'saved record should expose the upload island');
         assertTrueValue(
-            str_contains($edit->body, '/assets/resumable-upload.js?v=11'),
+            str_contains($edit->body, '/assets/resumable-upload.js?v=' . AdminAssets::version()),
             'island should use a versioned external module',
         );
 

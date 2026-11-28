@@ -40,10 +40,6 @@ final readonly class RecordListing
 
 final class RecordPages
 {
-    public const EDITOR_SCRIPT_VERSION = '21';
-    private const MEDIA_UPLOAD_ASSET_VERSION = '11';
-    private const LIVE_PREVIEW_STYLE_VERSION = '4';
-
     /** Every record type, whatever its kind, is listed under Content in the sidebar and in breadcrumbs. */
     public static function groupLabel(RecordTypeDefinition $type, ?Translator $translator = null): string
     {
@@ -281,8 +277,8 @@ final class RecordPages
             . ($live ? self::livePane($liveEndpoint, $profile, $t) : '') . ($record === null || $chrome?->role === 'editor' ? '' : RecordWorkflowPage::form($record, $csrfToken)) . $upload
             . ($duplicable ? '<form id="record-duplicate-form" method="post" action="' . Html::url('/records/' . $type->id . '/' . $record->id . '/duplicate') . '"><input type="hidden" name="_csrf" value="' . Html::attribute($csrfToken) . '"></form>' : '')
             . implode('', array_map(static fn(string $suffix): string => '<form id="media-descriptions-form' . Html::attribute($suffix) . '" method="post" action="/media/descriptions" target="_blank" rel="noopener"><input type="hidden" name="_csrf" value="' . Html::attribute($csrfToken) . '"><input type="hidden" name="_descriptions_end" value="1"></form>', [...($unbound ? [''] : []), ...array_map(static fn(string $id): string => '-' . $id, $tileFields)]))
-            . '<script type="module" data-admin-enhancement="editor" src="' . Html::url('/assets/editorial-form.js?v=' . self::EDITOR_SCRIPT_VERSION) . '"></script>'
-            . ($uploads ? '<script type="module" src="' . Html::url('/assets/resumable-upload.js?v=' . self::MEDIA_UPLOAD_ASSET_VERSION) . '"></script>' : '');
+            . '<script type="module" data-admin-enhancement="editor" src="' . Html::url(AdminAssets::url('editorial-form.js')) . '"></script>'
+            . ($uploads ? '<script type="module" src="' . Html::url(AdminAssets::url('resumable-upload.js')) . '"></script>' : '');
         return AdminShell::application($label, TrustedHtml::fromEngineMarkup(self::languageVisibility($body, $profile, $errors === [])), $profile, $type->id, 'editor', $chrome);
     }
 
@@ -301,7 +297,7 @@ final class RecordPages
         foreach (['desktop' => 1440, 'tablet' => 768, 'phone' => 390] as $screen => $width) {
             $screens .= '<button type="button" data-live-screen="' . $width . '" aria-pressed="' . ($screen === 'desktop' ? 'true' : 'false') . '">' . $t->html('live.screen.' . $screen) . '</button>';
         }
-        return '<link rel="stylesheet" href="' . Html::url('/assets/live-preview.css?v=' . self::LIVE_PREVIEW_STYLE_VERSION) . '"><section class="admin-live" id="live-preview" data-live-preview data-endpoint="' . Html::url($endpoint) . '" data-default-locale="' . Html::attribute($profile->defaultLocale) . '"'
+        return '<link rel="stylesheet" href="' . Html::url(AdminAssets::url('live-preview.css')) . '"><section class="admin-live" id="live-preview" data-live-preview data-endpoint="' . Html::url($endpoint) . '" data-default-locale="' . Html::attribute($profile->defaultLocale) . '"'
             . ' aria-labelledby="live-preview-heading" hidden><h2 class="admin-visually-hidden" id="live-preview-heading">' . $t->html('live.region') . '</h2>'
             . '<div class="admin-live__bar">'
             . '<div class="admin-segmented admin-live__modes" role="group" aria-label="' . $t->html('live.mode.label') . '">'

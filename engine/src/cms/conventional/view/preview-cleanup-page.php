@@ -53,7 +53,7 @@ final class PreviewCleanupPageView
                 $nav .= '<a class="admin-button admin-button--quiet" href="' . Html::url('/previews?select=1') . '" data-preview-select>' . $t->html('cleanup.select_several') . '</a>';
             }
         }
-        return '<link rel="stylesheet" href="/assets/preview-cleanup.css?v=3">' . $body . $nav . '</nav>' . ($selecting ? '<script type="module" src="/assets/preview-cleanup.js"></script>' : '');
+        return '<link rel="stylesheet" href="' . Html::url(AdminAssets::url('preview-cleanup.css')) . '">' . $body . $nav . '</nav>' . ($selecting ? '<script type="module" src="' . Html::url(AdminAssets::url('preview-cleanup.js')) . '"></script>' : '');
     }
 
     public static function review(PreviewCleanupReview $review, string $csrf, ?ProfileManifest $profile, AdminChrome $chrome): string

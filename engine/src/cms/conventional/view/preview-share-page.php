@@ -27,6 +27,6 @@ final class PreviewSharePage
 
     private static function document(string $body, Translator $t): string
     {
-        return '<!doctype html><html lang="' . Html::attribute($t->locale()) . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $t->html('share.notice') . '</title><link rel="stylesheet" href="/assets/preview-share.css?v=3"><script src="/assets/preview-share.js?v=5" defer></script><script type="module" src="/assets/preview-vimeo.js?v=1"></script></head><body>' . $body . '</body></html>';
+        return '<!doctype html><html lang="' . Html::attribute($t->locale()) . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $t->html('share.notice') . '</title><link rel="stylesheet" href="' . Html::url(AdminAssets::url('preview-share.css')) . '"><script src="' . Html::url(AdminAssets::url('preview-share.js')) . '" defer></script><script type="module" src="' . Html::url(AdminAssets::url('preview-vimeo.js')) . '"></script></head><body>' . $body . '</body></html>';
     }
 }

@@ -190,22 +190,16 @@ try {
     $public = $output . '/public';
     mkdir($public, 0700, true);
     mkdir($public . '/assets', 0700, true);
-    copy($repository . '/engine/src/cms/conventional/client/editorial-form.js', $public . '/assets/editorial-form.js');
-    copy($repository . '/engine/src/cms/conventional/client/record-autosave.js', $public . '/assets/record-autosave.js');
-    copy($repository . '/engine/src/cms/conventional/client/record-keeper.js', $public . '/assets/record-keeper.js');
-    copy($repository . '/engine/src/cms/conventional/client/media-descriptions.js', $public . '/assets/media-descriptions.js');
-    copy($repository . '/engine/src/cms/conventional/client/media-descriptions-model.js', $public . '/assets/media-descriptions-model.js');
-    foreach (['video-previews.js', 'video-previews.css', 'preview-cleanup.js', 'preview-cleanup.css', 'preview-share.js', 'preview-share.css', 'admin-shell.js', 'admin-start.js', 'focal-point.js', 'focal-point.css', 'messages.js', 'rich-text-editor.js', 'rich-text-model.js', 'rich-text-surface.js', 'rich-text-clipboard.js', 'rich-text-history.js', 'rich-text-selection.js', 'rich-text-preview.js', 'composition-editor.js', 'composition-model.js', 'group-rows.js', 'slug-fields.js', 'groups.css', 'live-preview.js', 'live-preview-missing.js', 'live-vimeo.js', 'preview-vimeo.js', 'vimeo-player.js', 'live-preview.css'] as $asset) {
-        copy($repository . '/engine/src/cms/conventional/client/' . $asset, $public . '/assets/' . $asset);
+    // Every administration file is written with its module imports carrying the version the
+    // runtime records, so one release's pages and modules always load each other.
+    $assetVersion = \Utsuri\PortableCms\Conventional\View\AdminAssets::of($runtime . '/engine/src/cms/conventional/client');
+    foreach (array_keys(\Utsuri\PortableCms\Conventional\View\AdminAssets::FILES) as $asset) {
+        $served = \Utsuri\PortableCms\Conventional\View\AdminAssets::served($asset, $assetVersion, $runtime . '/engine/src/cms/conventional/client');
+        if (file_put_contents($public . '/assets/' . $asset, $served, LOCK_EX) !== strlen($served)) {
+            throw new RuntimeException('Could not write an administration asset');
+        }
     }
-    copy(
-        $repository . '/engine/src/cms/conventional/client/resumable-upload.js',
-        $public . '/assets/resumable-upload.js',
-    );
-    copy(
-        $repository . '/engine/src/cms/conventional/client/admin.css',
-        $public . '/assets/admin.css',
-    );
+    file_put_contents($runtime . '/' . \Utsuri\PortableCms\Conventional\View\AdminAssets::VERSION_FILE, \Utsuri\PortableCms\Conventional\View\AdminAssets::document($assetVersion), LOCK_EX);
     $configPath = $privateRoot . '/cms.json';
     $webPath = $privateRoot . '/runtime/tools/conventional-cms-web.php';
     $index = "<?php\n\ndeclare(strict_types=1);\n\n"
