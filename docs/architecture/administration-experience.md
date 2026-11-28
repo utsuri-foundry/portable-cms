@@ -496,17 +496,30 @@ After a 0.4 s pause in typing, the island posts the form's values to
 `/records/{type}/{id|new}/live-preview` with the same origin and form-token
 checks as Save. The server parses them with the editorial form input and
 validates them as Save would, without writing. It substitutes the record, shown
-as published, into the published site, so unrelated drafts cannot block it;
-runs the profile's required-value check and builder in memory; and keeps only
+as published, into the website as it is being built: every record's current
+revision, drafts included, as a draft-inclusive exact preview draws them. It
+runs the profile's required-value check and builder in memory and keeps only
 the requested page, its generated stylesheets and search indexes, bounded to
-4 MiB. When the published site cannot draw the record's page, as on a site
-whose settings or other content are still drafts before launch, the render is
-repeated once with the site's drafts included, and the pane says so instead of
-saying it shows the published site. A site without drafts is not drawn twice.
-When neither draws the page, the published render's problem is reported, so
-sites with published content keep their messages. The first problem Save or the
-profile would report is returned as a plain reason. A render never creates
-revisions, audit events or files.
+4 MiB. The status says "Showing your edits on the website as it is being built.
+Nothing has been published." The first problem Save or the profile would report
+for the record or the published site is returned as a plain reason. A render
+never creates revisions, audit events or files, and nothing it draws can be
+published, released or exported: its snapshot is never recorded.
+
+A draft that cannot be drawn yet never blocks or breaks another record's
+preview. It is left out of that render, kept so references to it still resolve
+but not drawn, as an archived record is not, and the status names it after its
+sentence: "Not shown until their required fields are filled in: Dawn and Ebb."
+Drafts the draft-inclusive exact preview would refuse for empty or unreadable
+required values are left out first, by the same check. When the build still
+fails, the drafts its failure names are left out; a failure that names no
+record is traced to the draft it fails with by freezing, or drawing, the site
+without some of the drafts, at most sixteen tries per render. Those drafts read
+"Not shown because something in them needs attention". Each sentence names up
+to five drafts by title, or by kind when untitled, and counts the rest; each
+name is a link to its record; leaving with unsaved changes asks first, as any
+link does. The edited record and published records are never left out: their
+problems are reported as before.
 
 When the only problem is that the record's own required fields are empty
 (those Save requires, or else those publication requires), nothing is drawn and

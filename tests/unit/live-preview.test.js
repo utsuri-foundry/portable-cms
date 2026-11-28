@@ -65,6 +65,12 @@ class Element extends EventTarget {
 	focus() {
 		this.focused = true;
 	}
+	replaceChildren(...nodes) {
+		this.childNodes = nodes;
+		this.textContent = nodes
+			.map((node) => (typeof node === "string" ? node : node.textContent))
+			.join("");
+	}
 	before() {}
 	prepend() {}
 }
@@ -198,12 +204,21 @@ function fixture({ wide = true } = {}) {
 	document.defaultView = window;
 	document.visibilityState = "visible";
 	document.createComment = () => ({ parentNode: null });
+	document.createElement = () => new Element();
+	document.documentElement = { lang: "en" };
 	root.ownerDocument = document;
 	form.ownerDocument = document;
 	form.closest = () => form;
 	form.dataset.messages = JSON.stringify({
 		"live.ready": "Showing your unsaved changes.",
-		"live.drafts": "Showing your unsaved changes with the drafts.",
+		"live.home_instead":
+			"This record has no page of its own, so the home page is shown.",
+		"live.left_missing":
+			"Not shown until their required fields are filled in: {records}.",
+		"live.left_invalid":
+			"Not shown because something in them needs attention: {records}.",
+		"live.left_more_one": "{count} more",
+		"live.left_more_other": "{count} more",
 		"live.failed": "The preview could not be updated. {reason}",
 		"live.updating": "Updating…",
 	});
@@ -332,7 +347,23 @@ test("the workspace posts unsaved values, swaps at the same scroll position and 
 		"a".repeat(64),
 		"the workspace token is kept",
 	);
-	await live.answer(2, ready(3, { page: "home", drafts: true }));
+	const film = (name, digit, reason) => ({
+		name,
+		path: `/records/film/${digit.repeat(32)}`,
+		reason,
+	});
+	await live.answer(
+		2,
+		ready(3, {
+			page: "home",
+			left: [
+				film("Dawn", "1", "missing"),
+				film("Ebb", "2", "missing"),
+				film("Fog", "3", "invalid"),
+				{ name: "Elsewhere", path: "https://example.test/", reason: "missing" },
+			],
+		}),
+	);
 	await live.answer(1, ready(2));
 	assert.equal(
 		live.frames[0].src,
@@ -350,8 +381,19 @@ test("the workspace posts unsaved values, swaps at the same scroll position and 
 	assert.equal(live.frames[0].hasAttribute("data-live-active"), true);
 	assert.equal(
 		live.status.textContent,
-		"Showing your unsaved changes with the drafts.",
-		"a page drawn with the site's drafts says so",
+		"Showing your unsaved changes. Not shown until their required fields are filled in: Dawn and Ebb. Not shown because something in them needs attention: Fog.",
+		"drafts left out of the page are named after the sentence, by reason",
+	);
+	assert.deepEqual(
+		live.status.childNodes
+			.filter((node) => typeof node !== "string")
+			.map((link) => [link.className, link.href, link.textContent]),
+		[
+			["admin-live__field", `/records/film/${"1".repeat(32)}`, "Dawn"],
+			["admin-live__field", `/records/film/${"2".repeat(32)}`, "Ebb"],
+			["admin-live__field", `/records/film/${"3".repeat(32)}`, "Fog"],
+		],
+		"each name leads to its record, and only record addresses are followed",
 	);
 
 	live.form.dispatchEvent(new Event("input"));

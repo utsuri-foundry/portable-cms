@@ -3,6 +3,8 @@ import test from "node:test";
 import {
 	around,
 	filled,
+	leftOut,
+	leftOutNotes,
 	listParts,
 	missingFields,
 	mountMissingGuide,
@@ -199,6 +201,71 @@ test("the list sits where the sentence places it, in the reader's language", () 
 	assert.deepEqual(
 		listParts(["Títol", "Fotograma principal"], "ca").map((part) => part.value),
 		["Títol", " i ", "Fotograma principal"],
+	);
+});
+
+test("drafts left out are named by reason as links to their records, and long lists are counted", () => {
+	const record = (name, index, reason = "missing") => ({
+		name,
+		path: `/records/film/${String(index).repeat(32)}`,
+		reason,
+	});
+	assert.deepEqual(leftOut({ url: "/live-previews/x" }), []);
+	assert.deepEqual(
+		leftOut({
+			left: [
+				record("Dawn", 1),
+				{ name: "Away", path: "https://example.test/", reason: "missing" },
+				{ name: "Odd", path: `/records/film/${"2".repeat(32)}`, reason: "other" },
+				{ name: "", path: `/records/film/${"3".repeat(32)}`, reason: "missing" },
+				null,
+			],
+		}),
+		[record("Dawn", 1)],
+		"only record addresses with a known reason are named",
+	);
+	const patterns = {
+		"live.left_missing":
+			"Sense mostrar fins que s’omplin els camps obligatoris: {records}.",
+		"live.left_invalid": "Sense mostrar perquè cal revisar-hi alguna cosa: {records}.",
+		"live.left_more_one": "{count} més",
+		"live.left_more_other": "{count} més",
+	};
+	const format = (key, parameters = {}) =>
+		patterns[key].replace(/\{([a-z]+)\}/g, (match, name) => parameters[name] ?? match);
+	format.plural = (key, count) =>
+		format(`${key}_${count === 1 ? "one" : "other"}`, { count });
+	const document = {
+		documentElement: { lang: "ca" },
+		createElement: (name) => new Node(name),
+	};
+	const left = [1, 2, 3, 4, 5, 6, 7].map((index) => record(`Film ${index}`, index));
+	const notes = leftOutNotes(
+		document,
+		[...left, record("Boira", 8, "invalid")],
+		format,
+	);
+	const text = notes
+		.map((node) => (typeof node === "string" ? node : node.textContent))
+		.join("");
+	assert.equal(
+		text,
+		" Sense mostrar fins que s’omplin els camps obligatoris: Film 1, Film 2, Film 3, Film 4, Film 5 i 2 més. Sense mostrar perquè cal revisar-hi alguna cosa: Boira.",
+	);
+	const links = notes.filter((node) => typeof node !== "string");
+	assert.deepEqual(
+		links.map((link) => [link.localName, link.className, link.href]),
+		[1, 2, 3, 4, 5, 8].map((index) => [
+			"a",
+			"admin-live__field",
+			`/records/film/${String(index).repeat(32)}`,
+		]),
+		"the first five names and the other reason's name lead to their records; the count is plain text",
+	);
+	assert.deepEqual(
+		leftOutNotes(document, [], format),
+		[],
+		"nothing left out adds nothing",
 	);
 });
 
