@@ -192,6 +192,7 @@ final readonly class RestorePlan
             }
         }
         $validator = new ContentService($lookup, $profile, $clock, $random, publicLocales: static fn(): array => $languages->public());
+        $historical = new ContentService($lookup->withDeletedTargets(), $profile, $clock, $random, publicLocales: static fn(): array => $languages->public());
         $counts = [];
         foreach ($export->rows('records') as $record) {
             if ($record['currentRevisionNumber'] > 4_294_967_295 || (int) substr($record['createdAt'], 0, 4) < 1000 || (int) substr($record['updatedAt'], 0, 4) < 1000) {
@@ -214,7 +215,7 @@ final readonly class RestorePlan
             // Only the current and ready versions must still find their files; an older revision keeps a deleted file's identity as it was.
             $deleted = in_array($revision['id'], [$record['currentRevisionId'], \Utsuri\PortableCms\Conventional\Export\NormalizedExport::publishedRevisionId($record)], true) ? null : static fn(string $id): bool => !isset($mediaIds[$id]);
             try {
-                $validated = $validator->validateCanonical($record['typeId'], $revision['body'], $design);
+                $validated = ($deleted === null ? $validator : $historical)->validateCanonical($record['typeId'], $revision['body'], $design);
                 self::mediaReferences($profile->type($record['typeId'])->fields, $revision['body'], $mediaIds, $profile->locales, $deleted);
                 $type = $profile->type($record['typeId']);
                 foreach (\Utsuri\PortableCms\Conventional\Content\Blocks::layouts($type, $revision['body'], $profile->locales, $design) as $layout) {
@@ -227,7 +228,7 @@ final readonly class RestorePlan
                         }
                     }
                     foreach ($layout->links() as $link) {
-                        if ($lookup->find($link->typeId, $link->recordId) === null) {
+                        if ($lookup->find($link->typeId, $link->recordId) === null && $deleted === null) {
                             throw new \InvalidArgumentException('Unavailable block composition link');
                         }
                     }

@@ -14,6 +14,9 @@ final class ExportRecordLookup implements RecordRepository
     /** @var array<string, array<string, mixed>> */
     private array $records = [];
 
+    /** Whether a record deleted since an old revision pointed at it stands in as an empty archived entry. */
+    private bool $deletedTargets = false;
+
     private readonly \Utsuri\PortableCms\Conventional\Export\ExportDataset $export;
 
     /** @param array<string, mixed>|\Utsuri\PortableCms\Conventional\Export\ExportDataset $document */
@@ -38,9 +41,20 @@ final class ExportRecordLookup implements RecordRepository
         return $this->records[$id] ?? throw new RestoreRejected('missing_record');
     }
 
+    /** The same graph for checking an older revision, whose references may name records deleted since. */
+    public function withDeletedTargets(): self
+    {
+        $lookup = clone $this;
+        $lookup->deletedTargets = true;
+        return $lookup;
+    }
+
     public function find(string $typeId, string $recordId): ?RecordSnapshot
     {
         $record = $this->records[$recordId] ?? null;
+        if ($record === null && $this->deletedTargets && preg_match('/\A[a-f0-9]{32}\z/', $recordId) === 1) {
+            return new RecordSnapshot($recordId, $typeId, 'archived', str_repeat('0', 32), 1, [], new \DateTimeImmutable('1970-01-01T00:00:00Z'));
+        }
         return ($record['typeId'] ?? null) === $typeId ? $this->record($recordId) : null;
     }
 

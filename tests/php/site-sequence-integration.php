@@ -172,7 +172,7 @@ assertTrueValue($conflict instanceof RecordConflict, 'stale revision conflicts')
 assertSameValue(503, $sequence->current(), 'conflicts consume no number');
 $archived = $repository->transition($record, 'archived', sequenceId('archive'), 'portable-gate-zero', '1.1.0', $actor, sequenceId('archive-audit'), $now);
 assertTrueValue(!$archived instanceof RecordConflict, 'archive has an ordinary sequenced revision');
-assertSameValue(true, $repository->deleteArchived($archived, $actor, sequenceId('delete-audit'), $now), 'archived record removal succeeds');
+assertTrueValue($repository->deleteArchived($archived, $actor, sequenceId('delete-audit'), $now) instanceof \Utsuri\PortableCms\Conventional\Content\RecordDeletion, 'archived record removal succeeds');
 assertSameValue(505, $sequence->current(), 'archive and removal each receive one number');
 $removed = $pdo->query('SELECT record_type, record_id, revision_id, revision_number FROM cms_site_changes WHERE sequence = 505')->fetch(PDO::FETCH_ASSOC);
 assertSameValue(['article', $record->id, $archived->revisionId, $archived->revisionNumber], [$removed['record_type'], $removed['record_id'], $removed['revision_id'], (int) $removed['revision_number']], 'tombstone survives deletion of record and revisions');

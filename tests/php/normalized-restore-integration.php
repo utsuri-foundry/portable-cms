@@ -295,6 +295,41 @@ try {
     $publishedSettings = $settingsService->workflow()->transition('site-settings', $settingsToPublish->id, $settingsToPublish->revisionNumber, 'published', $actorSession);
     assertTrueValue($publishedSettings instanceof \Utsuri\PortableCms\Conventional\Content\RecordSnapshot, 'metadata overrides are deliberately published before the export proof');
     publishedRecordRoundTrip($source, $videoContent, $package, $sourceActor, $clock, $random);
+    // Deleting leaves older revisions naming a file and an entry that are gone; restore keeps them byte for byte.
+    $deletionUpload = static function (string $typeId, string $ownerId, string $name) use ($uploads, $videoContent, $sourceActor): string {
+        $image = new Imagick();
+        try {
+            $image->newImage(320, 320, new ImagickPixel('#' . substr(md5($name), 0, 6)));
+            $image->setImageFormat('png');
+            $bytes = $image->getImageBlob();
+        } finally {
+            $image->clear();
+        }
+        $upload = $uploads->create($typeId, $ownerId, $videoContent->find($typeId, $ownerId)->revisionNumber, $name, 'image/png', strlen($bytes), 'deletion-' . md5($name), $sourceActor);
+        $stream = \Utsuri\PortableCms\Conventional\Http\RequestBody::fromString($bytes)->open();
+        try {
+            $uploads->uploadPart($upload->id, 1, strlen($bytes), $stream, $sourceActor);
+        } finally {
+            fclose($stream);
+        }
+        return $uploads->complete($upload->id, $sourceActor)['media']['id'];
+    };
+    $person = $videoContent->create('person', ['name' => 'Short-lived portrait sitter', 'portrait' => '[]'], $sourceActor);
+    $shortLived = $videoContent->create('project', ['title' => array_fill_keys($package->manifest->locales, 'Short-lived project'), 'gallery' => '[]'], $sourceActor);
+    assertTrueValue($person instanceof \Utsuri\PortableCms\Conventional\Content\RecordSnapshot && $shortLived instanceof \Utsuri\PortableCms\Conventional\Content\RecordSnapshot, 'deletion fixtures enter through the content service');
+    $portrait = $deletionUpload('person', $person->id, 'Short-lived portrait.png');
+    $still = $deletionUpload('project', $shortLived->id, 'Short-lived still.png');
+    ApplicationFactory::mediaRunner($sourceConfig)->runBounded('restore-deletion-media', 10, 60);
+    $person = $videoContent->saveCanonical('person', $person->id, $person->revisionNumber, [...$person->body, 'portrait' => [$portrait]], $sourceActor);
+    $person = $videoContent->saveCanonical('person', $person->id, $person->revisionNumber, [...$person->body, 'portrait' => []], $sourceActor);
+    $shortLived = $videoContent->saveCanonical('project', $shortLived->id, $shortLived->revisionNumber, [...$shortLived->body, 'gallery' => [$still]], $sourceActor);
+    $deletionHome = $videoContent->find('home', $home->id);
+    $listed = $videoContent->saveCanonical('home', $deletionHome->id, $deletionHome->revisionNumber, [...$deletionHome->body, 'featuredContent' => [...$deletionHome->body['featuredContent'], ['typeId' => 'project', 'recordId' => $shortLived->id]]], $sourceActor);
+    $videoContent->saveCanonical('home', $listed->id, $listed->revisionNumber, $deletionHome->body, $sourceActor);
+    assertSameValue([$portrait], array_map(static fn($removed): string => $removed->id, $library->delete([$portrait], $sourceActor)->removed), 'a portrait only an older revision named is deleted');
+    $shortLived = $videoContent->workflow()->transition('project', $shortLived->id, $shortLived->revisionNumber, 'archived', $actorSession);
+    $removedProject = $videoContent->workflow()->delete('project', $shortLived->id, $shortLived->revisionNumber, $actorSession);
+    assertTrueValue($removedProject instanceof \Utsuri\PortableCms\Conventional\Content\RecordDeletion && $library->find($still) === null, 'an archived project the home page listed only before is deleted with its own still');
     // Pruning leaves genuine gaps; the ordinary exporter, planner and destination must preserve them.
     for ($i = 0; $i < 60; $i++) {
         $archived = $content->rewrite('article', $archived->id, $archived->revisionNumber, $archived->body, $sourceActor);

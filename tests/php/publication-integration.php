@@ -461,7 +461,7 @@ try {
     $archived = $content->workflow()->transition('article', $entry->id, $entry->revisionNumber, 'archived', $actor);
     assertTrueValue($archived instanceof \Utsuri\PortableCms\Conventional\Content\RecordSnapshot, 'disposable record archived');
     assertTrueValue($content->workflow()->delete('article', $entry->id, $entry->revisionNumber, $actor) instanceof \Utsuri\PortableCms\Conventional\Content\RecordConflict, 'stale delete cannot remove a newer revision');
-    assertSameValue(true, $content->workflow()->delete('article', $entry->id, $archived->revisionNumber, $actor), 'unreferenced archived collection can be explicitly deleted');
+    assertTrueValue($content->workflow()->delete('article', $entry->id, $archived->revisionNumber, $actor) instanceof \Utsuri\PortableCms\Conventional\Content\RecordDeletion, 'unreferenced archived collection can be explicitly deleted');
     assertSameValue(null, $content->find('article', $entry->id), 'record and editorial history are removed together');
     assertSameValue(1, (int) $pdo->query("SELECT COUNT(*) FROM cms_audit_events WHERE event_type = 'archived_record_deleted'")->fetchColumn(), 'hard deletion is attributed');
     file_put_contents($state . '/public/en/articles/operator-note.txt', 'unmanaged sibling stays untouched');
@@ -533,7 +533,8 @@ try {
     $project = $content->find('project', $projectId);
     $archivedProject = $content->workflow()->transition('project', $projectId, $project->revisionNumber, 'archived', $actor);
     assertTrueValue($archivedProject instanceof \Utsuri\PortableCms\Conventional\Content\RecordSnapshot, 'media-owning project archived');
-    assertTrueValue($content->workflow()->delete('project', $projectId, $archivedProject->revisionNumber, $actor) instanceof \Utsuri\PortableCms\Conventional\Content\ValidationFailure, 'owned media and incoming references guard deletion');
+    assertSameValue('references', $content->workflow()->deletionPlan('project', $projectId, $actor)->blocked(), 'incoming references, not owned media, guard deletion');
+    assertTrueValue($content->workflow()->delete('project', $projectId, $archivedProject->revisionNumber, $actor) instanceof \Utsuri\PortableCms\Conventional\Content\ValidationFailure, 'the deleting transaction refuses while they remain');
     $server->verify($publication->artifact($onPreview->id));
     fwrite(STDOUT, "PASS real publication service: exact preview promotion, target/rules verification, CAS, retained rollback, slug history/export, process resume and HTML-failure recovery.\n");
     require_once __DIR__ . '/content-feed-publication-assertions.php';
