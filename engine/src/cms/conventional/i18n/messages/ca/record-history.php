@@ -9,7 +9,7 @@ return [
     'history.policy' => 'Per defecte: 50. Tria entre 10 i 500. Les revisions històriques més antigues s’eliminen després de desar o de confirmar una reducció. Les previsualitzacions congelades i les publicacions conserven còpies pròpies.',
     'history.save' => 'Revisa el límit',
     'history.saved' => 'S’ha desat el límit de revisions.',
-    'history.confirm' => 'Conservar {limit} revisions històriques per registre eliminaria {count} revisions de tot el web. Se n’exclouen les versions actuals i publicades.',
+    'history.confirm' => 'Conservar {limit} revisions històriques per registre eliminaria {count} revisions de tota la web. Se n’exclouen les versions actuals i publicades.',
     'history.backup' => 'L’historial eliminat no es pot recuperar d’una exportació de contingut posterior. Conserva una còpia de seguretat verificada de la instal·lació abans de continuar.',
     'history.accept' => 'Confirmo aquest límit i l’eliminació de les revisions antigues.',
     'history.apply' => 'Aplica el límit',

@@ -10,7 +10,7 @@ return [
     'video.selection_invalid' => 'Elige un vídeo preparado y una imagen de portada preparada separada.',
     'video.invalid' => 'El vídeo preparado tiene metadatos de contenedor no válidos o no admitidos.',
     'video.upload_label' => 'Subir imágenes o vídeos preparados',
-    'video.upload_help' => 'JPEG, PNG, WebP, MP4 (H.264), WebM (VP8/VP9). Imágenes hasta 40 MiB; vídeos con carga reanudable hasta {limit} MiB. Sin JavaScript, hasta {native} MiB por archivo (también según el tamaño total del formulario). Vídeos de hasta 4096 píxeles, 8,8 megapíxeles y dos horas. Sube una portada separada.',
+    'video.upload_help' => 'JPEG, PNG, WebP, MP4 (H.264), WebM (VP8/VP9). Imágenes hasta 40 MiB; vídeos con subida reanudable hasta {limit} MiB. Sin JavaScript, hasta {native} MiB por archivo (también según el tamaño total del formulario). Vídeos de hasta 4096 píxeles, 8,8 megapíxeles y dos horas. Sube una portada separada.',
     'video.upload_submit' => 'Subir archivos seleccionados',
     'video.accepted' => '{count} archivo(s) aceptado(s). La preparación continúa en segundo plano.',
     'video.qualification_required' => 'Este servidor no está cualificado para tráileres mayores. El límite indicado se aplica antes de subir.',
