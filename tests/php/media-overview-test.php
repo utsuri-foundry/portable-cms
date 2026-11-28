@@ -14,6 +14,7 @@ use Utsuri\PortableCms\Conventional\Media\MediaLibraryHttp;
 use Utsuri\PortableCms\Conventional\Media\MediaPage;
 use Utsuri\PortableCms\Conventional\Media\MediaPreparation;
 use Utsuri\PortableCms\Conventional\Media\MediaText;
+use Utsuri\PortableCms\Conventional\Media\MediaWake;
 use Utsuri\PortableCms\Conventional\View\AdminChrome;
 use Utsuri\PortableCms\Conventional\View\MediaLibraryPage;
 use Utsuri\PortableCms\Conventional\View\Pages;
@@ -177,7 +178,7 @@ $tests['a file being prepared says when it will be ready from the worker heartbe
             file_put_contents($heartbeat, json_encode(['formatVersion' => 2, 'completedAt' => $completedAt, 'intervalSeconds' => $interval], JSON_THROW_ON_ERROR));
         };
         assertSameValue('Being prepared. Ready in a moment.', $say(new MediaPreparation(), $pending), 'a host that prepares after the response promises a moment');
-        $scheduled = new MediaPreparation(true, $heartbeat, $clock);
+        $scheduled = new MediaPreparation(MediaWake::SCHEDULED, $heartbeat, $clock);
         assertSameValue('Being prepared. Ready in a few minutes.', $say($scheduled, $pending), 'before the first heartbeat the wait is a few minutes');
         $beat('2026-11-17T11:59:00Z', 300);
         assertSameValue('Being prepared. Ready in about 4 minutes.', $say($scheduled, $pending), 'the next pass is one interval after the last');
@@ -192,6 +193,14 @@ $tests['a file being prepared says when it will be ready from the worker heartbe
         $working = new LibraryMedia($id(7), str_repeat('1', 32), 'Working.jpg', 'processing', 'image/jpeg', 1, null, null, 1, null, null);
         assertSameValue('Being prepared. Ready in a moment.', $say($scheduled, $working), 'a file the worker holds is ready in a moment');
         assertSameValue('This file could not be prepared. Upload it again.', $say($scheduled, $failed), 'a failed file says what to do');
+        $asking = new MediaPreparation(MediaWake::IN_REQUEST, $heartbeat, $clock);
+        $beat('2026-11-17T11:59:00Z', 300);
+        $fresh = new LibraryMedia($id(8), str_repeat('1', 32), 'Fresh.jpg', 'uploaded', 'image/jpeg', 1, null, null, 1, null, null, uploadedAt: new DateTimeImmutable('2026-11-17T11:59:00Z'));
+        assertSameValue('Being prepared. Ready in a moment.', $say($asking, $fresh), 'a page that asks for preparation promises a moment');
+        $stale = new LibraryMedia($id(8), str_repeat('1', 32), 'Fresh.jpg', 'uploaded', 'image/jpeg', 1, null, null, 1, null, null, uploadedAt: new DateTimeImmutable('2026-11-17T11:57:59Z'));
+        assertSameValue('Being prepared. Ready in about 4 minutes.', $say($asking, $stale), 'a file no request prepared falls back to the scheduled estimate');
+        assertSameValue('Being prepared. Ready in about 4 minutes.', $say($asking, $pending), 'so does a file of unknown age');
+        assertSameValue([3, true, false], [$asking->pollSeconds(), $asking->wakesOnRequest(), $scheduled->wakesOnRequest()], 'only pages on such hosts ask, and ask often');
         foreach (['ca', 'es', 'fr', 'de'] as $language) {
             $beat('2026-11-17T11:59:00Z', 300);
             assertTrueValue(str_contains(Translator::load($language)->message($scheduled->message($pending)), '4'), $language . ' says the minutes');

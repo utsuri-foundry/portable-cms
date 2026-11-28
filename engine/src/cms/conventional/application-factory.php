@@ -87,8 +87,9 @@ final class ApplicationFactory
         $mediaStore = new FilesystemMediaStore($configuration->mediaRoot);
         $free = HostIo::attempt(fn() => disk_free_space($configuration->mediaRoot))->value;
         $videoUploads = Media\VideoUploadPolicy::qualify($configuration->videoUploads, EnvironmentReport::runtimeLimits(), is_float($free) ? (int) $free : null, Media\VideoSupport::available());
-        // Editors hear when a file being prepared will be ready, from the scheduled worker's heartbeat.
-        $preparation = new Media\MediaPreparation($configuration->mediaWakeStrategy === 'cron_only', $configuration->mediaRoot . '/worker-heartbeat.json', $clock);
+        // Editors hear when a file being prepared will be ready: in a moment where web requests prepare it, otherwise from the scheduled worker's heartbeat.
+        $wake = Media\MediaWake::runtime()->mode($configuration->mediaWakeStrategy);
+        $preparation = new Media\MediaPreparation($wake, $configuration->mediaRoot . '/worker-heartbeat.json', $clock);
         $mediaLibrary = new Media\MediaLibrary(new Media\MariaDbMediaLibrary($pdo), $mediaStore, $clock, $random, $videoUploads, $preparation);
         $mediaJobs = new MariaDbMediaJobRepository($pdo);
         $reporter = $package === null ? null : new Preview\PreviewErrorReporter($clock, $random, $configuration->errorLog, $package->root);
@@ -166,7 +167,8 @@ final class ApplicationFactory
             $previews === null ? null : new Preview\NewestPreviewHttp($newestLinks, $previews, new OriginPolicy($configuration->origin, $configuration->allowInsecureLoopback)),
             new Content\RecordHistoryService(new Content\MariaDbRecordHistory($pdo), $clock, $random),
             $previews === null ? null : new Preview\EditorExactPreview($previews, $previewRepository, new Preview\MariaDbEditorPreviewFiles($pdo), $profile, $clock, $random),
-            $configuration->mediaWakeStrategy === 'cron_only',
+            // Exact previews are built after the response or by the scheduled worker, never before answering.
+            $wake !== Media\MediaWake::AFTER_RESPONSE,
             $previews === null ? null : new Preview\PreviewSharingHttp($previewShares, $newestLinks, $previews, $configuration->origin, new \DateTimeZone($configuration->timeZone)),
         );
     }

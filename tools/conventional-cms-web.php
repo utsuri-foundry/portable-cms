@@ -9,6 +9,7 @@ use Utsuri\PortableCms\Conventional\Http\RequestBodyTooLarge;
 use Utsuri\PortableCms\Conventional\Http\Response;
 use Utsuri\PortableCms\Conventional\Http\SecurityHeaders;
 use Utsuri\PortableCms\Conventional\Media\MediaContract;
+use Utsuri\PortableCms\Conventional\RequestWake;
 use Utsuri\PortableCms\Conventional\RuntimeConfiguration;
 use Utsuri\PortableCms\Conventional\View\Pages;
 
@@ -43,47 +44,15 @@ try {
         $correlationId = bin2hex(random_bytes(12));
         $response = SecurityHeaders::apply(new Response(400, Pages::error(400, $correlationId)), $correlationId);
     }
-    $wakeMedia = $configuration->mediaWakeStrategy === 'post_response'
-        && isset($request)
-        && $request->method === 'POST'
-        && (
-            ($response->status === 202
-                && preg_match('#\A/api/media-uploads/[a-f0-9]{32}/complete\z#', $request->path) === 1)
-            || ($response->status === 202 && $request->path === '/jobs/wake')
-            || ($response->status === 202 && preg_match('#\A/records/[a-z][a-z0-9_-]*/[a-f0-9]{32}/upload\z#', $request->path) === 1)
-        );
-    $wakePreview = $configuration->mediaWakeStrategy === 'post_response'
-        && isset($request)
-        && $request->method === 'POST'
-        && (($response->status === 202 && $request->path === '/previews')
-            || ($response->status === 303
-                && (\Utsuri\PortableCms\Conventional\Preview\EditorExactPreviewHttp::route($request)['open'] ?? false)
-                && preg_match('/[?&]waiting=[a-f0-9]{32}\z/', $response->headers()['location'][0] ?? '') === 1)
-            || ($response->status === 303 && $request->path === '/releases' && $request->formValue('action') === 'build_holding'));
-    $wakePublication = $configuration->mediaWakeStrategy === 'post_response' && isset($request)
-        && $request->method === 'POST' && $response->status === 303 && $request->path === '/releases' && $request->formValue('action') !== 'build_holding';
-    if ((!$wakeMedia && !$wakePreview && !$wakePublication) || !function_exists('fastcgi_finish_request')) {
+    $wake = RequestWake::plan($configuration, $request ?? null, $response, isset($request) && $application->queuedMedia());
+    $wake->beforeResponse($configuration);
+    if (!$wake->afterResponse()) {
         $response->emit();
     }
     $response->send();
     fastcgi_finish_request();
     ignore_user_abort(true);
-    try {
-        $workerId = 'web-' . substr(hash('sha256', gethostname() ?: 'host'), 0, 16);
-        if ($wakePublication) {
-            $publication = ApplicationFactory::publicationRunner($configuration);
-            $deadline = microtime(true) + 40;
-            for ($batch = 0; $batch < 32 && microtime(true) < $deadline && $publication?->runnable() === true; ++$batch) {
-                $publication->runBatch(8);
-            }
-        } elseif ($wakePreview) {
-            ApplicationFactory::previewRunner($configuration)->runOne($workerId);
-        } else {
-            ApplicationFactory::mediaRunner($configuration)->runBounded($workerId, 1, 50);
-        }
-    } catch (Throwable) {
-        // Durable queued work remains available to cron recovery.
-    }
+    $wake->run($configuration);
     exit;
 } catch (Throwable) {
     $correlationId = bin2hex(random_bytes(12));

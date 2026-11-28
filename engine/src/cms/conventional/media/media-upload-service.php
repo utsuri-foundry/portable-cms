@@ -9,6 +9,9 @@ use Utsuri\PortableCms\Conventional\Identity\RandomSource;
 
 final class MediaUploadService
 {
+    /** Completions in this request that queued a media job. */
+    private int $queued = 0;
+
     public function __construct(
         private readonly UploadRepository $repository,
         private readonly FilesystemUploadStorage $storage,
@@ -222,7 +225,14 @@ final class MediaUploadService
             $this->clock->now(),
         );
         $this->storage->discardParts($session->id);
+        ++$this->queued;
         return $result;
+    }
+
+    /** Whether this service queued media to prepare, so the request that used it can wake the work. */
+    public function queuedWork(): bool
+    {
+        return $this->queued > 0;
     }
 
     public function abort(string $sessionId, string $actorUserId): UploadSession

@@ -25,6 +25,7 @@ case "${1:-}" in
     CMS_TEST_EDITOR_EXACT_ONLY=1 sh tests/browser/run-editorial-journey.sh ;;
   media)
     CMS_TEST_RESPONSIVE_IMAGES_ONLY=1 sh tests/php/run-mariadb-integration.sh
+    CMS_TEST_MEDIA_WAKE_ONLY=1 sh tests/php/run-mariadb-integration.sh
     CMS_TEST_VIDEO_LIMITS_ONLY=1 sh tests/browser/run-editorial-journey.sh
     CMS_TEST_VIMEO_ONLY=1 sh tests/browser/run-editorial-journey.sh ;;
   portability)

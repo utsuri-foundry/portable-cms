@@ -33,7 +33,9 @@ starts only before that deadline. A job already started finishes under its own
 processing limits. Setup or a slow job can exhaust the pass, so this is a claim
 ordering guarantee, not a build completion deadline. Delayed retries and jobs
 leased by another worker wait until eligible. Web requests on `cron_only` hosts
-continue to queue work without processing it after the response.
+only queue work; other hosts also prepare media in web requests, as
+[media processing](media-processing.md#requests-that-wake-work-after-the-response)
+describes, and Cron recovers whatever they leave.
 
 The private `worker-heartbeat.json` records `mediaProcessed`, `mediaCompleted`,
 `mediaFailed`, `previewProcessed`, `previewCompleted` and `previewFailed`.
@@ -42,9 +44,9 @@ including delayed retries, excluding running jobs and exhausted attempts.
 These are observations, not reservations against concurrent workers. Existing
 `processed`, `completed` and `failed` fields remain media-only, as do the elapsed
 and per-job memory measurements in heartbeat v2. `intervalSeconds` is the time
-since the previous pass finished, or null on the first pass; with
-`cron_only`, the administration uses it and `completedAt` to tell editors when
-a file being prepared will be ready. For qualification and recovery,
+since the previous pass finished, or null on the first pass. Whenever the
+scheduled worker is the one to prepare a file, the administration uses it and
+`completedAt` to tell editors when the file will be ready. For qualification and recovery,
 see [media processing](media-processing.md#cron-recovery-acceptance).
 
 ## Describing uploaded images

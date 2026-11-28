@@ -9,6 +9,7 @@ use Utsuri\PortableCms\Conventional\Http\RequestBodyTooLarge;
 use Utsuri\PortableCms\Conventional\Http\Response;
 use Utsuri\PortableCms\Conventional\Http\SecurityHeaders;
 use Utsuri\PortableCms\Conventional\Media\MediaContract;
+use Utsuri\PortableCms\Conventional\RequestWake;
 use Utsuri\PortableCms\Conventional\RuntimeConfiguration;
 use Utsuri\PortableCms\Conventional\View\Pages;
 
@@ -98,6 +99,9 @@ try {
             insecureLoopback: true,
         );
     }
+    // The built-in server cannot answer first and work after, like hosts without fastcgi_finish_request.
+    $wake = RequestWake::plan($configuration, $request ?? null, $response, isset($request) && $application->queuedMedia());
+    $wake->beforeResponse($configuration);
     $response->send();
 } catch (Throwable) {
     $correlationId = bin2hex(random_bytes(12));

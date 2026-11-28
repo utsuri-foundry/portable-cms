@@ -76,8 +76,8 @@ previews page. Incomplete drafts can therefore prevent this preview from buildin
 On qualified FastCGI hosts using `post_response`, a pending opening finishes its
 redirect before waking one job from the preview queue, just like creation from
 the previews list. Reusing a ready capture wakes nothing. The waiting tab names
-queued and building states separately; `cron_only` explains the scheduled-worker
-wait instead of suggesting that construction has started. It keeps the two-second
+queued and building states separately; `cron_only`, and hosts without
+post-response work, explain the scheduled-worker wait instead of suggesting that construction has started. It keeps the two-second
 Refresh header and a native **Refresh status** link. See
 [host wake requests](media-processing.md#requests-that-wake-work-after-the-response).
 

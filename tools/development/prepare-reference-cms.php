@@ -18,16 +18,18 @@ require_once $repository . '/engine/src/cms/conventional/bootstrap.php';
 require_once $repository . '/tools/development/reference-studio-seeder.php';
 require_once $repository . '/tools/development/reference-media-seeder.php';
 
-$options = getopt('', ['state:', 'socket:', 'port:', 'profile-root:', 'seed:']);
+$options = getopt('', ['state:', 'socket:', 'port:', 'profile-root:', 'seed:', 'media-wake:']);
 $state = is_string($options['state'] ?? null) ? $options['state'] : '';
 $socket = is_string($options['socket'] ?? null) ? $options['socket'] : '';
 $port = filter_var($options['port'] ?? null, FILTER_VALIDATE_INT);
 // Any verified profile package may be served; only Reference Studio has a development seed.
 $profileRoot = realpath(is_string($options['profile-root'] ?? null) ? $options['profile-root'] : $repository . '/profiles/reference-studio');
 $seed = is_string($options['seed'] ?? null) ? $options['seed'] : 'reference';
+// Tests keep cron_only and run the worker themselves; the served sandbox prepares uploads like a host without post-response work.
+$mediaWake = is_string($options['media-wake'] ?? null) ? $options['media-wake'] : 'cron_only';
 if ($profileRoot === false || !is_file($profileRoot . '/profile.json') || !in_array($seed, ['reference', 'none'], true)
-    || ($seed === 'reference' && $profileRoot !== realpath($repository . '/profiles/reference-studio'))) {
-    fwrite(STDERR, "A profile package root and a seed of reference (Reference Studio only) or none are required.\n");
+    || ($seed === 'reference' && $profileRoot !== realpath($repository . '/profiles/reference-studio')) || !in_array($mediaWake, ['cron_only', 'post_response'], true)) {
+    fwrite(STDERR, "A profile package root, a seed of reference (Reference Studio only) or none, and a media wake of cron_only or post_response are required.\n");
     exit(64);
 }
 if ($state === '' || $socket === '' || !is_int($port) || $port < 1024 || $port > 65_535) {
@@ -62,7 +64,7 @@ $configurationDocument = [
     ],
     'storage' => ['mediaRoot' => $media],
     'throttleSecretBase64' => base64_encode(hash('sha256', 'portable-cms-local-sandbox', true)),
-    'mediaWakeStrategy' => 'cron_only',
+    'mediaWakeStrategy' => $mediaWake,
     'errorLog' => $private . '/errors.log',
     'development' => ['allowInsecureLoopback' => true],
 ];

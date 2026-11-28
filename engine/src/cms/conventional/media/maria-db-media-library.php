@@ -94,6 +94,7 @@ final class MariaDbMediaLibrary implements MediaLibraryRepository
             $thumbnail,
             MediaText::from($row['text_json'] === null ? null : json_decode((string) $row['text_json'], true, 16, JSON_THROW_ON_ERROR)),
             new FocalPoint((int) $row['focal_x'], (int) $row['focal_y']),
+            uploadedAt: is_string($row['created_at'] ?? null) ? new \DateTimeImmutable($row['created_at'], new \DateTimeZone('UTC')) : null,
         );
     }
 

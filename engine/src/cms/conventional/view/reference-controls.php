@@ -43,6 +43,12 @@ final class ReferenceControls
         return $this->media->videoUploads ?? new \Utsuri\PortableCms\Conventional\Media\VideoUploadPolicy();
     }
 
+    /** Whether upload panels ask the server to prepare what they uploaded, because it cannot after its response. */
+    public function wakesOnRequest(): bool
+    {
+        return $this->media?->preparation->wakesOnRequest() === true;
+    }
+
     /** @param array<string, mixed> $values */
     /**
      * @param array<string, mixed> $values

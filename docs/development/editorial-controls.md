@@ -156,8 +156,9 @@ missing derivatives never fall back to private originals.
 Native upload accepts up to eight JPEG/PNG/WebP files, each within the existing
 40 MB and 25-megapixel service limits. Host request limits still apply to the
 combined multipart batch. It holds one upload part in memory, enqueues durable
-processing, and reports accepted counts on partial failure. Post-response wake
-runs at most the existing worker allowance; cron remains recovery. No-script
+processing, and reports accepted counts on partial failure. The host prepares
+the batch after the response, or before answering where it cannot, within the
+bounded wake budget; cron remains recovery. No-script
 editors can reload the library to inspect status.
 
 Every supported top-level image field on a saved collection record offers

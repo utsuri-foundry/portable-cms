@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { connectLocalBrowser } from "./local-browser.mjs";
 
@@ -444,8 +445,61 @@ try {
 	await ready(
 		`document.querySelector('[name=_revision]')?.value!==${JSON.stringify(revision)} && document.readyState==='complete'`,
 	);
+	// A host without post-response work prepares an upload when the page asks, before it answers.
+	const config = process.env.CMS_BROWSER_WORKER_CONFIG;
+	const scheduledConfig = readFileSync(config, "utf8");
+	writeFileSync(
+		config,
+		scheduledConfig.replace(
+			'"mediaWakeStrategy": "cron_only"',
+			'"mediaWakeStrategy": "post_response"',
+		),
+	);
+	try {
+		await command("Emulation.setScriptExecutionDisabled", { value: false });
+		await navigate(path, input);
+		assert.equal(
+			await evaluate(
+				`document.querySelector(${JSON.stringify(panel)}).hasAttribute('data-media-wake')`,
+			),
+			true,
+			"the field knows to ask for preparation",
+		);
+		const known = await ids();
+		await uploadFiles([
+			resolve(
+				"profiles/reference-studio/fixtures/media/d0000000000000000000000000000003-display_1600_webp.webp",
+			),
+		]);
+		await ready(`(${idsExpression}).length===${known.length + 1}`, 30000);
+		for (const line of await evaluate(
+			"Array.from(document.querySelectorAll('#field-gallery [data-media-pending] [data-media-state]')).map(state=>state.textContent)",
+		))
+			assert.equal(
+				line,
+				"Being prepared. Ready in a moment.",
+				"a file the page asks for is ready in a moment",
+			);
+		await ready(
+			`!document.querySelector('#field-gallery [data-media-pending]') && document.querySelectorAll('#field-gallery .admin-selections img.admin-thumbnail').length>=${known.length + 1}`,
+			20000,
+		);
+		assert.deepEqual(browserErrors, [], "asking for preparation has no browser errors");
+		const added = (await ids()).find((id) => !known.includes(id));
+		await ready(
+			`fetch(location.pathname).then(r=>r.text()).then(h=>new DOMParser().parseFromString(h,'text/html').querySelectorAll('#field-gallery input[name="gallery[]"]').length===${known.length + 1})`,
+		);
+		await evaluate(
+			`document.querySelector('[value="remove:gallery:${added}"]').click()`,
+		);
+		await ready(
+			`fetch(location.pathname).then(r=>r.text()).then(h=>new DOMParser().parseFromString(h,'text/html').querySelectorAll('#field-gallery input[name="gallery[]"]').length===${known.length})`,
+		);
+	} finally {
+		writeFileSync(config, scheduledConfig);
+	}
 	console.log(
-		"PASS edited-field uploads: interrupted enhanced batch/resume, ordered native additions, preserved unsaved form/revision, one-activation library pick and undo, upload rows, preparation and failure states, library retention and 360px no-script use.",
+		"PASS edited-field uploads: interrupted enhanced batch/resume, ordered native additions, preserved unsaved form/revision, one-activation library pick and undo, upload rows, preparation and failure states, preparation on request without the worker, library retention and 360px no-script use.",
 	);
 } catch (error) {
 	process.stderr.write(

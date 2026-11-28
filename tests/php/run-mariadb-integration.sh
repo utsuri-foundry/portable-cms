@@ -101,6 +101,12 @@ if [ "${CMS_TEST_PREVIEW_WAKE_ONLY:-0}" = 1 ]; then
   exit 0
 fi
 
+if [ "${CMS_TEST_MEDIA_WAKE_ONLY:-0}" = 1 ]; then
+  CMS_TEST_EDITOR_EXACT_DSN="mysql:unix_socket=$socket;dbname=portable_editor_exact;charset=utf8mb4" \
+    php tests/php/media-wake-integration.php
+  exit 0
+fi
+
 if [ "${CMS_TEST_EDITOR_EXACT_ONLY:-0}" = 1 ]; then
   CMS_TEST_EDITOR_EXACT_DSN="mysql:unix_socket=$socket;dbname=portable_editor_exact;charset=utf8mb4" \
     php tests/php/editor-exact-preview-integration.php
@@ -231,6 +237,8 @@ CMS_TEST_EDITOR_EXACT_DSN="mysql:unix_socket=$socket;dbname=portable_editor_exac
   php tests/php/editor-exact-preview-integration.php
 CMS_TEST_EDITOR_EXACT_DSN="mysql:unix_socket=$socket;dbname=portable_editor_exact;charset=utf8mb4" \
   php tests/php/preview-wake-integration.php
+CMS_TEST_EDITOR_EXACT_DSN="mysql:unix_socket=$socket;dbname=portable_editor_exact;charset=utf8mb4" \
+  php tests/php/media-wake-integration.php
 
 CMS_TEST_PUBLICATION_DSN="mysql:unix_socket=$socket;dbname=portable_publication;charset=utf8mb4" \
   php tests/php/publication-integration.php

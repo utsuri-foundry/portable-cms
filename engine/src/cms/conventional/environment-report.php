@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Utsuri\PortableCms\Conventional;
 
 require_once __DIR__ . '/media/video-support.php';
+require_once __DIR__ . '/media/media-wake.php';
 require_once __DIR__ . '/upgrade/upgrade-files.php';
 require_once __DIR__ . '/upgrade/cms-root-rules.php';
 
@@ -85,6 +86,7 @@ final class EnvironmentReport
             'scheduler' => [
                 'heartbeat' => self::inspectHeartbeat($paths['cronHeartbeat'] ?? null, $now),
                 'postResponseFunction' => function_exists('fastcgi_finish_request'),
+                'timeLimitAdjustable' => function_exists('set_time_limit'),
             ],
             'media' => self::inspectMedia(),
             'transport' => [
@@ -270,6 +272,12 @@ final class EnvironmentReport
         }
         if (($snapshot['transport']['outboundHttps']['verified'] ?? false) !== true) {
             $blockers[] = 'outbound_https_unverified';
+        }
+        // How a post_response installation prepares uploads with this PHP: after the response, before
+        // answering when the editor's page asks, or only through the scheduled worker.
+        $snapshot['scheduler']['mediaWake'] = \Utsuri\PortableCms\Conventional\Media\MediaWake::reported(($snapshot['scheduler']['postResponseFunction'] ?? false) === true, $snapshot['limits'] ?? [], ($snapshot['scheduler']['timeLimitAdjustable'] ?? false) === true)->mode('post_response');
+        if ($snapshot['scheduler']['mediaWake'] === \Utsuri\PortableCms\Conventional\Media\MediaWake::SCHEDULED) {
+            $warnings[] = 'media_preparation_waits_for_cron';
         }
 
         $blockers = array_values(array_unique($blockers));

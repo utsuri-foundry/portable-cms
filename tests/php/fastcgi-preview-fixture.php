@@ -10,7 +10,8 @@ final class FastCgiPreviewFixture
     /** @var array<string, string> */
     private array $cookies = [];
 
-    public function __construct(private readonly string $root, string $configuration)
+    /** @param array<string, string> $ini Administrator PHP settings, for example to take functions away like a shared host. */
+    public function __construct(private readonly string $root, string $configuration, array $ini = [])
     {
         $prepend = '<?php register_shutdown_function(static function (): void {'
             . '$id = $_SERVER["HTTP_X_TEST_REQUEST"] ?? "";'
@@ -27,6 +28,9 @@ final class FastCgiPreviewFixture
             . "listen = $root/fpm.sock\npm = static\npm.max_children = 2\n"
             . "env[CMS_CONFIG] = $configuration\n"
             . "php_admin_value[auto_prepend_file] = $root/request-finished.php\n";
+        foreach ($ini as $name => $value) {
+            $pool .= "php_admin_value[$name] = $value\n";
+        }
         file_put_contents($root . '/fpm.conf', $pool);
         $this->process = proc_open(['php-fpm', '-F', '-y', $root . '/fpm.conf'], [0 => ['file', '/dev/null', 'r'], 1 => ['file', $root . '/fpm.stdout', 'w'], 2 => ['file', $root . '/fpm.stderr', 'w']], $pipes);
         if (!is_resource($this->process)) {
@@ -66,9 +70,10 @@ final class FastCgiPreviewFixture
     /**
      * FCGI_END_REQUEST marks the real fastcgi_finish_request boundary, not worker completion.
      * @param array<string, string> $form
+     * @param array<string, string> $headers Extra request headers by CGI name, such as HTTP_X_CSRF_TOKEN.
      * @return array{status: int, headers: array<string, list<string>>, body: string}
      */
-    public function request(string $method, string $path, array $form = [], string $id = 'request'): array
+    public function request(string $method, string $path, array $form = [], string $id = 'request', array $headers = []): array
     {
         $socket = stream_socket_client('unix://' . $this->root . '/fpm.sock', $errorNumber, $errorMessage, 1);
         if (!is_resource($socket)) {
@@ -88,6 +93,7 @@ final class FastCgiPreviewFixture
             'CONTENT_LENGTH' => (string) strlen($body),
             'HTTP_COOKIE' => implode('; ', array_map(static fn(string $key, string $value): string => $key . '=' . $value, array_keys($this->cookies), $this->cookies)),
         ];
+        $parameters = [...$parameters, ...$headers];
         $encoded = '';
         foreach ($parameters as $name => $value) {
             $encoded .= self::length(strlen($name)) . self::length(strlen($value)) . $name . $value;

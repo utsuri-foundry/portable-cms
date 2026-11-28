@@ -637,7 +637,8 @@ chosen file is a row with its own progress while it uploads; a transfer that
 fails says so in its row with what to do, and the upload button keeps the
 focus. Once the files join the field, a row whose image is being prepared says
 when it will be ready: in a moment where the host prepares files right after
-the response, otherwise in about the minutes until the scheduled worker's next
+the response, or where the page asks the host to prepare them and it does so
+before answering, otherwise in about the minutes until the scheduled worker's next
 pass, read from its heartbeat ("a few minutes" until the cadence is known, and
 whom to tell when the schedule has stopped). The row asks again by itself and
 shows the thumbnail once the image is ready, and the record keeps the image then.
