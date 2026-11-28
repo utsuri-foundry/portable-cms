@@ -95,9 +95,9 @@ return [
     'composition.image_caption' => 'Pie de imagen · {locale}',
     'composition.find_link_targets' => 'Buscar destinos de enlaces',
     'composition.linked' => 'Con enlace',
-    'composition.link_invalid' => 'Elija un tipo de registro permitido para este enlace.',
+    'composition.link_invalid' => 'Elige un tipo de registro permitido para este enlace.',
     'composition.link_unavailable' => 'El destino de la imagen falta o no está publicado.',
     'composition.link_name_required' => 'Una imagen enlazada necesita texto alternativo o pie de imagen.',
-    'composition.caption_invalid' => 'Escriba un pie de imagen de texto sin formato de hasta 500 caracteres en un idioma del sitio.',
+    'composition.caption_invalid' => 'Escribe un pie de imagen de texto sin formato de hasta 500 caracteres en un idioma del sitio.',
     'composition.details_not_enabled' => 'Este perfil no tiene habilitados los enlaces y pies de imagen.',
 ];

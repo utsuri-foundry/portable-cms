@@ -18,7 +18,7 @@ return [
     'shell.group.publish' => 'Publicación',
     'shell.group.website' => 'Sitio web',
     'shell.group.agency' => 'Para la agencia',
-    'shell.nav.previews' => 'Previsualizaciones',
+    'shell.nav.previews' => 'Vistas previas',
     'shell.nav.releases' => 'Publicaciones',
     'shell.nav.settings' => 'Configuración',
     'shell.nav.wording' => 'Textos',
