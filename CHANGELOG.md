@@ -7,6 +7,12 @@ after 0.1.2; older commits are not assigned invented release versions.
 
 ## 0.15.6
 
+- The live preview shows the website as it is being built: every draft is drawn,
+  not only published content, so a page that lists drafts no longer comes out
+  empty. A draft that cannot be drawn yet (required fields still empty, or
+  content that needs attention) no longer blocks another record's preview: it is
+  left out of that render and named after the status, each name leading to its
+  record. The edited record still names its own empty required fields.
 - Uploaded images and videos are ready within seconds on hosts that cannot
   finish a response and keep working (no `fastcgi_finish_request()`), instead
   of waiting for the next Cron pass. After each upload, and while a field shows

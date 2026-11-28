@@ -40,9 +40,9 @@ final readonly class RecordListing
 
 final class RecordPages
 {
-    public const EDITOR_SCRIPT_VERSION = '20';
+    public const EDITOR_SCRIPT_VERSION = '21';
     private const MEDIA_UPLOAD_ASSET_VERSION = '11';
-    private const LIVE_PREVIEW_STYLE_VERSION = '3';
+    private const LIVE_PREVIEW_STYLE_VERSION = '4';
 
     /** Every record type, whatever its kind, is listed under Content in the sidebar and in breadcrumbs. */
     public static function groupLabel(RecordTypeDefinition $type, ?Translator $translator = null): string
