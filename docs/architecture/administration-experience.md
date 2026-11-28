@@ -809,6 +809,24 @@ bundle. Pages load it from the same origin under `style-src 'self'`. There are
 no inline styles, remote assets, data-derived selectors, or editor-controlled
 CSS values. HTML continues to use the context-specific output boundary.
 
+Some hosts put a front server before PHP that serves static files itself and
+caches them for a long time, whatever the release asks. Every reference to an
+engine administration file therefore carries `?v=` and one version: page
+links, scripts and module entry points, relative static and dynamic module
+imports inside the served modules, stylesheet `url()` and `@import`, and the
+live preview bridge. `AdminAssets` lists the files served under `/assets/` and
+pages ask it for their addresses; the version is a digest of the engine version
+and the bytes of every file in the engine's client directory. A release that
+changes any administration file, or the engine version, changes every address
+at once, so an editor never pairs a new page with an old module, and a module
+imported by several islands stays one module because every reference names
+it identically. Nothing is raised by hand. The bundle build writes the served
+files with their imports versioned and records the version beside the
+runtime (`admin-assets.json`), so installed pages read it once instead of
+hashing files; the development router serves the same rewriting from the
+sources. The version is a digest, so the engine version stays off anonymous
+pages. The live preview's own page assets carry the website build's version.
+
 CMS HTML remains `no-store`, excluded from indexing, protected from framing,
 and subject to the existing origin and CSRF rules. Styling does not change the
 native form protocol or create a second API contract. Live preview pages are

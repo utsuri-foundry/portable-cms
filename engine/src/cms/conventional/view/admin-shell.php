@@ -78,10 +78,6 @@ final readonly class AdminChrome
 
 final class AdminShell
 {
-    public const STYLESHEET_VERSION = '32';
-    public const GROUP_STYLESHEET_VERSION = '3';
-    public const SCRIPT_VERSION = '10';
-
     public static function translator(?AdminChrome $chrome): Translator
     {
         return $chrome?->translator() ?? Translator::english();
@@ -106,9 +102,9 @@ final class AdminShell
             . '<main class="admin-main" id="main-content" tabindex="-1">'
             . '<div class="admin-page admin-page--' . Html::attribute($measure) . '">'
             . $body->value . '</div></main></div>'
-            . '<script type="module" data-admin-enhancement="shell" src="' . Html::url('/assets/admin-shell.js?v=' . self::SCRIPT_VERSION) . '"></script>';
+            . '<script type="module" data-admin-enhancement="shell" src="' . Html::url(AdminAssets::url('admin-shell.js')) . '"></script>';
         // Record editors also style their group fields; a stylesheet in the body would pause parsing before the form.
-        return self::document($title, 'admin-application', $content, $t->locale(), $measure === 'editor' ? '/assets/groups.css?v=' . self::GROUP_STYLESHEET_VERSION : null);
+        return self::document($title, 'admin-application', $content, $t->locale(), $measure === 'editor' ? AdminAssets::url('groups.css') : null);
     }
 
     public static function focused(string $title, TrustedHtml $body, ?Translator $translator = null): string
@@ -228,10 +224,10 @@ final class AdminShell
             . '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
             . '<meta name="color-scheme" content="light dark">'
             . '<title>' . Html::text($title) . '</title>'
-            . ($bodyClass === 'admin-application' ? '<script src="/assets/admin-start.js?v=2"></script>' : '')
+            . ($bodyClass === 'admin-application' ? '<script src="' . Html::url(AdminAssets::url('admin-start.js')) . '"></script>' : '')
             . '<link rel="stylesheet" href="'
-            . Html::url('/assets/admin.css?v=' . self::STYLESHEET_VERSION) . '">'
-            . ($bodyClass === 'admin-application' ? '<link rel="stylesheet" href="/assets/video-previews.css?v=4">' : '')
+            . Html::url(AdminAssets::url('admin.css')) . '">'
+            . ($bodyClass === 'admin-application' ? '<link rel="stylesheet" href="' . Html::url(AdminAssets::url('video-previews.css')) . '">' : '')
             . ($stylesheet === null ? '' : '<link rel="stylesheet" href="' . Html::url($stylesheet) . '">')
             . '</head><body class="' . Html::attribute($bodyClass) . '">'
             . $content . '</body></html>';

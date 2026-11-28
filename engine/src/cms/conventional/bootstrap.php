@@ -283,6 +283,7 @@ require_once __DIR__ . '/database/migration-runner.php';
 require_once __DIR__ . '/database/site-sequence.php';
 require_once __DIR__ . '/database/maria-db-site-sequence.php';
 require_once __DIR__ . '/installation/installation-service.php';
+require_once __DIR__ . '/view/admin-assets.php';
 require_once __DIR__ . '/view/admin-shell.php';
 require_once __DIR__ . '/view/administration-mark.php';
 require_once __DIR__ . '/view/installation-page.php';
