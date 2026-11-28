@@ -67,7 +67,7 @@ return [
     'client.upload.failed' => 'La pujada ha fallat.',
     'client.upload.incomplete' => 'No s’ha pogut completar la pujada.',
     'client.upload.derivative_attention' => 'S’ha pujat el fitxer, però la seva versió derivada requereix atenció.',
-    'client.upload.limit' => 'Seleccioneu fins a vuit fitxers.',
+    'client.upload.limit' => 'Selecciona fins a vuit fitxers.',
     'client.upload.too_large' => '{name} supera el límit de càrrega de {limit} MiB.',
     'client.upload.again' => 'Torna a pujar-lo.',
     'client.live.updating' => 'S’està actualitzant…',
