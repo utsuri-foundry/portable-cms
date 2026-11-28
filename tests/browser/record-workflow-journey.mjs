@@ -49,7 +49,6 @@ async function status(path, state) {
 	await evaluate(`(() => {
 		const form=document.querySelector('#record-status-form');
 		form.elements.namedItem('_workflow_state').value=${JSON.stringify(state)};
-		form.elements.namedItem('_confirmed').checked=true;
 		form.requestSubmit();
 	})()`);
 	await ready(
@@ -261,11 +260,8 @@ try {
 		32,
 	);
 	assert.deepEqual(browserErrors, []);
-	await navigate(article, "#record-delete-form");
-	await evaluate(`(() => {
-		document.querySelector('[form="record-delete-form"][name="_confirmed"]').checked=true;
-		document.querySelector('#record-delete-form').requestSubmit();
-	})()`);
+	await navigate(`${article}/delete`, "form[action$='/delete'] button");
+	await evaluate("document.querySelector(\"form[action$='/delete']\").requestSubmit()");
 	await ready(
 		"location.pathname==='/records/article' && document.readyState==='complete'",
 	);
