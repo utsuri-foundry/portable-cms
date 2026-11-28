@@ -24,7 +24,7 @@ return [
     'live.page.expired' => 'Aquesta previsualització en directe ha caducat. Torna a l’editor per actualitzar-la.',
     'live.page.elsewhere' => 'Aquesta pàgina no forma part de la previsualització en directe. Tria una pàgina a la barra de la previsualització.',
     'live.page.missing' => 'Aquest fitxer no forma part de la previsualització en directe.',
-    'live.error.no_page' => 'El web no té cap pàgina per mostrar d’aquest element.',
+    'live.error.no_page' => 'La web no té cap pàgina per mostrar d’aquest element.',
     'live.error.too_large' => 'Aquesta pàgina és massa gran per a la previsualització en directe. Crea una previsualització exacta.',
     'live.failed.title' => 'No s’ha pogut mostrar la pàgina',
 ];

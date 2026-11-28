@@ -37,7 +37,7 @@ $tests['profile loading rejects engine and cross-type menu names with type langu
 
 $tests['translated menu collisions include localized singular labels and effective fallback names'] = static function (): void {
     $profile = referenceStudioPackage()->manifest;
-    foreach ([['project', 'Configuració del web', 'Configuració del web', 'holding.settings'], ['project', 'Nom propi', 'Article', 'article']] as [$type, $plural, $singular, $entry]) {
+    foreach ([['project', 'Configuració de la web', 'Configuració de la web', 'holding.settings'], ['project', 'Nom propi', 'Article', 'article']] as [$type, $plural, $singular, $entry]) {
         $labels = AdministrationLabels::fromDocument(['formatVersion' => 1, 'profileId' => $profile->id, 'languages' => ['ca' => ['types' => [$type => ['label' => $plural, 'singularLabel' => $singular]]]]], $profile);
         try {
             AdministrationMenuLabels::assert($profile, $labels);
@@ -211,7 +211,7 @@ $tests['native content renames refuse engine menu collisions without saving any 
         $values[$type->id . '__singular'] = $type->singularLabel;
         $values[$type->id . '__plural'] = $type->label;
     }
-    foreach ([['project__plural' => 'Media'], ['project__plural__ca' => 'Configuració del web', 'project__singular__ca' => 'Configuració del web']] as $collision) {
+    foreach ([['project__plural' => 'Media'], ['project__plural__ca' => 'Configuració de la web', 'project__singular__ca' => 'Configuració de la web']] as $collision) {
         $result = $service->save(0, [...$values, ...$collision], str_repeat('a', 32));
         assertTrueValue($result instanceof \Utsuri\PortableCms\Conventional\Content\ValidationFailure, 'the native editor receives a recoverable validation failure');
         assertSameValue(0, $repository->load($package->manifest->id)->revision, 'a rejected name never reaches the repository');

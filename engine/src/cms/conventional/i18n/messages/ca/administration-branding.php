@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 return [
     'branding.title' => 'Aspecte de l’administració',
-    'branding.help' => 'El logotip de la pàgina d’inici de sessió i de la barra lateral. Sense logotip s’utilitza la icona del web i, si no n’hi ha, les inicials. No canvia el web públic.',
+    'branding.help' => 'El logotip de la pàgina d’inici de sessió i de la barra lateral. Sense logotip s’utilitza la icona de la web i, si no n’hi ha, les inicials. No canvia la web pública.',
     'branding.logo' => 'Logotip',
     'branding.logo_help' => 'Una imatge PNG, WebP o JPEG de com a màxim 960 × 960 píxels. Hi caben logotips quadrats, alts i amples: la imatge es centra i es redueix, mai es retalla ni es deforma.',
     'branding.dark_logo' => 'Logotip per al mode fosc',

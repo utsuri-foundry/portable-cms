@@ -62,7 +62,7 @@ return [
     'composition.next_images' => 'Imatges següents',
     'composition.preview_label' => 'Previsualització de la composició',
     'composition.preview' => 'Previsualització',
-    'composition.preview_help' => 'Previsualitza aquest disseny i text. Per a tot el web, crea una previsualització exacta. No es publica res.',
+    'composition.preview_help' => 'Previsualitza aquest disseny i text. Per a tota la web, crea una previsualització exacta. No es publica res.',
     'composition.preview_width' => 'Amplada de la previsualització',
     'composition.preview_language' => 'Llengua de la previsualització',
     'composition.update_preview' => 'Actualitzar la previsualització',

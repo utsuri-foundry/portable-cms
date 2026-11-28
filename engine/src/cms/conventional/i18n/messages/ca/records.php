@@ -48,7 +48,7 @@ return [
     'editor.state_help.draft' => 'No entra a cap publicació fins que es marqui com a punt.',
     'editor.state_help.published' => 'Inclòs a les publicacions.',
     'editor.state_help.published_changes' => 'Les publicacions prenen la versió a punt; aquests canvis esperen que els marquis com a punt.',
-    'editor.state_help.archived' => 'Fora del web.',
+    'editor.state_help.archived' => 'Fora de la web.',
     'editor.meta.revision' => 'Revisió {revision}',
     'editor.meta.saved' => 'Desat {time}',
     'editor.meta.unsaved' => '{type} · encara no s’ha desat',

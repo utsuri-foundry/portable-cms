@@ -29,7 +29,7 @@ return [
     'share.extend' => 'Allarga',
     'share.stop' => 'Atura',
     'share.remove' => 'Elimina',
-    'share.notice' => 'Previsualització privada del web',
+    'share.notice' => 'Previsualització privada de la web',
     'share.secret' => 'Secret de l’enllaç',
     'share.open' => 'Obre la previsualització',
     'share.landing_help' => 'Obre l’enllaç complet que has rebut. Sense JavaScript, enganxa la part que hi ha després de # en aquest camp.',
