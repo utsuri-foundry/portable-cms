@@ -280,7 +280,8 @@ final readonly class RestorePlan
     private static function mediaReferences(array $fields, array $body, array $mediaIds, array $locales, ?\Closure $deleted = null): void
     {
         [$fields, $body] = \Utsuri\PortableCms\Conventional\Content\Blocks::expand($fields, $body, $locales);
-        \Utsuri\PortableCms\Conventional\Content\VimeoVideo::assertFields($fields, $body, $locales, static fn(string $id): ?string => ($mediaIds[$id]['status'] ?? null) === 'ready' ? ($mediaIds[$id]['detectedType'] ?? null) : null, $deleted);
+        // A Vimeo poster was an image when an older revision chose it; deleted since, it is taken as one.
+        \Utsuri\PortableCms\Conventional\Content\VimeoVideo::assertFields($fields, $body, $locales, static fn(string $id): ?string => $deleted !== null && $deleted($id) ? 'image/png' : (($mediaIds[$id]['status'] ?? null) === 'ready' ? ($mediaIds[$id]['detectedType'] ?? null) : null));
         \Utsuri\PortableCms\Conventional\Content\VideoReference::assertGraph($fields, $body, $locales, static fn(string $id): ?string => ($mediaIds[$id]['status'] ?? null) === 'ready' ? ($mediaIds[$id]['detectedType'] ?? null) : null, static fn(string $id): ?int => $mediaIds[$id]['original']['byteSize'] ?? null, deleted: $deleted);
         foreach ($fields as $field) {
             $raw = $body[$field->id] ?? null;

@@ -48,7 +48,9 @@ final class MediaDeletionView
         foreach ($uses as $use) {
             if ($use->setting !== null) {
                 $parts[] = ['<a href="/settings/publication">' . $t->html('media.usage.website') . '</a>',
-                    $t->html(match ($use->setting) { 'logo' => 'branding.logo', 'dark_logo' => 'branding.dark_logo', default => 'holding.icon' })];
+                    $t->html(match ($use->setting) {
+                        'logo' => 'branding.logo', 'dark_logo' => 'branding.dark_logo', default => 'holding.icon'
+                    })];
                 continue;
             }
             $type = $profile->type((string) $use->typeId);

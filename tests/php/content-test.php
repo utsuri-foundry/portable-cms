@@ -274,6 +274,10 @@ final class MemoryRecordRepository implements RecordRepository, \Utsuri\Portable
 
     public function deleteArchived(RecordSnapshot $record, string $actorId, string $auditId, DateTimeImmutable $now): \Utsuri\PortableCms\Conventional\Content\RecordDeletion|RecordConflict|\Utsuri\PortableCms\Conventional\Content\ValidationFailure
     {
+        $current = $this->records[$record->id] ?? $record;
+        if ($current->revisionNumber !== $record->revisionNumber) {
+            return new RecordConflict($current);
+        }
         $plan = $this->deletionPlan($record, $now);
         if ($plan->blocked() !== null) {
             return new \Utsuri\PortableCms\Conventional\Content\ValidationFailure($record->body, ['_workflow' => new \Utsuri\PortableCms\Conventional\I18n\Message('record_delete.blocked.' . $plan->blocked())]);
