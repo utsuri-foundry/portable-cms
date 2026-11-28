@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 return [
     'media.text.title' => 'Descripció',
-    'media.text.help' => 'Explica què mostra la imatge, en cada llengua de la web, per a qui no la pot veure i per als cercadors. Una llengua buida utilitza el text en {locale}. Fins a 500 caràcters cadascuna. Els canvis s’apliquen a tots els usos de la imatge.',
+    'media.text.help' => 'Explica què mostra la imatge, en cada idioma de la web, per a qui no la pot veure i per als cercadors. Un idioma buit utilitza el text en {locale}. Fins a 500 caràcters cadascuna. Els canvis s’apliquen a tots els usos de la imatge.',
     'media.text.decorative' => 'Imatge decorativa, no necessita descripció',
     'media.text.decorative_help' => 'Per a imatges que no aporten res al text, com un fons o un separador. Els lectors de pantalla les salten.',
     'media.text.alternative' => 'Descripció',

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 return [
     'wording.title' => 'Textos',
-    'wording.lede' => 'Els textos fixos de la web, en cadascuna de les seves llengües.',
+    'wording.lede' => 'Els textos fixos de la web, en cadascun dels seus idiomes.',
     'wording.help' => 'Enllaços del menú, títols, etiquetes i les paraules de les adreces de les pàgines. Cada text comença tal com l’ha escrit el perfil; un text que deixeu sense canviar segueix el perfil quan s’actualitza.',
     'wording.find' => 'Cerca un text',
     'wording.search' => 'Cerca',
@@ -23,11 +23,11 @@ return [
     'wording.text_invalid' => 'Escriviu el text en una sola línia.',
     'wording.too_long' => 'Feu servir com a màxim {maximum} caràcters.',
     'wording.segment_invalid' => 'Feu servir lletres minúscules, xifres i guions simples, com a màxim {maximum} caràcters.',
-    'wording.segment_language' => 'Aquest és un prefix de llengua de la web. Trieu una altra adreça.',
-    'wording.segment_taken' => 'Una altra pàgina fa servir aquesta adreça en aquesta llengua.',
+    'wording.segment_language' => 'Aquest és un prefix d’idioma de la web. Trieu una altra adreça.',
+    'wording.segment_taken' => 'Una altra pàgina fa servir aquesta adreça en aquest idioma.',
     'wording.address' => 'Canviar una adreça mou la seva pàgina. L’adreça antiga porta a la nova quan el canvi es publica.',
     'wording.default' => 'Text del perfil: {text}',
-    'wording.no_default' => 'El perfil no té text en aquesta llengua.',
+    'wording.no_default' => 'El perfil no té text en aquest idioma.',
     'wording.missing' => 'Falta',
     'wording.preparation' => '{language}, en preparació',
     'wording.reset' => 'Fer servir el text del perfil',

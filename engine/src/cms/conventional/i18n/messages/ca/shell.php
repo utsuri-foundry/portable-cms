@@ -25,7 +25,7 @@ return [
     'shell.nav.design' => 'Disseny',
     'shell.nav.installation' => 'Instal·lació',
     'shell.account.fallback_name' => 'Administrador',
-    'shell.language.label' => 'Llengua de la interfície',
+    'shell.language.label' => 'Idioma de la interfície',
     'shell.language.system' => 'Sistema (navegador)',
     'shell.language.apply' => 'Aplicar',
     'shell.theme.legend' => 'Aspecte',

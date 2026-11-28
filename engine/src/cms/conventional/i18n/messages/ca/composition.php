@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /** Page layout workspace. ICU MessageFormat. */
 return [
-    'composition.localized' => 'La composició per llengua no està activada en aquest espai de treball. Les composicions existents es conserven.',
+    'composition.localized' => 'La composició per idioma no està activada en aquest espai de treball. Les composicions existents es conserven.',
     'composition.help' => 'Les files divideixen la pàgina en columnes ponderades. La proporció reparteix la fila; l’amplada del recurs controla el contingut dins de la seva columna. Les columnes buides deixen espai de manera deliberada.',
     'composition.page_settings' => 'Espaiat de la pàgina i composició adaptativa',
     'composition.column_gap' => 'Espai predeterminat entre columnes',
@@ -64,7 +64,7 @@ return [
     'composition.preview' => 'Previsualització',
     'composition.preview_help' => 'Previsualitza aquest disseny i text. Per a tota la web, crea una previsualització exacta. No es publica res.',
     'composition.preview_width' => 'Amplada de la previsualització',
-    'composition.preview_language' => 'Llengua de la previsualització',
+    'composition.preview_language' => 'Idioma de la previsualització',
     'composition.update_preview' => 'Actualitzar la previsualització',
     'composition.edit_layout' => 'Editar la composició',
     'composition.row_settings' => 'Opcions de la fila',
@@ -98,6 +98,6 @@ return [
     'composition.link_invalid' => 'Trieu un tipus de registre permès per a aquest enllaç.',
     'composition.link_unavailable' => 'La destinació de la imatge falta o no està publicada.',
     'composition.link_name_required' => 'Una imatge amb enllaç necessita text alternatiu o llegenda.',
-    'composition.caption_invalid' => 'Escriviu una llegenda de text pla de fins a 500 caràcters en una llengua del lloc.',
+    'composition.caption_invalid' => 'Escriviu una llegenda de text pla de fins a 500 caràcters en un idioma del lloc.',
     'composition.details_not_enabled' => 'Aquest perfil no té activats els enllaços i les llegendes de les imatges.',
 ];

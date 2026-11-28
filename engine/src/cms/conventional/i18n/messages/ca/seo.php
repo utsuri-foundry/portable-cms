@@ -24,7 +24,7 @@ return [
     'seo.label.sharing_title' => 'Títol per compartir',
     'seo.label.sharing_description' => 'Descripció per compartir',
     'seo.label.sharing_image' => 'Imatge',
-    'seo.label.exclude' => 'Amagar aquesta llengua dels cercadors',
+    'seo.label.exclude' => 'Amagar aquest idioma dels cercadors',
     'seo.exclude_help' => 'La pàgina continua sent pública. Es demana als cercadors que no la llistin.',
     'seo.different_text' => 'Fer servir un text diferent en compartir',
     'seo.preview.search' => 'Previsualització de la cerca',

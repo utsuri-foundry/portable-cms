@@ -76,7 +76,7 @@ return [
     'preview.refresh' => 'Actualitzar l’estat',
     'preview.by' => 'de {name}',
     'preview.tag.drafts' => 'Amb esborranys',
-    'preview.tag.preparation' => 'Llengües en preparació',
+    'preview.tag.preparation' => 'Idiomes en preparació',
     'preview.gone' => 'Previsualització ja no disponible',
     'error.code' => 'Error {status}',
     'error.go_overview' => 'Anar al resum',
