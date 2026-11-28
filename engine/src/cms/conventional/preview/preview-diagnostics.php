@@ -79,7 +79,8 @@ final readonly class PreviewDiagnostics
         return $locale;
     }
 
-    public static function title(PreviewRecord $record, ProfileManifest $profile): string
+    /** @param ?string $untitled What names a record without a title; the start of its identity by default. */
+    public static function title(PreviewRecord $record, ProfileManifest $profile, ?string $untitled = null): string
     {
         foreach (['title', 'name', 'label'] as $key) {
             $raw = $record->body[$key] ?? null;
@@ -90,7 +91,7 @@ final readonly class PreviewDiagnostics
                 }
             }
         }
-        return substr($record->id, 0, 8);
+        return $untitled ?? substr($record->id, 0, 8);
     }
 
     /** @return array{issues: list<Message>, reference: ?string} */

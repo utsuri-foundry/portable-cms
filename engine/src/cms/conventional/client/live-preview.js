@@ -1,4 +1,9 @@
-import { missingFields, mountMissingGuide } from "./live-preview-missing.js";
+import {
+	leftOut,
+	leftOutNotes,
+	missingFields,
+	mountMissingGuide,
+} from "./live-preview-missing.js";
 import { mountLiveVimeo } from "./live-vimeo.js";
 import { messages } from "./messages.js";
 import { rowText } from "./rich-text-preview.js";
@@ -191,8 +196,9 @@ export function mountLivePreview(
 	let stale = false;
 	let share = clampShare(attempt(() => local?.getItem(WIDTH_KEY)) ?? 30);
 
-	const say = (text) => {
-		status.textContent = text;
+	/** The status line: text, and links or buttons that lead from it. */
+	const say = (...parts) => {
+		status.replaceChildren(...parts);
 	};
 	const locale = () => form.dataset.recordLocale || root.dataset.defaultLocale;
 	const vimeo = mountLiveVimeo(root, () => frames[visible]);
@@ -260,14 +266,14 @@ export function mountLivePreview(
 			option.disabled = !(result.pages ?? []).includes(option.value);
 		manual = manual || result.slow === true;
 		if (update) update.hidden = !manual;
-		// Drafts are drawn only when nothing published can show the page; the editor is told so.
-		const drafts = result.drafts === true ? t("live.drafts") : "";
+		// Drafts that cannot be drawn yet are named after the sentence, each leading to its record.
 		say(
 			manual
 				? t("live.slow")
 				: result.page !== page.value
-					? [t("live.home_instead"), drafts].join(" ").trim()
-					: drafts || t("live.ready"),
+					? t("live.home_instead")
+					: t("live.ready"),
+			...leftOutNotes(document, leftOut(result), t),
 		);
 	};
 	const guide = mountMissingGuide({
@@ -397,7 +403,7 @@ export function mountLivePreview(
 				else rememberRich(data.field, editing.adapter);
 			}
 			if (data.event === "form-edit") {
-				if (editing) editing.status = t("live.rich_form");
+				if (editing) editing.status = [t("live.rich_form")];
 				reveal(data.field);
 				say(t("live.rich_form"));
 			}
@@ -479,7 +485,7 @@ export function mountLivePreview(
 				expected,
 				original: announced.snapshot,
 				locale: locale(),
-				status: status.textContent,
+				status: [...status.childNodes],
 			};
 			reveal(id, false);
 			say(t("live.rich_editing", { field: announced.label }));
@@ -491,7 +497,7 @@ export function mountLivePreview(
 			id,
 			control,
 			locale: locale(),
-			status: editing?.status ?? status.textContent,
+			status: editing?.status ?? [...status.childNodes],
 		};
 		reveal(id, false);
 		say(t("live.editing", { field: element.dataset.fieldLabel || id }));
@@ -547,7 +553,7 @@ export function mountLivePreview(
 		if (editing?.id !== id) return;
 		const before = editing.status;
 		editing = null;
-		if (!stale) return say(before);
+		if (!stale) return say(...before);
 		stale = false;
 		void request();
 	};

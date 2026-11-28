@@ -37,7 +37,10 @@ final readonly class LivePreviewRequest
 
 final readonly class LivePreviewResult
 {
-    /** @param list<'record'|'home'> $pages Pages of this record the editor can choose, in that order. */
+    /**
+     * @param list<'record'|'home'> $pages Pages of this record the editor can choose, in that order.
+     * @param list<array{record: string, type: string, title: string, reason: 'missing'|'invalid'}> $left Drafts this render left out because they cannot be drawn yet.
+     */
     public function __construct(
         public string $token,
         public string $renderId,
@@ -46,7 +49,7 @@ final readonly class LivePreviewResult
         public array $pages,
         public int $elapsedMilliseconds,
         public bool $slow,
-        public bool $drafts = false,
+        public array $left = [],
     ) {}
 
     public function url(): string
@@ -144,6 +147,26 @@ final class LivePreviewMissing
     }
 }
 
+/** Names the drafts a live page left out, so the editor can open each one. */
+final class LivePreviewLeftOut
+{
+    /**
+     * Each by its title, or by its kind in the given profile when it has none, with its record's address.
+     *
+     * @param list<array{record: string, type: string, title: string, reason: 'missing'|'invalid'}> $left
+     * @return list<array{name: string, path: string, reason: 'missing'|'invalid'}>
+     */
+    public static function named(array $left, \Utsuri\PortableCms\Conventional\Content\ProfileManifest $profile): array
+    {
+        $named = [];
+        foreach (array_slice($left, 0, 100) as $draft) {
+            $name = $draft['title'] !== '' ? $draft['title'] : ($profile->type($draft['type'])->singularLabel ?? $draft['type']);
+            $named[] = ['name' => $name, 'path' => '/records/' . $draft['type'] . '/' . $draft['record'], 'reason' => $draft['reason']];
+        }
+        return $named;
+    }
+}
+
 /**
  * The stored page of one render. Generated text files travel with it; media, fonts and profile
  * assets are named with their frozen identities and read from their verified sources on request.
@@ -190,9 +213,9 @@ interface LivePreviewStore
 }
 
 /**
- * Builds the published site with one record replaced by its unsaved values, in memory, and keeps
- * only the requested page. The record is shown as published whatever its state. When the published
- * site cannot draw that page, as before anything is published, the site's drafts are drawn too.
+ * Builds the website as it is being built, drafts included, with one record replaced by its
+ * unsaved values, in memory, and keeps only the requested page. The record is shown as published
+ * whatever its state. Drafts that cannot be drawn yet are left out of the render and named.
  */
 final class LivePreviewService
 {
@@ -201,9 +224,11 @@ final class LivePreviewService
     public const BUDGET_MILLISECONDS = 3000;
     public const MAX_DOCUMENT_BYTES = 4_194_304;
     public const BRIDGE_PATH = '_cms/live-bridge.js';
+    /** Builds one render may try while it finds the drafts that cannot be drawn yet. */
+    public const MAX_DRAWS = 16;
 
     /**
-     * @param \Closure(\DateTimeImmutable): PreviewSnapshot $snapshot Saved records; published ones are drawn, and drafts only when those cannot show the page.
+     * @param \Closure(\DateTimeImmutable): PreviewSnapshot $snapshot Saved records, each in its current revision; published ones and drafts are drawn.
      * @param null|\Closure(): float $seconds Monotonic time for the render budget.
      */
     public function __construct(
@@ -234,21 +259,7 @@ final class LivePreviewService
         if ($missing !== [] && $type !== null) {
             throw new LivePreviewFailure(LivePreviewMissing::message(LivePreviewMissing::named($missing, $type, $this->package->manifest, array_values(array_diff($snapshot->locales, $snapshot->preparationLocales)))), missing: $missing);
         }
-        $drafts = false;
-        try {
-            [$frozen, $site, $routes, $pages] = $this->draw($snapshot, $recordId, $request);
-        } catch (LivePreviewFailure $published) {
-            if (!self::hasDrafts($snapshot)) {
-                throw $published;
-            }
-            try {
-                [$frozen, $site, $routes, $pages] = $this->draw(self::withDrafts($snapshot), $recordId, $request);
-                $drafts = true;
-            } catch (LivePreviewFailure) {
-                // The published site's reason stays the one to fix: sites with published content keep their messages.
-                throw $published;
-            }
-        }
+        [$frozen, $site, $routes, $pages, $left] = $this->drawBuilding($snapshot, $recordId, $request);
         $page = isset($pages[$request->page]) ? $request->page : (string) array_key_first($pages);
         $route = $pages[$page];
         $vimeo = \Utsuri\PortableCms\Conventional\Compiler\VimeoPresentation::enabled($this->package->manifest, $frozen);
@@ -297,7 +308,188 @@ final class LivePreviewService
         $renderId = bin2hex($this->random->bytes(16));
         $this->store->save(hash('sha256', $token), $renderId, $sessionId, $recordKey, $document, $now, $now->modify('+' . self::LIFETIME_SECONDS . ' seconds'));
         $elapsed = (int) round(($this->seconds() - $started) * 1000);
-        return new LivePreviewResult($token, $renderId, $route, $page, array_keys($pages), $elapsed, $elapsed > self::BUDGET_MILLISECONDS, $drafts);
+        return new LivePreviewResult($token, $renderId, $route, $page, array_keys($pages), $elapsed, $elapsed > self::BUDGET_MILLISECONDS, $this->leftOut($snapshot, $left));
+    }
+
+    /**
+     * Draws the site with every draft that can be drawn. Drafts the draft preview would refuse for
+     * required values that are empty or unreadable are left out first; then the drafts a failed
+     * build names; then, when it names no record, the draft it fails with, found by trying the
+     * site without some of them. The edited record and published records are never left out: their
+     * problems are reported, as they would be on publication.
+     *
+     * @return array{\Utsuri\PortableCms\Conventional\Compiler\FrozenSnapshot, ProfileSiteBuild, array<string, string>, non-empty-array<string, string>, array<string, 'missing'|'invalid'>}
+     */
+    private function drawBuilding(PreviewSnapshot $snapshot, string $recordId, LivePreviewRequest $request): array
+    {
+        $left = [];
+        $drafts = self::drafts($snapshot, []);
+        foreach ($this->compiler->incomplete($snapshot) as $id => $reason) {
+            if (in_array($id, $drafts, true)) {
+                $left[$id] = $reason === 'empty' ? 'missing' : 'invalid';
+            }
+        }
+        $tries = 0;
+        while (true) {
+            try {
+                $tries++;
+                return [...$this->draw(self::leaving($snapshot, $left), $recordId, $request), $left];
+            } catch (LivePreviewFailure $failure) {
+                $drawn = self::drafts($snapshot, $left);
+                $causes = self::named($failure);
+                $named = array_values(array_intersect($drawn, $causes));
+                if ($causes === [] && self::traceable($failure)) {
+                    $culprit = $this->trace($snapshot, $recordId, $request, $left, $drawn, $tries);
+                    $named = $culprit === null ? [] : [$culprit];
+                }
+                if ($named === [] || $tries >= self::MAX_DRAWS) {
+                    throw $failure;
+                }
+                foreach ($named as $id) {
+                    $left[$id] = 'invalid';
+                }
+            }
+        }
+    }
+
+    /**
+     * A drawn draft the site fails with, for a failure that names no record. When the frozen
+     * records already fail, freezing them is enough to tell, and singletons need not be drawn.
+     * The shortest run of drafts whose leaving out lets the site through ends with it; when no run
+     * does, as when a record that stays links to one of them, each draft is tried alone.
+     *
+     * @param array<string, 'missing'|'invalid'> $left
+     * @param list<string> $drawn
+     */
+    private function trace(PreviewSnapshot $snapshot, string $recordId, LivePreviewRequest $request, array $left, array $drawn, int &$tries): ?string
+    {
+        if ($drawn === []) {
+            return null;
+        }
+        $frozen = $this->passes($snapshot, $recordId, $request, $left, true, $tries) === false;
+        $passes = fn(array $out): ?bool => $this->passes($snapshot, $recordId, $request, $left + array_fill_keys($out, 'invalid'), $frozen, $tries);
+        if ($passes($drawn) === true) {
+            // Leaving out the first $low drafts fails and leaving out the first $high passes.
+            $low = 0;
+            $high = count($drawn);
+            while ($high - $low > 1) {
+                $middle = intdiv($low + $high, 2);
+                $passed = $passes(array_slice($drawn, 0, $middle));
+                if ($passed === null) {
+                    return null;
+                }
+                [$low, $high] = $passed ? [$low, $middle] : [$middle, $high];
+            }
+            return $drawn[$high - 1];
+        }
+        foreach ($drawn as $id) {
+            $passed = $passes([$id]);
+            if ($passed !== false) {
+                return $passed === true ? $id : null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether the site freezes, or draws, with these drafts left out; null once the tries are spent.
+     *
+     * @param array<string, string> $left
+     */
+    private function passes(PreviewSnapshot $snapshot, string $recordId, LivePreviewRequest $request, array $left, bool $freezeOnly, int &$tries): ?bool
+    {
+        if ($tries >= self::MAX_DRAWS) {
+            return null;
+        }
+        $tries++;
+        try {
+            $freezeOnly ? $this->compiler->freeze(self::leaving($snapshot, $left)) : $this->draw(self::leaving($snapshot, $left), $recordId, $request);
+            return true;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Drafts still drawn, in snapshot order. The edited record is shown as published, so it is never one.
+     *
+     * @param array<string, string> $left
+     * @return list<string>
+     */
+    private static function drafts(PreviewSnapshot $snapshot, array $left): array
+    {
+        $drafts = [];
+        foreach ($snapshot->records as $record) {
+            if ($record->workflowState === 'draft' && !isset($left[$record->id])) {
+                $drafts[] = $record->id;
+            }
+        }
+        return $drafts;
+    }
+
+    /**
+     * The snapshot with these drafts kept, so references to them still resolve, but not drawn, as
+     * archived records are not.
+     *
+     * @param array<string, string> $left
+     */
+    private static function leaving(PreviewSnapshot $snapshot, array $left): PreviewSnapshot
+    {
+        if ($left === []) {
+            return $snapshot;
+        }
+        return $snapshot->with(array_map(
+            static fn(PreviewRecord $record): PreviewRecord => isset($left[$record->id])
+                ? new PreviewRecord($record->id, $record->typeId, $record->revisionId, $record->revisionNumber, $record->body, $record->relationships, $record->media, 'archived')
+                : $record,
+            $snapshot->records,
+        ), $snapshot->includeDrafts);
+    }
+
+    /**
+     * Records a failed build names as the cause.
+     *
+     * @return list<string>
+     */
+    private static function named(LivePreviewFailure $failure): array
+    {
+        $named = [];
+        for ($cause = $failure->getPrevious(); $cause !== null; $cause = $cause->getPrevious()) {
+            $failures = $cause instanceof \Utsuri\PortableCms\Conventional\Compiler\ProfileBuildFailures ? $cause->failures : [$cause];
+            foreach ($failures as $single) {
+                if ($single instanceof \Utsuri\PortableCms\Conventional\Compiler\ProfileBuildFailure && $single->recordId !== null) {
+                    $named[$single->recordId] = true;
+                }
+            }
+        }
+        return array_keys($named);
+    }
+
+    /**
+     * Whether a draft could be the cause: the build itself failed. Required values, capacity, the
+     * installed profile and a page the site does not have are never a draft's doing.
+     */
+    private static function traceable(LivePreviewFailure $failure): bool
+    {
+        $cause = $failure->getPrevious();
+        return $cause !== null && !$cause instanceof PreviewPreflightFailure && !$cause instanceof PreviewBuildFailure;
+    }
+
+    /**
+     * The left-out drafts in snapshot order, with the titles they are known by.
+     *
+     * @param array<string, 'missing'|'invalid'> $left
+     * @return list<array{record: string, type: string, title: string, reason: 'missing'|'invalid'}>
+     */
+    private function leftOut(PreviewSnapshot $snapshot, array $left): array
+    {
+        $named = [];
+        foreach ($snapshot->records as $record) {
+            if (isset($left[$record->id])) {
+                $named[] = ['record' => $record->id, 'type' => $record->typeId, 'title' => PreviewDiagnostics::title($record, $this->package->manifest, ''), 'reason' => $left[$record->id]];
+            }
+        }
+        return $named;
     }
 
     /** @return array{\Utsuri\PortableCms\Conventional\Compiler\FrozenSnapshot, ProfileSiteBuild, array<string, string>, non-empty-array<string, string>} */
@@ -322,21 +514,6 @@ final class LivePreviewService
             throw new LivePreviewFailure(new Message('live.error.no_page'));
         }
         return [$frozen, $site, $routes, $pages];
-    }
-
-    private static function hasDrafts(PreviewSnapshot $snapshot): bool
-    {
-        foreach ($snapshot->records as $record) {
-            if ($record->workflowState === 'draft') {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static function withDrafts(PreviewSnapshot $snapshot): PreviewSnapshot
-    {
-        return $snapshot->with($snapshot->records, true);
     }
 
     public function document(string $token, ?string $renderId = null): ?LivePreviewDocument
@@ -372,11 +549,10 @@ final class LivePreviewService
             $request->body,
             $request->relationships,
             $current->media ?? [],
-            // Shown as it will look once published, among the published site, so unrelated drafts cannot block it
-            // unless nothing published can show it.
+            // Shown as it will look once published, among the website as it is being built.
             'published',
         );
-        return [$saved->with($records, false), $recordId];
+        return [$saved->with($records, true), $recordId];
     }
 
     /**
