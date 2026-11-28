@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Utsuri\PortableCms\Conventional\Content\LocaleCoverage;
 use Utsuri\PortableCms\Conventional\Content\ProfileManifest;
 use Utsuri\PortableCms\Conventional\Content\RecordSnapshot;
+use Utsuri\PortableCms\Conventional\View\AdminAssets;
 use Utsuri\PortableCms\Conventional\View\AdminChrome;
 use Utsuri\PortableCms\Conventional\View\AdminShell;
 use Utsuri\PortableCms\Conventional\View\Pages;
@@ -51,10 +52,16 @@ $tests['administration shell groups navigation exposes current state and owns ac
         'maxAttempts' => 3,
         'errorCode' => 'processor_failed',
     ], adminTestChrome());
-    assertTrueValue(str_contains($html, 'href="/assets/admin.css?v=' . AdminShell::STYLESHEET_VERSION . '"'), 'every page loads the versioned stylesheet');
-    assertTrueValue(str_contains($html, 'src="/assets/admin-shell.js?v=' . AdminShell::SCRIPT_VERSION . '"'), 'shell island is a same-origin module');
-    assertTrueValue(str_contains($html, '<script src="/assets/admin-start.js?v=2"></script>'), 'the shell owns one parser-blocking same-origin bootstrap');
-    assertTrueValue(strpos($html, '/assets/admin-start.js?v=1') < strpos($html, '/assets/admin.css?v='), 'the early marker runs before styles and body can paint');
+    $version = AdminAssets::version();
+    assertTrueValue(str_contains($html, 'href="/assets/admin.css?v=' . $version . '"'), 'every page loads the versioned stylesheet');
+    assertTrueValue(str_contains($html, 'src="/assets/admin-shell.js?v=' . $version . '"'), 'shell island is a same-origin module');
+    assertTrueValue(str_contains($html, '<script src="/assets/admin-start.js?v=' . $version . '"></script>'), 'the shell owns one parser-blocking same-origin bootstrap');
+    assertTrueValue(strpos($html, '/assets/admin-start.js?v=') < strpos($html, '/assets/admin.css?v='), 'the early marker runs before styles and body can paint');
+    preg_match_all('#(?:src|href)="/assets/([^"?]+)(\\?[^"]*)?"#', $html, $assets, PREG_SET_ORDER);
+    assertTrueValue(count($assets) >= 4, 'the shell loads its engine files');
+    foreach ($assets as $asset) {
+        assertTrueValue(isset(AdminAssets::FILES[$asset[1]]) && ($asset[2] ?? '') === '?v=' . $version, 'every engine file carries the one engine version: ' . $asset[0]);
+    }
     assertSameValue(0, preg_match('/<script(?![^>]*\bsrc=)[^>]*>/', $html), 'early enhancement needs no inline script or CSP exception');
     assertSameValue(1, substr_count($html, '<main '), 'administration pages should expose one main landmark');
     assertTrueValue(str_contains($html, 'href="#main-content"'), 'shell should provide a skip link');

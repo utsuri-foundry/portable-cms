@@ -40,7 +40,7 @@ final class FocalPointForm
             $point = $media->focalPoint;
         }
         // The image carries its important point; a square crop beside it shows what a tight layout keeps. The numbers fold away.
-        $html = '<link rel="stylesheet" href="/assets/focal-point.css?v=2"><fieldset class="admin-focal" data-focal-point data-messages="' . $t->bundleAttribute('client') . '" aria-labelledby="focal-label" aria-describedby="focal-help">' . FieldHelp::legend('focal-label', $t->html('media.focal.title'), 'focal-help', $t->text('media.focal.title'), $t)
+        $html = '<link rel="stylesheet" href="' . Html::url(AdminAssets::url('focal-point.css')) . '"><fieldset class="admin-focal" data-focal-point data-messages="' . $t->bundleAttribute('client') . '" aria-labelledby="focal-label" aria-describedby="focal-help">' . FieldHelp::legend('focal-label', $t->html('media.focal.title'), 'focal-help', $t->text('media.focal.title'), $t)
             . '<input type="hidden" name="_focal_point" value="1">' . FieldHelp::text('focal-help', $t->html('media.focal.help'));
         if ($media->status === 'ready' && $media->thumbnail?->mime === 'image/webp') {
             $url = Html::url('/media/' . $media->id . '/thumbnail');

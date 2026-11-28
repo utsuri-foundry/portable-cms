@@ -13,6 +13,7 @@ use Utsuri\PortableCms\Conventional\Content\ProfilePackage;
 use Utsuri\PortableCms\Conventional\I18n\Message;
 use Utsuri\PortableCms\Conventional\Identity\Clock;
 use Utsuri\PortableCms\Conventional\Identity\RandomSource;
+use Utsuri\PortableCms\Conventional\View\AdminAssets;
 
 /** One record's unsaved, validated values, to be shown in place of its saved revision. */
 final readonly class LivePreviewRequest
@@ -587,7 +588,7 @@ final class LivePreviewService
     /** The engine bridge reports scrolling to the workspace; published bytes never carry it. */
     private static function withBridge(string $html, string $route): string
     {
-        $tag = '<script src="' . ArtifactUrl::escaped('/' . self::BRIDGE_PATH, $route) . '" defer></script>';
+        $tag = '<script src="' . ArtifactUrl::escaped('/' . self::BRIDGE_PATH . '?v=' . AdminAssets::version(), $route) . '" defer></script>';
         $position = stripos($html, '</head>');
         return $position === false ? $html . $tag : substr($html, 0, $position) . $tag . substr($html, $position);
     }

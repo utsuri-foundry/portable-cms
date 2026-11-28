@@ -24,6 +24,12 @@ The policy is about engine compatibility; profile versions and schema
 `formatVersion` values have their own identities. A minor engine bump does not
 silently reinterpret older exports or alter completed migration bytes.
 
+Administration asset addresses need no release step: their `?v=` digests the
+engine version and the administration files, so a release that changes either
+changes every address (see
+[administration experience](../architecture/administration-experience.md#security-and-delivery)).
+Website builds version their own assets the same way.
+
 ## Required gate
 
 `nix develop -c tools/check-repository.sh` runs `tools/check-engine-release.php`
@@ -57,7 +63,10 @@ engine version and dirty-checkout flag. `manifest.json` includes `engineVersion`
 exact delivered bytes, including builds made during development. Use a clean,
 reviewed commit for a released bundle. The marker and manifest must agree;
 invalid or inconsistent provenance is refused. Git is not copied into the bundle
-and no installed operation invokes it.
+and no installed operation invokes it. The builder writes `public/assets/` from
+the engine's client files with their module imports versioned, and records that
+version in the private `admin-assets.json`; the bundle check proves both agree
+with the runtime's own client files.
 
 Upgrade dry-run `engine` retains `from` and `to`, adding `fromSourceRevision`,
 `toSourceRevision`, `fromSourceDirty` and `toSourceDirty`. The serving runtime's

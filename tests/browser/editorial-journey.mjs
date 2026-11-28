@@ -39,6 +39,21 @@ try {
 	);
 	await navigate(recordPath, "[data-editorial-form]");
 	await ready(switcherReady);
+	// Every engine file of the editor, linked or imported, has one versioned address: a module
+	// shared by several islands loads once, and no request can reach a file of another release.
+	const engineFiles = await evaluate(
+		"(() => {const version = new URL(document.querySelector('script[data-admin-enhancement=editor]').src).searchParams.get('v'); const files = performance.getEntriesByType('resource').map(e => new URL(e.name)).filter(u => u.origin === location.origin && u.pathname.startsWith('/assets/')); return {version, unversioned: files.filter(u => u.search !== '?v=' + version).map(u => u.href), paths: files.map(u => u.pathname)};})()",
+	);
+	assert.match(engineFiles.version, /^[a-f0-9]{12}$/);
+	assert.deepEqual(engineFiles.unversioned, []);
+	assert.equal(new Set(engineFiles.paths).size, engineFiles.paths.length);
+	for (const shared of [
+		"/assets/admin.css",
+		"/assets/messages.js",
+		"/assets/record-keeper.js",
+	]) {
+		assert.ok(engineFiles.paths.includes(shared), shared);
+	}
 	const originalYear = await evaluate("document.querySelector('[name=year]').value");
 	const original = await evaluate(
 		"Object.fromEntries([...document.querySelectorAll('[data-editorial-form] input,[data-editorial-form] textarea')].filter(c => c.name.startsWith('title__')).map(c => [c.name,c.value]))",
@@ -397,7 +412,7 @@ try {
 	// Disposal restores the complete form. Remount is safe and does not duplicate listeners.
 	assert.equal(
 		await evaluate(
-			`(async()=>{const {mountEditorialForm}=await import('/assets/editorial-form.js?v=7'); const form=document.querySelector('[data-editorial-form]');const dispose=mountEditorialForm(form);dispose();dispose();return [...form.querySelectorAll('[data-locale-panel]')].every(p=>!p.hidden);})()`,
+			`(async()=>{const {mountEditorialForm}=await import(document.querySelector('script[data-admin-enhancement=editor]').src); const form=document.querySelector('[data-editorial-form]');const dispose=mountEditorialForm(form);dispose();dispose();return [...form.querySelectorAll('[data-locale-panel]')].every(p=>!p.hidden);})()`,
 		),
 		true,
 	);

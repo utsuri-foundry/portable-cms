@@ -13,6 +13,7 @@ use Utsuri\PortableCms\Conventional\Preview\LivePreviewService;
 use Utsuri\PortableCms\Conventional\Preview\LivePreviewStore;
 use Utsuri\PortableCms\Conventional\Preview\PreviewRecord;
 use Utsuri\PortableCms\Conventional\Preview\PreviewSnapshot;
+use Utsuri\PortableCms\Conventional\View\AdminAssets;
 
 final class LivePreviewTestStore implements LivePreviewStore
 {
@@ -107,7 +108,7 @@ $tests['live preview draws one unsaved page among the saved site and keeps nothi
         $document = $saved['document'];
         $html = $document->files['en/projects/archive-of-mist/index.html']['body'] ?? '';
         assertTrueValue(str_contains($html, 'Archive of Mist, unsaved'), 'the page shows the unsaved title');
-        assertTrueValue(str_contains($html, '<script src="../../../_cms/live-bridge.js" defer></script></head>'), 'the bridge joins the head with a mount-independent address');
+        assertTrueValue(str_contains($html, '<script src="../../../_cms/live-bridge.js?v=' . AdminAssets::version() . '" defer></script></head>'), 'the bridge joins the head with a mount-independent address');
         assertTrueValue(str_contains($html, '<h1 class="cms-type-title" data-cms-field="title">Archive of Mist, unsaved</h1>'), 'the live page names the fields of the edited record');
         $kept = array_values(array_filter(array_keys($document->files), static fn(string $path): bool => !str_starts_with($path, 'search/')));
         sort($kept);
