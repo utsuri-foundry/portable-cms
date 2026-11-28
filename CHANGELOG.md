@@ -5,6 +5,32 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.15.6
+
+- Uploaded images and videos are ready within seconds on hosts that cannot
+  finish a response and keep working (no `fastcgi_finish_request()`), instead
+  of waiting for the next Cron pass. After each upload, and while a field shows
+  files being prepared, the record page asks with `POST /api/jobs/wake`, and the
+  server prepares at most four jobs before answering, only while PHP's
+  `memory_limit` and `max_execution_time` leave room for a whole job (it asks
+  for the time with `set_time_limit()` where allowed). Native uploads without
+  scripts and `POST /jobs/wake` prepare before their page the same way.
+- On hosts that do finish the response first, a wake now prepares up to ten
+  jobs instead of one, so an image's extra widths and every file of a batch,
+  such as a video's first-frame poster, no longer wait for Cron. Library,
+  website and native field uploads wake work too.
+- `cron_only` still means that web requests never prepare media. A host whose
+  limits allow neither way is treated the same, and the compatibility report
+  says which applies in `scheduler.mediaWake`, with the warning
+  `media_preparation_waits_for_cron`.
+- "Ready in a moment" is said only where a request prepares the file; a file
+  that no request has prepared two minutes after its upload says when the
+  scheduled worker will. Exact previews on hosts without post-response work say
+  that they wait for the scheduled worker.
+- The local sandbox prepares uploads like such a host, and
+  `MEDIA_WORKER_INTERVAL` and `MEDIA_WAKE` reproduce a host's Cron or
+  `cron_only`.
+
 ## 0.15.5
 
 - Video fields work like image fields: Upload video beside Choose from library,
