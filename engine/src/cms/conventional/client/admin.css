@@ -338,8 +338,11 @@ button, .admin-button { justify-self: start; }
 .admin-table__menu > summary { display: grid; width: 2rem; height: var(--admin-control-small); place-items: center; border-radius: var(--admin-radius-small); color: var(--admin-muted); cursor: pointer; list-style: none; }
 .admin-table__menu > summary::-webkit-details-marker { display: none; }
 .admin-table__menu > summary:hover, .admin-table__menu[open] > summary { background: var(--admin-panel-muted); color: var(--admin-text); }
-.admin-table__actions { position: absolute; top: 50%; right: calc(100% + 0.25rem); display: flex; margin: 0; transform: translateY(-50%); }
-.admin-table__actions > button { box-shadow: var(--admin-shadow); white-space: nowrap; }
+.admin-table__actions { position: absolute; top: 50%; right: calc(100% + 0.25rem); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--admin-space-1); width: max-content; max-width: calc(100vw - 5rem); margin: 0; transform: translateY(-50%); }
+.admin-table__actions form { margin: 0; }
+.admin-table__actions :is(button, .admin-button) { box-shadow: var(--admin-shadow); white-space: nowrap; }
+.admin-media-delete__heading { margin: var(--admin-space-5) 0 var(--admin-space-2); font-size: var(--admin-text-md); }
+.admin-media-delete__uses { overflow-wrap: anywhere; font-size: var(--admin-text-sm); }
 .admin-empty { display: grid; justify-items: center; gap: var(--admin-space-2); padding: var(--admin-space-7) var(--admin-space-5); text-align: center; }
 .admin-empty > * { margin: 0; }
 .admin-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: var(--admin-space-2); color: var(--admin-muted); font-size: var(--admin-text-sm); }

@@ -67,8 +67,9 @@ $tests['media library filters by kind and missing description and its cards say 
         assertSameValue(1, substr_count($html, 'Describe this image in Català, Español and English before publishing.'), 'only the undescribed ready image warns, by language name');
         assertTrueValue(str_contains($html, 'Being prepared. Ready in a few minutes.'), 'a pending card says when it will be ready under a scheduled worker');
         assertTrueValue(str_contains($html, 'This file could not be prepared. Upload it again.'), 'a failed card says what to do');
-        assertSameValue(4, substr_count($html, 'name="media_ids[]"'), 'images can be ticked for a description, the failed one cannot');
-        assertTrueValue(str_contains($html, 'class="admin-visually-hidden">Describe Described.webp</span>'), 'the tick keeps its name for screen readers');
+        assertSameValue(6, substr_count($html, 'name="media_ids[]"'), 'every file can be selected, to describe or to delete');
+        assertTrueValue(str_contains($html, 'class="admin-visually-hidden">Select Described.webp</span>'), 'the tick keeps its name for screen readers');
+        assertTrueValue(str_contains($html, 'formaction="/media/delete"') && str_contains($html, '>Delete selected</button>'), 'the same selection can be deleted');
         assertTrueValue(str_contains($html, '>Describe selected</button>'), 'the batch action names the selection');
         assertTrueValue(!str_contains($html, 'Website (images)') && !str_contains($html, 'Describe images') && !str_contains($html, 'Processing needs attention'), 'owner labels and engine words are gone');
         assertTrueValue(!str_contains($html, 'id="media-upload"'), 'without upload support there is no upload action');

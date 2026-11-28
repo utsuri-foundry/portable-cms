@@ -32,6 +32,7 @@ final class AdministrationPermissions
             || (str_starts_with($request->path, '/settings/') && !in_array($request->path, ['/settings/theme', '/settings/language'], true)
                 && !($request->path === '/settings/languages' && $request->method === 'GET') && $request->path !== '/settings/wording')
             || str_ends_with($request->path, '/status')
+            || preg_match('#\A/records/[a-z][a-z0-9_-]*/[a-f0-9]{32}/delete\z#', $request->path) === 1
             || str_starts_with($request->path, '/holding')) {
             return false;
         }

@@ -24,7 +24,12 @@ final class MariaDbRecordRepository implements RecordRepository, RecordBrowser, 
         return $counts;
     }
 
-    public function deleteArchived(RecordSnapshot $record, string $actorId, string $auditId, \DateTimeImmutable $now): bool|RecordConflict|ValidationFailure
+    public function deletionPlan(RecordSnapshot $record, \DateTimeImmutable $now): RecordDeletionPlan
+    {
+        return (new MariaDbRecordDeletion($this->pdo))->plan($record, $now);
+    }
+
+    public function deleteArchived(RecordSnapshot $record, string $actorId, string $auditId, \DateTimeImmutable $now): RecordDeletion|RecordConflict|ValidationFailure
     {
         return (new MariaDbRecordDeletion($this->pdo))->delete($record, $actorId, $auditId, $now);
     }

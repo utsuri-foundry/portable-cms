@@ -46,8 +46,9 @@ final class VideoReference
      * @param \Closure(string): ?string $mime
      * @param (\Closure(string): ?int)|null $byteSize
      * @param (\Closure(string): array<string, mixed>)|null $facts
+     * @param (\Closure(string): bool)|null $deleted A file deleted since an old revision chose it; that choice is left as it is.
      */
-    public static function assertGraph(array $fields, array $body, array $locales, \Closure $mime, ?\Closure $byteSize = null, ?\Closure $facts = null): void
+    public static function assertGraph(array $fields, array $body, array $locales, \Closure $mime, ?\Closure $byteSize = null, ?\Closure $facts = null, ?\Closure $deleted = null): void
     {
         [$fields, $body] = \Utsuri\PortableCms\Conventional\Content\Blocks::expand($fields, $body, $locales);
         foreach ($fields as $field) {
@@ -65,6 +66,9 @@ final class VideoReference
                 $value = $field->localized ? ($raw[$locale] ?? null) : $raw;
                 if ($field->type === 'video_reference') {
                     $reference = self::from($value);
+                    if ($reference !== null && $deleted !== null && ($deleted($reference['mediaId']) || $deleted($reference['posterId']))) {
+                        continue;
+                    }
                     if ($reference !== null && (!in_array($mime($reference['mediaId']), ['video/mp4', 'video/webm'], true)
                         || !str_starts_with($mime($reference['posterId']) ?? '', 'image/'))) {
                         throw new InvalidInput('video.selection_invalid');
@@ -84,7 +88,7 @@ final class VideoReference
                 } elseif (in_array($field->type, ['group', 'repeatable_group'], true) && is_array($value)) {
                     foreach ($field->type === 'group' ? [$value] : $value as $item) {
                         if (is_array($item)) {
-                            self::assertGraph(array_map(static fn(FieldDefinition $child): FieldDefinition => EditorialControls::childDefinition($child, $child->id, $locale !== ''), $field->fields), $item, $locales, $mime, $byteSize, $facts);
+                            self::assertGraph(array_map(static fn(FieldDefinition $child): FieldDefinition => EditorialControls::childDefinition($child, $child->id, $locale !== ''), $field->fields), $item, $locales, $mime, $byteSize, $facts, $deleted);
                         }
                     }
                 }

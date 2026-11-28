@@ -142,8 +142,9 @@ final readonly class VimeoVideo
      * @param array<string, mixed> $body
      * @param list<string> $locales
      * @param (\Closure(string): ?string)|null $mime
+     * @param (\Closure(string): bool)|null $deleted A poster deleted since an old revision chose it is left as it is.
      */
-    public static function assertFields(array $fields, array $body, array $locales, ?\Closure $mime = null): void
+    public static function assertFields(array $fields, array $body, array $locales, ?\Closure $mime = null, ?\Closure $deleted = null): void
     {
         foreach ($fields as $field) {
             $raw = $body[$field->id] ?? null;
@@ -152,7 +153,7 @@ final readonly class VimeoVideo
                 // This boundary validates every supplied value, including history and preparation.
                 $value = self::field($raw, $field, $locales, false);
                 foreach ($field->localized && is_array($value) ? $value : [$value] as $entry) {
-                    if ($entry !== null && $mime !== null && !str_starts_with($mime(self::from($entry)->poster) ?? '', 'image/')) {
+                    if ($entry !== null && $mime !== null && !($deleted !== null && $deleted(self::from($entry)->poster)) && !str_starts_with($mime(self::from($entry)->poster) ?? '', 'image/')) {
                         throw new InvalidInput('vimeo.poster_invalid');
                     }
                 }
@@ -161,7 +162,7 @@ final readonly class VimeoVideo
                     $container = $field->localized ? ($raw[$locale] ?? null) : $raw;
                     foreach ($field->type === 'group' ? [$container] : (is_array($container) ? $container : []) as $item) {
                         if (is_array($item)) {
-                            self::assertFields(array_map(static fn(FieldDefinition $child): FieldDefinition => EditorialControls::childDefinition($child, $child->id, $locale !== ''), $field->fields), $item, $locales, $mime);
+                            self::assertFields(array_map(static fn(FieldDefinition $child): FieldDefinition => EditorialControls::childDefinition($child, $child->id, $locale !== ''), $field->fields), $item, $locales, $mime, $deleted);
                         }
                     }
                 }

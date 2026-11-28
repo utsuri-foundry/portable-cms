@@ -6,7 +6,6 @@ return [
     'media.descriptions.title' => 'Descriu les imatges',
     'media.descriptions.help' => 'Marca fins a vuit imatges i descriu-les juntes en una sola pàgina.',
     'media.descriptions.selected' => 'Descriu les seleccionades',
-    'media.descriptions.choose' => 'Descriu {name}',
     'media.descriptions.pair' => '{first} i {second}',
     'media.descriptions.select' => 'Tria entre una i vuit imatges disponibles.',
     'media.descriptions.save' => 'Desa les descripcions de les imatges',

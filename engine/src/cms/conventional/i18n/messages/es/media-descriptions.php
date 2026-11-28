@@ -6,7 +6,6 @@ return [
     'media.descriptions.title' => 'Describir imágenes',
     'media.descriptions.help' => 'Marca hasta ocho imágenes y descríbelas juntas en una sola página.',
     'media.descriptions.selected' => 'Describir las seleccionadas',
-    'media.descriptions.choose' => 'Describir {name}',
     'media.descriptions.pair' => '{first} y {second}',
     'media.descriptions.select' => 'Elige entre una y ocho imágenes disponibles.',
     'media.descriptions.save' => 'Guardar descripciones de las imágenes',

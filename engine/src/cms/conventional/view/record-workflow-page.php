@@ -26,9 +26,8 @@ final class RecordWorkflowPage
         $discard = $record->workflowState === 'published' ? '<details class="admin-rail-more" data-keep-discard' . ($record->hasUnpublishedChanges() ? '' : ' hidden') . '><summary>' . $t->html('workflow.discard') . '</summary><p>' . $t->html('workflow.discard_help') . '</p><label><input type="checkbox" form="record-discard-form" name="_confirmed" value="1" required> ' . $t->html('workflow.discard_confirm') . '</label><button form="record-discard-form" type="submit">' . $t->html('workflow.discard') . '</button></details>' : '';
         return $publish . $draft . $discard . '<details class="admin-rail-more"' . ($selected === null ? '' : ' open') . '><summary>' . $t->html('workflow.change') . '</summary><p class="admin-meta">' . $t->html('workflow.help') . '</p>'
             . '<label>' . $t->html('workflow.state') . '<select form="record-status-form" name="_workflow_state">' . $options . '</select></label>'
-            . '<label><input form="record-status-form" type="checkbox" name="_confirmed" value="1" required> ' . $t->html('workflow.confirm') . '</label>'
             . '<button form="record-status-form" type="submit">' . $t->html('workflow.submit') . '</button></details>'
-            . ($allowDelete && $record->workflowState === 'archived' ? '<details class="admin-rail-more"><summary>' . $t->html('workflow.delete') . '</summary><p>' . $t->html('workflow.delete_help') . '</p><label><input form="record-delete-form" type="checkbox" name="_confirmed" value="1" required> ' . $t->html('workflow.delete_confirm') . '</label><button form="record-delete-form" type="submit">' . $t->html('workflow.delete') . '</button></details>' : '');
+            . ($allowDelete && $record->workflowState === 'archived' ? '<a class="admin-rail-action admin-button--danger" href="' . Html::url('/records/' . $record->typeId . '/' . $record->id . '/delete') . '">' . $t->html('records.delete') . '</a>' : '');
     }
 
     public static function form(RecordSnapshot $record, string $csrf): string
@@ -36,12 +35,11 @@ final class RecordWorkflowPage
         $saved = '<input type="hidden" name="_edit_sequence" value="' . $record->editSequence . '"><input type="hidden" name="_csrf" value="' . Html::attribute($csrf) . '"><input type="hidden" name="_revision" value="' . $record->revisionNumber . '">';
         $intent = $saved . '<input type="hidden" name="_workflow_state" value="published">';
         $path = '/records/' . $record->typeId . '/' . $record->id . '/status';
-        $publish = $record->workflowState !== 'archived' ? '<form id="record-publish-form" method="post" action="' . Html::url($path) . '">' . $intent . '<input type="hidden" name="_confirmed" value="1"></form>' : '';
-        $draft = $record->workflowState === 'published' ? '<form id="record-draft-form" method="post" action="' . Html::url($path) . '">' . $saved . '<input type="hidden" name="_workflow_state" value="draft"><input type="hidden" name="_confirmed" value="1"></form>' : '';
+        $publish = $record->workflowState !== 'archived' ? '<form id="record-publish-form" method="post" action="' . Html::url($path) . '">' . $intent . '</form>' : '';
+        $draft = $record->workflowState === 'published' ? '<form id="record-draft-form" method="post" action="' . Html::url($path) . '">' . $saved . '<input type="hidden" name="_workflow_state" value="draft"></form>' : '';
         $discard = $record->workflowState === 'published' ? '<form id="record-discard-form" method="post" action="' . Html::url($path) . '">' . $intent . '<input type="hidden" name="_workflow_action" value="discard"></form>' : '';
         return $publish . $draft . $discard . '<form id="record-status-form" method="post" action="' . Html::url('/records/' . $record->typeId . '/' . $record->id . '/status') . '">'
-            . '<input type="hidden" name="_edit_sequence" value="' . $record->editSequence . '"><input type="hidden" name="_csrf" value="' . Html::attribute($csrf) . '"><input type="hidden" name="_revision" value="' . $record->revisionNumber . '"></form>'
-            . ($record->workflowState === 'archived' ? '<form id="record-delete-form" method="post" action="' . Html::url('/records/' . $record->typeId . '/' . $record->id . '/status') . '"><input type="hidden" name="_edit_sequence" value="' . $record->editSequence . '"><input type="hidden" name="_csrf" value="' . Html::attribute($csrf) . '"><input type="hidden" name="_revision" value="' . $record->revisionNumber . '"><input type="hidden" name="_workflow_action" value="delete"><input type="hidden" name="_workflow_state" value="archived"></form>' : '');
+            . '<input type="hidden" name="_edit_sequence" value="' . $record->editSequence . '"><input type="hidden" name="_csrf" value="' . Html::attribute($csrf) . '"><input type="hidden" name="_revision" value="' . $record->revisionNumber . '"></form>';
     }
 
     /** @param array<string, Message> $errors */

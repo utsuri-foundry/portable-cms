@@ -73,7 +73,20 @@ final class RecordWorkflowService
         return $this->repository->discard($record, $published, $validated->relationships, bin2hex($this->random->bytes(16)), $this->profile->id, $this->profile->version, $actor->userId, bin2hex($this->random->bytes(16)), $this->clock->now());
     }
 
-    public function delete(string $typeId, string $recordId, int $revision, SessionContext $actor, ?int $expectedSequence = null): bool|RecordConflict|ValidationFailure
+    /** What deleting this archived collection entry would remove and keep, or why it cannot be deleted. */
+    public function deletionPlan(string $typeId, string $recordId, SessionContext $actor): RecordDeletionPlan
+    {
+        if (!$actor->administrator() || $actor->userId === null) {
+            throw new RecordPermissionDenied();
+        }
+        $record = $this->content->find($typeId, $recordId) ?? throw new RecordNotFound();
+        if ($this->profile->type($typeId)?->kind !== 'collection' || !$this->repository instanceof RecordDeletionRepository) {
+            throw new \InvalidArgumentException('This record cannot be deleted');
+        }
+        return $this->repository->deletionPlan($record, $this->clock->now());
+    }
+
+    public function delete(string $typeId, string $recordId, int $revision, SessionContext $actor, ?int $expectedSequence = null): RecordDeletion|RecordConflict|ValidationFailure
     {
         if (!$actor->administrator() || $actor->userId === null) {
             throw new RecordPermissionDenied();
@@ -88,7 +101,13 @@ final class RecordWorkflowService
         if (!$this->repository instanceof RecordDeletionRepository) {
             throw new \LogicException('Record deletion is unavailable');
         }
-        return $this->repository->deleteArchived($record, $actor->userId, bin2hex($this->random->bytes(16)), $this->clock->now());
+        $result = $this->repository->deleteArchived($record, $actor->userId, bin2hex($this->random->bytes(16)), $this->clock->now());
+        if ($result instanceof RecordDeletion) {
+            // Rows are gone and committed; the private bytes follow. Published releases keep their own copies.
+            $this->media?->removeFiles($result->removed);
+            $this->media?->removeUploads($result->cancelledUploads);
+        }
+        return $result;
     }
 
     /** @return array<string, Message> */

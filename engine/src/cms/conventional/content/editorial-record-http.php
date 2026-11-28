@@ -31,7 +31,7 @@ final class EditorialRecordHttp
         private readonly ?\Utsuri\PortableCms\Conventional\Preview\EditorExactPreview $exact = null,
     ) {}
 
-    /** @param array{kind: 'list'|'new'|'record'|'workflow'|'live'|'duplicate', typeId: string, recordId: string|null} $route */
+    /** @param array{kind: 'list'|'new'|'record'|'workflow'|'live'|'duplicate'|'delete', typeId: string, recordId: string|null} $route */
     public function handle(Request $request, array $route, SessionContext $session, string $correlationId): Response
     {
         $response = $this->record($request, $route, $session, $correlationId);
@@ -40,7 +40,7 @@ final class EditorialRecordHttp
             ? $response->withVimeoWorkspace() : $response;
     }
 
-    /** @param array{kind: 'list'|'new'|'record'|'workflow'|'live'|'duplicate', typeId: string, recordId: string|null} $route */
+    /** @param array{kind: 'list'|'new'|'record'|'workflow'|'live'|'duplicate'|'delete', typeId: string, recordId: string|null} $route */
     private function record(Request $request, array $route, SessionContext $session, string $correlationId): Response
     {
         $type = $this->profile->type($route['typeId']);
@@ -63,28 +63,32 @@ final class EditorialRecordHttp
             }
             return Response::redirect('/records/' . $type->id . '/' . $this->content->duplicate($type->id, $saved->id, $session->userId)->id);
         }
+        if ($route['kind'] === 'delete' && $saved !== null) {
+            return $this->deletion($request, $type, $saved, $session, $correlationId);
+        }
         if ($route['kind'] === 'workflow' && $saved !== null) {
             if ($request->method !== 'POST') {
                 return new Response(405, Pages::error(405, $correlationId, $this->chrome?->translator()));
             }
             $revision = filter_var($request->formValue('_revision'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             $editSequence = $this->editSequence($request, $saved);
-            if (!is_int($revision) || $request->formValue('_confirmed') !== '1') {
-                throw new \InvalidArgumentException('Status confirmation and revision are required');
-            }
-            if (!in_array($request->formValue('_workflow_action'), ['', 'delete', 'discard'], true)) {
+            $action = $request->formValue('_workflow_action');
+            if (!in_array($action, ['', 'discard'], true)) {
                 throw new \InvalidArgumentException('Unknown workflow action');
             }
-            $result = $request->formValue('_workflow_action') === 'delete'
-                ? $this->content->workflow()->delete($type->id, $saved->id, $revision, $session, $editSequence)
-                : ($request->formValue('_workflow_action') === 'discard'
-                    ? $this->content->workflow()->discard($type->id, $saved->id, $revision, $session, $editSequence)
-                    : $this->content->workflow()->transition($type->id, $saved->id, $revision, $request->formValue('_workflow_state'), $session, $editSequence));
-            if ($result === true) {
-                return Response::redirect('/records/' . $type->id);
+            // A status change is reversible and needs no confirmation; discarding changes keeps its own.
+            if (!is_int($revision) || ($action === 'discard' && $request->formValue('_confirmed') !== '1')) {
+                throw new \InvalidArgumentException('Confirmation and revision are required');
             }
+            $result = $action === 'discard'
+                ? $this->content->workflow()->discard($type->id, $saved->id, $revision, $session, $editSequence)
+                : $this->content->workflow()->transition($type->id, $saved->id, $revision, $request->formValue('_workflow_state'), $session, $editSequence);
             if ($result instanceof ValidationFailure || $result instanceof RecordConflict) {
                 return new Response($result instanceof ValidationFailure ? 422 : 409, \Utsuri\PortableCms\Conventional\View\RecordWorkflowPage::failure($this->profile, $type, $result instanceof RecordConflict ? $result->current : $saved, $session->csrfToken, $request->formValue('_workflow_state'), $result instanceof ValidationFailure ? $result->errors : [], $result instanceof RecordConflict, $this->chrome));
+            }
+            // From the list's row menu the editor stays on the list, told what changed.
+            if ($request->formValue('_return') === 'list') {
+                return Response::redirect('/records/' . $type->id . '?done=' . $result->workflowState);
             }
             return Response::redirect('/records/' . $type->id . '/' . $saved->id . '?status_changed=1');
         }
@@ -471,6 +475,42 @@ final class EditorialRecordHttp
         ]);
     }
 
+    /** The one confirmation before an archived entry is deleted: what goes, what stays and what blocks it. */
+    private function deletion(Request $request, RecordTypeDefinition $type, RecordSnapshot $saved, SessionContext $session, string $correlationId): Response
+    {
+        if ($type->kind !== 'collection' || !$session->administrator()) {
+            return new Response(404, Pages::error(404, $correlationId, $this->chrome?->translator()));
+        }
+        if ($saved->workflowState !== 'archived') {
+            return Response::redirect('/records/' . $type->id . '/' . $saved->id);
+        }
+        $status = 200;
+        $record = $saved;
+        $conflict = false;
+        if ($request->method === 'POST') {
+            $revision = filter_var($request->formValue('_revision'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if (!is_int($revision)) {
+                throw new \InvalidArgumentException('A revision is required');
+            }
+            $result = $this->content->workflow()->delete($type->id, $saved->id, $revision, $session, $this->editSequence($request, $saved));
+            if ($result instanceof RecordDeletion) {
+                return Response::redirect('/records/' . $type->id . '?done=deleted');
+            }
+            if ($result instanceof RecordConflict) {
+                [$status, $record, $conflict] = [409, $result->current, true];
+                if ($record->workflowState !== 'archived') {
+                    return Response::redirect('/records/' . $type->id . '/' . $record->id);
+                }
+            } else {
+                $status = 422;
+            }
+        } elseif ($request->method !== 'GET') {
+            return new Response(405, Pages::error(405, $correlationId, $this->chrome?->translator()));
+        }
+        $plan = $this->content->workflow()->deletionPlan($type->id, $record->id, $session);
+        return new Response($status, \Utsuri\PortableCms\Conventional\View\RecordDeletionPage::render($this->profile, $type, $record, $plan, $this->content, $this->media, $session->csrfToken, $this->chrome, $conflict));
+    }
+
     private function listing(Request $request, RecordTypeDefinition $type, SessionContext $session): Response
     {
         if ($type->kind === 'singleton') {
@@ -493,6 +533,7 @@ final class EditorialRecordHttp
             $hasNext,
             $this->thumbnail($type),
             $type->kind === 'taxonomy' ? $this->content->incomingReferences(array_map(static fn(RecordSnapshot $record): string => $record->id, $records)) : [],
+            in_array($request->queryValue('done'), ['draft', 'archived', 'deleted'], true) ? $request->queryValue('done') : '',
         );
         return new Response(200, Pages::recordList($session->csrfToken, $this->profile, $type, $records, $this->chrome, $listing));
     }

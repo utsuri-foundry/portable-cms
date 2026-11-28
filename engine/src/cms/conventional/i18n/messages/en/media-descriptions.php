@@ -6,7 +6,6 @@ return [
     'media.descriptions.title' => 'Describe images',
     'media.descriptions.help' => 'Tick up to eight images and describe them together on one page.',
     'media.descriptions.selected' => 'Describe selected',
-    'media.descriptions.choose' => 'Describe {name}',
     'media.descriptions.pair' => '{first} and {second}',
     'media.descriptions.select' => 'Choose between one and eight available images.',
     'media.descriptions.save' => 'Save image descriptions',

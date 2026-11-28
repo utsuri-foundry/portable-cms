@@ -148,6 +148,68 @@ final class MediaLibrary
         return $this->find($id) === null ? [] : $this->repository->usage($id);
     }
 
+    /**
+     * Where each file is used under the deletion rule, with Website settings included.
+     * @param list<string> $ids
+     * @return array<string, list<MediaUse>>
+     */
+    public function uses(array $ids): array
+    {
+        if ($this->repository instanceof MediaDeletionRepository) {
+            return $this->repository->uses($ids);
+        }
+        $uses = [];
+        foreach ($ids as $id) {
+            $uses[$id] = array_map(static fn(array $item): MediaUse => MediaUse::record($item['recordId'], $item['typeId'], $item['fieldId']), $this->usage($id));
+        }
+        return $uses;
+    }
+
+    public function deletable(): bool
+    {
+        return $this->repository instanceof MediaDeletionRepository;
+    }
+
+    /**
+     * @param list<string> $ids
+     * @return list<string> The files that cannot be deleted at this moment, because they are being prepared or previewed.
+     */
+    public function busy(array $ids): array
+    {
+        return $this->repository instanceof MediaDeletionRepository ? $this->repository->busy($ids, $this->clock->now()) : $ids;
+    }
+
+    /**
+     * Deletes the files nothing uses, then their private bytes. Files that became used or busy are kept.
+     * @param list<string> $ids At most one library page.
+     */
+    public function delete(array $ids, string $actorId): MediaDeletionResult
+    {
+        $ids = array_values(array_unique($ids));
+        if ($ids === [] || count($ids) > 20 || !$this->repository instanceof MediaDeletionRepository) {
+            throw new \InvalidArgumentException('Choose between 1 and 20 files to delete.');
+        }
+        $result = $this->repository->delete($ids, $actorId, fn(): string => bin2hex($this->random->bytes(16)), $this->clock->now());
+        $this->removeFiles($result->removed);
+        return $result;
+    }
+
+    /** @param list<RemovedMedia> $removed Files whose rows are already gone. */
+    public function removeFiles(array $removed): void
+    {
+        foreach ($removed as $media) {
+            $this->storage->remove($media);
+        }
+    }
+
+    /** @param list<string> $sessionIds Cancelled uploads whose rows are already gone. */
+    public function removeUploads(array $sessionIds): void
+    {
+        foreach ($sessionIds as $session) {
+            $this->storage->removeUpload($session);
+        }
+    }
+
     public function rename(string $id, int $revision, string $name, string $actorId, ?MediaText $text = null, ?FocalPoint $focalPoint = null): bool
     {
         $media = $this->find($id);

@@ -6,7 +6,7 @@ namespace Utsuri\PortableCms\Conventional\Media;
 
 use PDO;
 
-final class MariaDbMediaLibrary implements MediaLibraryRepository
+final class MariaDbMediaLibrary implements MediaLibraryRepository, MediaDeletionRepository
 {
     public function __construct(private readonly PDO $pdo) {}
 
@@ -119,29 +119,28 @@ final class MariaDbMediaLibrary implements MediaLibraryRepository
 
     public function usage(string $id): array
     {
-        // The current body is authoritative. Historical revisions and snapshots must not be rewritten on replacement.
-        $statement = $this->pdo->prepare(<<<'SQL'
-SELECT r.id, r.type_id, rr.body_json FROM cms_records r
-JOIN cms_record_revisions rr ON rr.id = r.current_revision_id
-WHERE rr.body_json LIKE :id LIMIT 101
-SQL);
-        $statement->execute(['id' => '%' . $id . '%']);
         $usage = [];
-        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $body = json_decode((string) $row['body_json'], true, 32, JSON_THROW_ON_ERROR);
-            if (!is_array($body)) {
-                continue;
-            }
-            foreach ($body as $field => $value) {
-                if (self::contains($value, $id)) {
-                    $usage[] = ['recordId' => (string) $row['id'], 'typeId' => (string) $row['type_id'], 'fieldId' => (string) $field];
-                }
-                if (count($usage) >= 100) {
-                    return $usage;
-                }
+        foreach ($this->uses([$id])[$id] ?? [] as $use) {
+            if ($use->recordId !== null && $use->typeId !== null && $use->fieldId !== null && count($usage) < 100) {
+                $usage[] = ['recordId' => $use->recordId, 'typeId' => $use->typeId, 'fieldId' => $use->fieldId];
             }
         }
         return $usage;
+    }
+
+    public function uses(array $ids, ?string $exceptRecordId = null): array
+    {
+        return (new MariaDbMediaDeletion($this->pdo))->uses($ids, $exceptRecordId);
+    }
+
+    public function busy(array $ids, \DateTimeImmutable $now): array
+    {
+        return (new MariaDbMediaDeletion($this->pdo))->busy($ids, $now);
+    }
+
+    public function delete(array $ids, string $actorId, \Closure $auditId, \DateTimeImmutable $now): MediaDeletionResult
+    {
+        return (new MariaDbMediaDeletion($this->pdo))->delete($ids, $actorId, $auditId, $now);
     }
 
     public function rename(string $id, int $expectedRevision, string $name, string $actorId, string $auditId, \DateTimeImmutable $now, ?MediaText $text = null, ?FocalPoint $focalPoint = null, bool $keepForWebsite = false): bool
@@ -170,20 +169,5 @@ SQL);
             }
             throw $error;
         }
-    }
-
-    private static function contains(mixed $value, string $id): bool
-    {
-        if ($value === $id) {
-            return true;
-        }
-        if (is_array($value)) {
-            foreach ($value as $child) {
-                if (self::contains($child, $id)) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 }
