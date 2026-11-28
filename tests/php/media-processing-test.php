@@ -82,6 +82,11 @@ final class MemoryMediaJobRepository implements MediaJobRepository
     {
         return null;
     }
+
+    public function backlog(DateTimeImmutable $now): array
+    {
+        return ['queued' => $this->available ? 1 : 0, 'running' => 0];
+    }
 }
 
 final class FixtureRasterProcessor implements RasterProcessor

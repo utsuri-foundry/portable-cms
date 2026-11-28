@@ -45,7 +45,7 @@ try {
         $response = SecurityHeaders::apply(new Response(400, Pages::error(400, $correlationId)), $correlationId);
     }
     $wake = RequestWake::plan($configuration, $request ?? null, $response, isset($request) && $application->queuedMedia());
-    $wake->beforeResponse($configuration);
+    $response = $wake->beforeResponse($configuration, $response);
     if (!$wake->afterResponse()) {
         $response->emit();
     }

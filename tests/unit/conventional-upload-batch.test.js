@@ -217,7 +217,11 @@ test("asking for preparation is one authorized request that survives leaving the
 		calls.push([url, options]);
 		return { ok: true };
 	});
-	assert.equal(accepted, true);
+	assert.deepEqual(
+		accepted,
+		{ prepared: 0, remaining: 0 },
+		"an answer without counts asks for nothing more",
+	);
 	assert.deepEqual(calls, [
 		[
 			"/api/jobs/wake",
@@ -230,14 +234,14 @@ test("asking for preparation is one authorized request that survives leaving the
 	]);
 	assert.equal(
 		await wakePreparation("token", async () => ({ ok: false })),
-		false,
+		null,
 		"a refusal leaves the files to the scheduled worker",
 	);
 	assert.equal(
 		await wakePreparation("token", async () => {
 			throw new TypeError("Failed to fetch");
 		}),
-		false,
+		null,
 		"so does a dropped connection",
 	);
 });
@@ -250,7 +254,7 @@ test("rows on a host that prepares only when asked ask first, until it fails or 
 	const timers = [];
 	const order = [];
 	let clock = 0;
-	const wakes = [true, true, false];
+	const wakes = [{ prepared: 1, remaining: 0 }, { prepared: 0, remaining: 0 }, null];
 	const preparing = {
 		poll: 3,
 		items: [
@@ -306,7 +310,7 @@ test("rows on a host that prepares only when asked ask first, until it fails or 
 			schedule: (callback, delay) => laterTimers.push({ callback, delay }),
 			wake: async () => {
 				laterOrder.push("wake");
-				return true;
+				return { prepared: 0, remaining: 0 };
 			},
 			now: () => clock,
 		},
@@ -329,4 +333,149 @@ test("a page without a wake marker never asks for preparation", () => {
 		{ schedule: (callback, delay) => timers.push({ callback, delay }) },
 	);
 	assert.equal(timers[0].delay, 3000, "it only asks where files stand");
+});
+
+test("a wake answers how many jobs it prepared and how many remain", async () => {
+	assert.deepEqual(
+		await wakePreparation("token", async () => ({
+			ok: true,
+			json: async () => ({ accepted: true, prepared: 4, remaining: 2 }),
+		})),
+		{ prepared: 4, remaining: 2 },
+	);
+	assert.deepEqual(
+		await wakePreparation("token", async () => ({
+			ok: true,
+			json: async () => {
+				throw new SyntaxError("Unexpected end of JSON input");
+			},
+		})),
+		{ prepared: 0, remaining: 0 },
+		"an unreadable answer asks for nothing more",
+	);
+});
+
+function uploadStorage(value) {
+	const items = new Map(
+		value === undefined ? [] : [["utsuri-portable-cms:media-uploaded", String(value)]],
+	);
+	return {
+		items,
+		getItem: (key) => items.get(key) ?? null,
+		setItem: (key, item) => items.set(key, item),
+		removeItem: (key) => items.delete(key),
+	};
+}
+
+test("after an upload the page asks until no media work remains, not only until its files are ready", async () => {
+	const timers = [];
+	const order = [];
+	const answers = [
+		{ prepared: 4, remaining: 3 },
+		{ prepared: 0, remaining: 1 },
+		{ prepared: 1, remaining: 0 },
+	];
+	const storage = uploadStorage(1000);
+	watchPreparation(
+		{ querySelectorAll: () => [] },
+		{
+			request: async () => {
+				order.push("status");
+				return { ok: true, json: async () => ({ poll: 3, items: [] }) };
+			},
+			schedule: (callback, delay) => timers.push({ callback, delay }),
+			wake: async () => {
+				order.push("wake");
+				return answers.shift();
+			},
+			now: () => 5000,
+			storage,
+		},
+	);
+	assert.equal(timers[0]?.delay, 0, "a page loaded after an upload asks at once");
+	await timers[0].callback();
+	assert.equal(
+		timers[1].delay,
+		0,
+		"a request that prepared work asks again at once for what remains",
+	);
+	await timers[1].callback();
+	assert.equal(
+		timers[2].delay,
+		3000,
+		"work another request is preparing is asked about after a pause",
+	);
+	await timers[2].callback();
+	assert.deepEqual(
+		order,
+		["wake", "wake", "wake"],
+		"ready files need no status requests",
+	);
+	assert.equal(timers.length, 3, "nothing remains, so the page stops asking");
+	assert.equal(storage.items.size, 0, "and the upload is forgotten");
+});
+
+test("the page stops asking after an upload when a request fails or two minutes pass", async () => {
+	const failing = [];
+	const storage = uploadStorage(1000);
+	watchPreparation(
+		{ querySelectorAll: () => [] },
+		{
+			schedule: (callback, delay) => failing.push({ callback, delay }),
+			wake: async () => null,
+			now: () => 2000,
+			storage,
+		},
+	);
+	await failing[0].callback();
+	assert.equal(failing.length, 1, "a refused or dropped request is not repeated");
+	assert.equal(storage.items.size, 0, "and the scheduled worker prepares the rest");
+
+	const late = [];
+	let clock = 1000 + 119000;
+	const lateWakes = [];
+	watchPreparation(
+		{ querySelectorAll: () => [] },
+		{
+			schedule: (callback, delay) => late.push({ callback, delay }),
+			wake: async () => {
+				lateWakes.push(clock);
+				return { prepared: 4, remaining: 5 };
+			},
+			now: () => clock,
+			storage: uploadStorage(1000),
+		},
+	);
+	await late[0].callback();
+	clock += 2000;
+	await late[1].callback();
+	assert.deepEqual(
+		lateWakes,
+		[120000],
+		"two minutes after the upload the page stops asking",
+	);
+	assert.equal(late.length, 2);
+
+	const old = [];
+	watchPreparation(
+		{ querySelectorAll: () => [] },
+		{
+			schedule: (callback, delay) => old.push({ callback, delay }),
+			wake: async () => ({ prepared: 0, remaining: 1 }),
+			now: () => 1000 + 120000,
+			storage: uploadStorage(1000),
+		},
+	);
+	assert.equal(old.length, 0, "an older upload starts nothing");
+
+	const unmarked = [];
+	watchPreparation(
+		{ querySelectorAll: () => [], querySelector: () => null },
+		{
+			schedule: (callback, delay) => unmarked.push({ callback, delay }),
+			now: () => 2000,
+			storage: uploadStorage(1000),
+		},
+	);
+	assert.equal(unmarked.length, 0, "a page whose host prepares on schedule never asks");
 });

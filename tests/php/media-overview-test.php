@@ -200,7 +200,7 @@ $tests['a file being prepared says when it will be ready from the worker heartbe
         $stale = new LibraryMedia($id(8), str_repeat('1', 32), 'Fresh.jpg', 'uploaded', 'image/jpeg', 1, null, null, 1, null, null, uploadedAt: new DateTimeImmutable('2026-11-17T11:57:59Z'));
         assertSameValue('Being prepared. Ready in about 4 minutes.', $say($asking, $stale), 'a file no request prepared falls back to the scheduled estimate');
         assertSameValue('Being prepared. Ready in about 4 minutes.', $say($asking, $pending), 'so does a file of unknown age');
-        assertSameValue([3, true, false], [$asking->pollSeconds(), $asking->wakesOnRequest(), $scheduled->wakesOnRequest()], 'only pages on such hosts ask, and ask often');
+        assertSameValue([3, 'in_request', 'after_response', null], [$asking->pollSeconds(), $asking->pageWake(), (new MediaPreparation())->pageWake(), $scheduled->pageWake()], 'pages ask where a request prepares, and ask often; scheduled hosts never');
         foreach (['ca', 'es', 'fr', 'de'] as $language) {
             $beat('2026-11-17T11:59:00Z', 300);
             assertTrueValue(str_contains(Translator::load($language)->message($scheduled->message($pending)), '4'), $language . ' says the minutes');
