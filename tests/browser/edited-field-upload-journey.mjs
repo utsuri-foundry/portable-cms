@@ -233,6 +233,10 @@ try {
 		0,
 		"the description cards below do not repeat it",
 	);
+	// The descriptions island hides the Save button once it mounts after the reload.
+	await ready(
+		"document.querySelector('#field-gallery [data-upload-descriptions] button[type=submit]')?.checkVisibility() === false",
+	);
 	assert.equal(
 		await evaluate(
 			"document.querySelector('#field-gallery [data-upload-descriptions] button[type=submit]').checkVisibility()",
