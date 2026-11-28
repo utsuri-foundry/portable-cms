@@ -467,7 +467,7 @@ final class EditorialRecordHttp
             'locale' => $locale,
             'elapsedMilliseconds' => $result->elapsedMilliseconds,
             'slow' => $result->slow,
-            'drafts' => $result->drafts,
+            'left' => \Utsuri\PortableCms\Conventional\Preview\LivePreviewLeftOut::named($result->left, $this->profile),
         ]);
     }
 

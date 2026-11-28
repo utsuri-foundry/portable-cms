@@ -9,17 +9,23 @@ use Utsuri\PortableCms\Conventional\I18n\Message;
 use Utsuri\PortableCms\Conventional\Identity\Clock;
 
 /**
- * When a file being prepared will be ready, said as an editor needs it. Without the scheduled worker,
- * files are prepared right after the response. With it, the private worker heartbeat says when the
- * last pass finished and how long the host waits between passes; the next pass is the estimate.
+ * When a file being prepared will be ready, said as an editor needs it. A host that prepares right
+ * after the response, or a request that prepares when the editor's page asks, has it ready in a
+ * moment. Otherwise the scheduled worker prepares it: its private heartbeat says when the last pass
+ * finished and how long the host waits between passes, and the next pass is the estimate. A file
+ * that waits for a page's request longer than WAKE_SECONDS gets that estimate too, so a request that
+ * failed never keeps promising a moment.
  */
 final readonly class MediaPreparation
 {
     /** A heartbeat older than three passes, and at least twenty minutes, means the schedule stopped. */
     private const LATE_PASSES = 3;
     private const LATE_SECONDS = 1200;
+    /** How long a file waits for a page's request before the scheduled worker's estimate applies. */
+    public const WAKE_SECONDS = 120;
 
-    public function __construct(private bool $scheduled = false, private ?string $heartbeatPath = null, private ?Clock $clock = null) {}
+    /** @param string $mode A MediaWake mode: after_response, in_request or scheduled. */
+    public function __construct(private string $mode = MediaWake::AFTER_RESPONSE, private ?string $heartbeatPath = null, private ?Clock $clock = null) {}
 
     /** The state line for a file that is not ready: when it will be, or that it failed and what to do. */
     public function message(LibraryMedia $media): Message
@@ -27,7 +33,7 @@ final readonly class MediaPreparation
         if (self::failed($media)) {
             return new Message('media.processing_attention');
         }
-        if (!$this->scheduled || $media->status === 'processing') {
+        if ($media->status === 'processing' || $this->mode === MediaWake::AFTER_RESPONSE || ($this->mode === MediaWake::IN_REQUEST && $this->awaitingWake($media))) {
             return new Message('media.pending.moment');
         }
         [$completedAt, $interval] = $this->heartbeat() ?? [null, null];
@@ -47,12 +53,24 @@ final readonly class MediaPreparation
     /** Seconds a waiting page leaves between status checks. */
     public function pollSeconds(): int
     {
-        return $this->scheduled ? 15 : 3;
+        return $this->mode === MediaWake::SCHEDULED ? 15 : 3;
+    }
+
+    /** Whether pages ask the server to prepare waiting files, which it then does before answering. */
+    public function wakesOnRequest(): bool
+    {
+        return $this->mode === MediaWake::IN_REQUEST;
     }
 
     public static function failed(LibraryMedia $media): bool
     {
         return $media->status === 'needs_attention' || $media->errorCode !== null;
+    }
+
+    private function awaitingWake(LibraryMedia $media): bool
+    {
+        return $media->uploadedAt !== null && $this->clock !== null
+            && $this->clock->now()->getTimestamp() - $media->uploadedAt->getTimestamp() < self::WAKE_SECONDS;
     }
 
     /** @return array{int, ?int}|null The last pass's completion time and, once observed, the seconds between passes. */

@@ -174,6 +174,17 @@ try {
 		},
 		"the page runs in an opaque origin that cannot read administration cookies, storage or document",
 	);
+	assert.deepEqual(
+		await evaluate(
+			"({status:document.querySelector('[data-live-status]').textContent,links:[...document.querySelectorAll('[data-live-status] a.admin-live__field')].map((a)=>[a.textContent,a.getAttribute('href')])})",
+		),
+		{
+			status:
+				"Showing your edits on the website as it is being built. Nothing has been published. Not shown until their required fields are filled in: Taller de llum.",
+			links: [["Taller de llum", "/records/project/10000000000000000000000000000002"]],
+		},
+		"the page shows the website as it is being built and names the unfinished draft it leaves out, leading to it",
+	);
 	const frameStyle = await evaluate(
 		"(()=>{const f=document.querySelector('[data-live-frame][data-live-active]');const s=document.querySelector('[data-live-stage]');return {width:f.style.width,scale:Number(/scale\\(([0-9.]+)\\)/.exec(f.style.transform)[1]),stage:s.clientWidth}})()",
 	);
@@ -211,7 +222,7 @@ try {
 		"(()=>{const i=document.querySelector('#field-title-ca');i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));})()",
 	);
 	await ready(
-		`${settled} && !!document.querySelector('[data-live-status] .admin-live__field')`,
+		`${settled} && !!document.querySelector('[data-live-status] button.admin-live__field')`,
 	);
 	const needed =
 		"(()=>{const f=document.querySelector('[data-field=title]');const s=f.querySelector('.admin-field__required');return {needed:f.hasAttribute('data-live-needed'),star:s.classList.contains('admin-field__required--needed'),color:getComputedStyle(s).color,muted:getComputedStyle(document.querySelector('.admin-form__required')).color}})()";

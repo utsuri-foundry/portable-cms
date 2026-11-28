@@ -4,6 +4,8 @@ import { inspectVideo, videoLimitProblem } from "./video-previews.js";
 
 const STORAGE_PREFIX = "utsuri-portable-cms:media-upload:";
 const JOB_POLL_ATTEMPTS = 90;
+/** As long as the server's estimate expects a page to ask for preparation (MediaPreparation::WAKE_SECONDS). */
+const WAKE_MILLISECONDS = 120000;
 
 export function uploadFileMaximum(file, limits) {
 	const video =
@@ -319,19 +321,48 @@ export function showPreparation(row, item) {
 	);
 }
 
+/**
+ * On a host that cannot prepare files after its response, asks it to prepare waiting files now: it
+ * answers once it has, within its limits. Resolves whether it accepted; a refusal or a dropped
+ * connection leaves the files to the scheduled worker.
+ */
+export function wakePreparation(csrf, request = fetch) {
+	return request("/api/jobs/wake", {
+		method: "POST",
+		headers: { Accept: "application/json", "X-CSRF-Token": csrf },
+		// The request survives the page sending the form that keeps the uploaded files.
+		keepalive: true,
+	}).then(
+		(response) => response.ok,
+		() => false,
+	);
+}
+
+/** The page's way to ask for preparation, when its uploads need asking. */
+function pageWake(root) {
+	const panel = root.querySelector?.("[data-media-wake]");
+	return panel ? () => wakePreparation(panel.dataset.csrfToken) : null;
+}
+
 /** Rows of files still being prepared ask where they stand until each is ready or failed. */
 export function watchPreparation(
 	root,
 	{
 		request = (url) => fetch(url, { headers: { Accept: "application/json" } }),
 		schedule = setTimeout,
+		wake = pageWake(root),
+		now = Date.now,
 	} = {},
 ) {
 	const waiting = () => [...root.querySelectorAll("[data-media-pending]")];
 	let poll = 3;
+	const started = now();
+	let waking = wake !== null;
 	const check = async () => {
 		const rows = waiting();
 		if (rows.length === 0) return;
+		// Ask for preparation before asking where files stand, until it fails or the server stops expecting it.
+		if (waking) waking = now() - started < WAKE_MILLISECONDS && (await wake());
 		const ids = [...new Set(rows.map((row) => row.dataset.mediaPending))];
 		// One request asks about twelve files at most.
 		for (let start = 0; start < ids.length; start += 12) {
@@ -351,7 +382,7 @@ export function watchPreparation(
 		}
 		if (waiting().length > 0) schedule(check, poll * 1000);
 	};
-	if (waiting().length > 0) schedule(check, poll * 1000);
+	if (waiting().length > 0) schedule(check, waking ? 0 : poll * 1000);
 	return check;
 }
 
@@ -515,6 +546,9 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 						if (rows) rows[index].progress.value = value;
 						else progress.value = value;
 					});
+					// The server prepares it when asked, while the next file uploads.
+					if (panel.hasAttribute("data-media-wake"))
+						void wakePreparation(panel.dataset.csrfToken);
 					if (!panel.dataset.uploadField) await descriptions.add(completed.media);
 					mediaByJob.set(completed.job.id, completed.media.id);
 					return completed;

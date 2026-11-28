@@ -6,6 +6,10 @@ set -eu
 # PROFILE_ROOT: profile package directory (default: Reference Studio).
 # STATE: private sandbox state directory (default: .local/profile-cms/<profile>).
 # SEED: reference (Reference Studio only) or none (default).
+# MEDIA_WAKE: post_response (default; the built-in server prepares uploads before answering when
+#   the page asks, like a host without fastcgi_finish_request) or cron_only.
+# MEDIA_WORKER_INTERVAL: seconds between scheduled worker passes (default 2; 300 is a five-minute
+#   host Cron; 0 runs no worker).
 repository=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 profile_root=$(CDPATH= cd -- "${PROFILE_ROOT:-$repository/profiles/reference-studio}" && pwd)
 profile_name=$(basename -- "$profile_root")
@@ -24,6 +28,11 @@ pid_file="$state/mariadb.pid"
 log="$state/mariadb.log"
 lock="$state/start.lock"
 port=${PORT:-4181}
+media_wake=${MEDIA_WAKE:-post_response}
+worker_interval=${MEDIA_WORKER_INTERVAL:-2}
+case "$worker_interval" in
+  ''|*[!0-9]*) printf 'MEDIA_WORKER_INTERVAL must be a whole number of seconds.\n' >&2; exit 64 ;;
+esac
 
 case "$port" in
   ''|*[!0-9]*) printf 'PORT must be an integer between 1024 and 65535.\n' >&2; exit 64 ;;
@@ -113,21 +122,24 @@ php "$repository/tools/development/prepare-reference-cms.php" \
   --socket="$socket" \
   --port="$port" \
   --profile-root="$profile_root" \
-  --seed="$seed"
+  --seed="$seed" \
+  --media-wake="$media_wake"
 
 export CMS_CONFIG="$state/private/cms.json"
 export CMS_PROFILE_ROOT="$profile_root"
-(
-  while :; do
-    php "$repository/tools/conventional-media-worker.php" \
-      --config="$CMS_CONFIG" \
-      --max-jobs=2 \
-      --max-seconds=5 \
-      --worker-id=local-sandbox >/dev/null 2>&1 || true
-    sleep 2
-  done
-) &
-worker_pid=$!
+if [ "$worker_interval" -gt 0 ]; then
+  (
+    while :; do
+      php "$repository/tools/conventional-media-worker.php" \
+        --config="$CMS_CONFIG" \
+        --max-jobs=2 \
+        --max-seconds=5 \
+        --worker-id=local-sandbox >/dev/null 2>&1 || true
+      sleep "$worker_interval"
+    done
+  ) &
+  worker_pid=$!
+fi
 
 printf '\n%s CMS is ready.\n' "$profile_name"
 printf 'URL:      http://localhost:%s/\n' "$port"

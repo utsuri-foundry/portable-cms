@@ -47,7 +47,7 @@ final class LivePreviewTestStore implements LivePreviewStore
 
 /**
  * @param list<float> $seconds Successive monotonic readings.
- * @param null|Closure(PreviewRecord): PreviewRecord $saved Changes saved records.
+ * @param null|Closure(PreviewRecord): (PreviewRecord|list<PreviewRecord>) $saved Changes saved records; a list adds records beside one.
  * @return array{service: LivePreviewService, store: LivePreviewTestStore, snapshot: PreviewSnapshot, root: string}
  */
 function livePreviewFixture(array $seconds = [], ?Closure $saved = null): array
@@ -55,7 +55,12 @@ function livePreviewFixture(array $seconds = [], ?Closure $saved = null): array
     $fixture = profilePreviewFixture();
     if ($saved !== null) {
         $original = $fixture['snapshot'];
-        $fixture['snapshot'] = new PreviewSnapshot($original->profileId, $original->profileVersion, $original->locales, array_map($saved, $original->records), $original->createdAt, $original->designRegistries, $original->profileChecksum);
+        $records = [];
+        foreach ($original->records as $record) {
+            $changed = $saved($record);
+            array_push($records, ...(is_array($changed) ? $changed : [$changed]));
+        }
+        $fixture['snapshot'] = new PreviewSnapshot($original->profileId, $original->profileVersion, $original->locales, $records, $original->createdAt, $original->designRegistries, $original->profileChecksum);
     }
     $store = new LivePreviewTestStore();
     $clock = new class implements Clock {
@@ -89,7 +94,7 @@ function livePreviewBody(PreviewSnapshot $snapshot, string $id): array
     throw new RuntimeException('Live preview fixture record is missing');
 }
 
-$tests['live preview draws one unsaved page among the published site and keeps nothing else'] = static function (): void {
+$tests['live preview draws one unsaved page among the saved site and keeps nothing else'] = static function (): void {
     $live = livePreviewFixture();
     try {
         $body = livePreviewBody($live['snapshot'], '10000000000000000000000000000001');
@@ -109,8 +114,7 @@ $tests['live preview draws one unsaved page among the published site and keeps n
         assertSameValue(['assets/composition.css', 'assets/design.css', 'assets/media-focal.css', 'en/projects/archive-of-mist/index.html'], $kept, 'only the page and its generated styles are kept');
         assertTrueValue($document->media !== [] && array_filter(array_keys($document->media), static fn(string $path): bool => !str_starts_with($path, 'media/')) === [], 'media are named by their public paths and read from verified sources');
         assertSameValue(false, $result->slow, 'a quick render keeps automatic updates');
-        assertTrueValue(array_filter($live['snapshot']->records, static fn(PreviewRecord $record): bool => $record->workflowState === 'draft') !== [], 'the site has an unfinished draft');
-        assertSameValue(false, $result->drafts, 'a page the published site can draw leaves drafts out, even an unfinished one');
+        assertSameValue([['record' => '10000000000000000000000000000002', 'type' => 'project', 'title' => 'Taller de llum', 'reason' => 'missing']], $result->left, 'an unfinished draft is left out and named, so it never blocks the page');
         $home = $live['service']->render(new LivePreviewRequest('project', '10000000000000000000000000000001', $body, [], 'home', 'ca'), str_repeat('5', 32), $result->token);
         assertSameValue(['/ca/', 'home', $result->token], [$home->route, $home->page, $home->token], 'the home page in the chosen language keeps the workspace token');
         $foreign = $live['service']->render(new LivePreviewRequest('project', '10000000000000000000000000000001', $body, [], 'home', 'ca'), str_repeat('6', 32), $result->token);
@@ -196,38 +200,91 @@ $tests['live preview leads to fields Save finds empty and reports anything else 
     assertSameValue([], \Utsuri\PortableCms\Conventional\Preview\LivePreviewMissing::fromValidation(['credits.0.name' => $required], [], $type, ['ca']), 'a nested field keeps Save\'s message');
 };
 
-/** The home is still a draft, as before anything is published; an unfinished draft can be archived. */
-function livePreviewDraftSettings(PreviewRecord $record, bool $archiveUnfinished = false): PreviewRecord
+/**
+ * The home is still a draft, as before anything is published, and the unfinished draft project is
+ * completed, still a draft. Its layout may link to an archived article, which drafts cannot show.
+ *
+ * @return PreviewRecord|list<PreviewRecord>
+ */
+function livePreviewBuildingSite(PreviewRecord $record, bool $linkArchived = false): PreviewRecord|array
 {
-    $state = match (true) {
-        $record->typeId === 'home' => 'draft',
-        $archiveUnfinished && $record->id === '10000000000000000000000000000002' => 'archived',
-        default => $record->workflowState,
-    };
-    return new PreviewRecord($record->id, $record->typeId, $record->revisionId, $record->revisionNumber, $record->body, $record->relationships, $record->media, $state);
+    if ($record->typeId === 'home') {
+        return new PreviewRecord($record->id, $record->typeId, $record->revisionId, $record->revisionNumber, $record->body, $record->relationships, $record->media, 'draft');
+    }
+    if ($linkArchived && $record->typeId === 'article') {
+        $body = $record->body;
+        $body['slug'] = array_map(static fn(string $slug): string => $slug . '-retired', $body['slug']);
+        return [$record, new PreviewRecord('30000000000000000000000000000002', 'article', str_repeat('3', 32), 1, $body, $record->relationships, [], 'archived')];
+    }
+    if ($record->id !== '10000000000000000000000000000002') {
+        return $record;
+    }
+    $body = livePreviewBody(profilePreviewFixture()['snapshot'], '10000000000000000000000000000001');
+    $body['title'] = ['ca' => 'Taller de llum', 'es' => 'Taller de luz', 'en' => 'Workshop of Light'];
+    $body['slug'] = ['ca' => 'taller-de-llum', 'es' => 'taller-de-luz', 'en' => 'workshop-of-light'];
+    $body['related'] = [];
+    $body['featured'] = false;
+    if ($linkArchived) {
+        $body['layout']['formatVersion'] = 2;
+        $body['layout']['rows'][0]['columns'][0]['content']['link'] = ['typeId' => 'article', 'recordId' => '30000000000000000000000000000002'];
+    }
+    return new PreviewRecord($record->id, $record->typeId, $record->revisionId, $record->revisionNumber, $body, ['lead' => ['40000000000000000000000000000001'], 'disciplines' => ['80000000000000000000000000000001']], $record->media, 'draft');
 }
 
-$tests['live preview draws the site drafts when nothing published can show the page'] = static function (): void {
-    // The unfinished draft project is set aside, so the drafts build can succeed.
-    $live = livePreviewFixture([], static fn(PreviewRecord $record): PreviewRecord => livePreviewDraftSettings($record, true));
+$tests['live preview draws the website as it is being built, drafts included'] = static function (): void {
+    $live = livePreviewFixture([], static fn(PreviewRecord $record): PreviewRecord|array => livePreviewBuildingSite($record));
     try {
         $body = livePreviewBody($live['snapshot'], '10000000000000000000000000000001');
         $body['title']['en'] = 'Archive of Mist, before launch';
-        $result = $live['service']->render(new LivePreviewRequest('project', '10000000000000000000000000000001', $body, [], 'record', 'en'), str_repeat('5', 32));
-        assertSameValue(['/en/projects/archive-of-mist/', true], [$result->route, $result->drafts], 'the page is drawn with the site drafts and says so');
+        $result = $live['service']->render(new LivePreviewRequest('project', '10000000000000000000000000000001', $body, ['lead' => ['40000000000000000000000000000001'], 'related' => ['10000000000000000000000000000002'], 'disciplines' => ['80000000000000000000000000000001']], 'record', 'en'), str_repeat('5', 32));
+        assertSameValue(['/en/projects/archive-of-mist/', []], [$result->route, $result->left], 'the page is drawn with every draft and leaves nothing out');
         $html = $live['store']->saved[0]['document']->files['en/projects/archive-of-mist/index.html']['body'] ?? '';
-        assertTrueValue(str_contains($html, 'Archive of Mist, before launch') && str_contains($html, 'data-cms-field="title"'), 'the drafts page shows the unsaved values with field marks');
+        assertTrueValue(str_contains($html, 'Archive of Mist, before launch') && str_contains($html, 'data-cms-field="title"'), 'the page shows the unsaved values with field marks');
+        assertTrueValue(str_contains($html, 'Workshop of Light'), 'a draft the record points to is drawn');
+        $home = $live['service']->render(new LivePreviewRequest('project', '10000000000000000000000000000001', $body, [], 'home', 'en'), str_repeat('5', 32), $result->token);
+        assertSameValue(['/en/', []], [$home->route, $home->left], 'a draft home is drawn too');
     } finally {
         staticCompilerRemoveTree($live['root']);
     }
-    $live = livePreviewFixture([], static fn(PreviewRecord $record): PreviewRecord => livePreviewDraftSettings($record));
+};
+
+$tests['live preview leaves out and names a draft the build fails with, and reports the record\'s own problems'] = static function (): void {
+    $live = livePreviewFixture([], static fn(PreviewRecord $record): PreviewRecord|array => livePreviewBuildingSite($record, true));
     try {
-        $live['service']->render(new LivePreviewRequest('project', '10000000000000000000000000000001', livePreviewBody($live['snapshot'], '10000000000000000000000000000001'), [], 'record', 'en'), str_repeat('5', 32));
-        assertTrueValue(false, 'a page neither build can draw fails');
-    } catch (LivePreviewFailure $failure) {
-        $text = \Utsuri\PortableCms\Conventional\I18n\Translator::english()->message($failure->reason);
-        assertTrueValue(!str_contains($text, 'Taller de llum'), 'the published build reason is reported, not the unfinished draft: ' . $text);
-        assertSameValue([], $live['store']->saved, 'a failed render stores nothing');
+        $body = livePreviewBody($live['snapshot'], '10000000000000000000000000000001');
+        $body['related'] = ['10000000000000000000000000000002'];
+        $result = $live['service']->render(new LivePreviewRequest('project', '10000000000000000000000000000001', $body, ['lead' => ['40000000000000000000000000000001'], 'related' => ['10000000000000000000000000000002'], 'disciplines' => ['80000000000000000000000000000001']], 'record', 'en'), str_repeat('5', 32));
+        assertSameValue([['record' => '10000000000000000000000000000002', 'type' => 'project', 'title' => 'Taller de llum', 'reason' => 'invalid']], $result->left, 'the draft that links to an archived article is found, though the failure names no record');
+        $html = $live['store']->saved[0]['document']->files['en/projects/archive-of-mist/index.html']['body'] ?? '';
+        assertTrueValue(str_contains($html, 'Archive of Mist') && !str_contains($html, 'Workshop of Light'), 'the rest of the site is drawn without it');
+        $body['layout']['formatVersion'] = 2;
+        $body['layout']['rows'][0]['columns'][0]['content']['link'] = ['typeId' => 'article', 'recordId' => '30000000000000000000000000000002'];
+        try {
+            $live['service']->render(new LivePreviewRequest('project', '10000000000000000000000000000001', $body, ['lead' => ['40000000000000000000000000000001'], 'related' => ['10000000000000000000000000000002'], 'disciplines' => ['80000000000000000000000000000001']], 'record', 'en'), str_repeat('5', 32));
+            assertTrueValue(false, 'the edited record is never left out');
+        } catch (LivePreviewFailure $failure) {
+            assertSameValue([], $failure->missing, 'its problem is reported as the build reports it');
+            assertSameValue(1, count($live['store']->saved), 'a failed render stores nothing');
+        }
+    } finally {
+        staticCompilerRemoveTree($live['root']);
+    }
+};
+$tests['live preview leaves out a draft the profile cannot draw when the failure names only a page'] = static function (): void {
+    $live = livePreviewFixture([], static function (PreviewRecord $record): PreviewRecord|array {
+        $record = livePreviewBuildingSite($record);
+        if ($record instanceof PreviewRecord && $record->id === '10000000000000000000000000000002') {
+            // The draft takes the published project's address, so the two pages collide.
+            $body = $record->body;
+            $body['slug']['en'] = 'archive-of-mist';
+            return new PreviewRecord($record->id, $record->typeId, $record->revisionId, $record->revisionNumber, $body, $record->relationships, $record->media, 'draft');
+        }
+        return $record;
+    });
+    try {
+        $body = livePreviewBody($live['snapshot'], '10000000000000000000000000000001');
+        $result = $live['service']->render(new LivePreviewRequest('project', '10000000000000000000000000000001', $body, ['lead' => ['40000000000000000000000000000001'], 'related' => ['10000000000000000000000000000002'], 'disciplines' => ['80000000000000000000000000000001']], 'record', 'en'), str_repeat('5', 32));
+        assertSameValue(['/en/projects/archive-of-mist/', ['10000000000000000000000000000002' => 'invalid']], [$result->route, array_column($result->left, 'reason', 'record')], 'the colliding draft is found by drawing without it, and the draft home stays');
     } finally {
         staticCompilerRemoveTree($live['root']);
     }

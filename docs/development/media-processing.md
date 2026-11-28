@@ -63,7 +63,7 @@ The filesystem commits the verified derivative below the private media root befo
 
 Job claiming uses an atomic ordered MariaDB update with a random 256-bit, 15-minute lease and increments the attempt before work begins. Only the current unexpired lease may complete or fail. Retryable infrastructure failures return to the queue with bounded backoff until the maximum attempt count; invalid or unsafe sources move both job and media to `needs_attention` with a stable code and no internal diagnostic in the browser.
 
-On qualified FastCGI hosts, upload completion sends the `202` response first and then claims one job through `fastcgi_finish_request()`. Installations select either `post_response` or `cron_only` as their bounded media wake strategy; unknown values fail closed. The editor uploads every selected original sequentially and durably queues the complete batch before polling derivative jobs, so processing latency cannot prevent later originals from reaching durable storage on a cron-only installation. It reports ready, queued/retrying, or needs-attention state without reloading. `tools/conventional-media-worker.php` is the authoritative cron recovery path; it accepts bounded job/time budgets, records an owner-only heartbeat with job counts, elapsed milliseconds, PHP-allocator peak bytes, and Linux peak resident-process bytes, and requires only the private runtime configuration path. PHP and resident memory are deliberately separate because ImageMagick uses native allocations outside PHP's memory counter.
+Installations select either `post_response` or `cron_only` as their bounded media wake strategy; unknown values fail closed. The next section says which requests prepare media under each. The editor uploads every selected original sequentially and durably queues the complete batch before polling derivative jobs, so processing latency cannot prevent later originals from reaching durable storage on a cron-only installation. It reports ready, queued/retrying, or needs-attention state without reloading. `tools/conventional-media-worker.php` is the authoritative cron recovery path; it accepts bounded job/time budgets, records an owner-only heartbeat with job counts, elapsed milliseconds, PHP-allocator peak bytes, and Linux peak resident-process bytes, and requires only the private runtime configuration path. PHP and resident memory are deliberately separate because ImageMagick uses native allocations outside PHP's memory counter.
 
 ### Requests that wake work after the response
 
@@ -71,8 +71,9 @@ With `mediaWakeStrategy: post_response` and `fastcgi_finish_request()` available
 the web entry point sends and finishes the response before running bounded work:
 
 - Media upload completion (`POST /api/media-uploads/<id>/complete`), native record
-  uploads (`POST /records/<type>/<id>/upload`), and `POST /jobs/wake` acknowledge
-  with `202`, then run the existing single-job media budget.
+  uploads (`POST /records/<type>/<id>/upload`), `POST /jobs/wake`,
+  `POST /api/jobs/wake`, and any other accepted request that queued media (a
+  library or website upload, a native field upload) run the media budget below.
 - Preview creation from the previews list or preview page (`POST /previews`,
   `202`), and a pending exact opening from the record editor
   (`POST /records/<type>/<id>/exact-preview`, `303` to a waiting address), run
@@ -81,12 +82,65 @@ the web entry point sends and finishes the response before running bounded work:
 - `POST /releases` with `action=build_holding` wakes one preview job. Other
   accepted release actions retain their existing bounded publication wake.
 
-With `cron_only`, or without FastCGI response finishing, these requests only
-queue work. Configure `tools/conventional-media-worker.php` on the host scheduler
-for both ordinary builds and recovery. The exact-preview tab distinguishes queued
-from building and, on cron-only installations, explains that it waits for the
-scheduled worker. That wait follows the host's cron interval. Its two-second
-Refresh header and manual **Refresh status** link continue until ready or failed.
+The media budget after the response claims up to ten jobs, starting new ones for
+twenty seconds. It continues past the first job because preparing an image makes
+more: its extra [widths](conventional-cms-media.md#responsive-image-widths) are
+queued when the next job is claimed, and a batch or a video's first-frame poster
+queues several files. Earlier releases ran one job, so the widths, and the second
+file of a batch, waited for the next Cron pass.
+
+### Requests that prepare media before answering
+
+Some shared hosts cannot finish a response and keep working: PHP runs as CGI or
+LiteSpeed without `fastcgi_finish_request()`, as does the PHP built-in server of
+the local sandbox. With `post_response` there, media is prepared inside a request,
+before it answers:
+
+- After each upload completes, the record page asks with `POST /api/jobs/wake`
+  (session cookie and `X-CSRF-Token`, editors only, `keepalive` so it survives the
+  form round trip). The upload itself answers at once.
+- While a field shows files being prepared, the page asks again before each
+  status check, for at most two minutes and until a request fails.
+- `POST /jobs/wake` from the overview, and native uploads without scripts
+  (record, field, library and website uploads), prepare before their page.
+
+Each such request claims at most four jobs (one image and its widths), starting new
+ones for ten seconds. Before each job it checks PHP's limits: it needs 64 MiB of
+`memory_limit` beyond what the request uses, and 60 seconds of
+`max_execution_time` (ImageMagick's own 45-second limit plus storage). When less
+time is left it asks for 60 seconds with `set_time_limit()`; when the host
+disallows that, the job stays queued. A limit therefore never stops a job halfway
+and leaves its lease to expire. The request ignores a closed connection, so a
+browser that leaves does not interrupt a job. Concurrent requests claim different
+jobs through the atomic lease. Anything left queued is prepared by the next
+request or by Cron.
+
+The installation decides once per request which mode applies (`MediaWake`): after
+the response, before answering, or scheduled. Before answering needs no
+`max_execution_time` limit, a limit of at least 120 seconds or `set_time_limit()`,
+and a `memory_limit` of at least 128 MiB or none. A host that offers neither mode
+is scheduled. The [compatibility report](conventional-host-probe.md) shows the
+mode as `scheduler.mediaWake` and warns `media_preparation_waits_for_cron` for
+scheduled hosts.
+
+Files being prepared say "Ready in a moment" after the response or while pages
+ask, and the scheduled worker's estimate otherwise. A file that a request has not
+prepared within two minutes of its upload falls back to that estimate, so a failed
+request never keeps promising a moment. Without post-response work, exact
+previews and publication still wait for Cron.
+
+### Scheduled only
+
+With `cron_only`, web requests only queue work: no upload, wake or preview
+request prepares anything, and pages do not ask. Choose it when the web PHP should
+never decode images, for example when it lacks Imagick, its limits are smaller
+than the CLI's or the host forbids long requests. Configure
+`tools/conventional-media-worker.php` on the host scheduler for both ordinary
+builds and recovery. The exact-preview tab distinguishes queued from building and,
+when previews wait for Cron, explains that it waits for the scheduled worker. That
+wait follows the host's cron interval. Its two-second Refresh header and manual
+**Refresh status** link continue until ready or failed. Files being prepared say
+when the next pass will come, from the worker's heartbeat.
 
 ## Cron recovery acceptance
 

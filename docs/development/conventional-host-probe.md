@@ -26,7 +26,8 @@ The probe is temporary qualification tooling, not a permanent public endpoint. I
 - writable-space measurements and disposable file write, rename, replace, directory-rename, symlink, and cleanup probes in each configured root;
 - proof that private storage is outside the document root;
 - an engine-neutral media report with Imagick version, advertised formats, actual in-memory PNG decode and JPEG/PNG/WebP/AVIF encode behavior, effective resource limits, and detection-only GD facts;
-- inbound HTTPS observation, an actual outbound HTTPS request with CA and hostname verification, cron-heartbeat freshness, and post-response function availability;
+- inbound HTTPS observation, an actual outbound HTTPS request with CA and hostname verification, cron-heartbeat freshness, post-response function availability, and whether `set_time_limit()` is available;
+- `scheduler.mediaWake`: how a `post_response` installation prepares uploads with this PHP. `after_response` finishes the response first; `in_request` prepares before answering when the editor's page asks, within the memory and time limits in [media processing](media-processing.md#requests-that-prepare-media-before-answering); `scheduled` leaves uploads to cron and adds the `media_preparation_waits_for_cron` warning;
 - MariaDB/MySQL engine and version, SQL modes, server, selected-database, and active-connection character sets/collations, isolation, autocommit, temporary-table support, rollback, and compare-and-set behavior;
 - a field-level web/CLI comparison whose differences are stable codes and already-redacted values.
 

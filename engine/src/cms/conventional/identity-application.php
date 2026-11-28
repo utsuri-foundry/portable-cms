@@ -89,6 +89,12 @@ final class IdentityApplication
         return SecurityHeaders::apply($response, $correlationId, $this->insecureLoopback);
     }
 
+    /** Whether the handled request queued media to prepare, for the entry point to wake. */
+    public function queuedMedia(): bool
+    {
+        return $this->mediaUploads?->queuedWork() === true;
+    }
+
     private function route(Request $request, string $correlationId): Response
     {
         $t = $this->translator($request);
@@ -133,7 +139,7 @@ final class IdentityApplication
                 ? $jobMatch[1]
                 : null;
         $knownRoute = ($request->method === 'GET' && in_array($request->path, ['/', '/login'], true))
-            || ($request->method === 'POST' && in_array($request->path, ['/login', '/logout', '/jobs/wake', '/settings/theme', '/settings/language'], true))
+            || ($request->method === 'POST' && in_array($request->path, ['/login', '/logout', '/jobs/wake', '/api/jobs/wake', '/settings/theme', '/settings/language'], true))
             || ($this->content !== null && $this->profile !== null && $recordRoute !== null)
             || ($this->mediaUploads !== null && $mediaRoute !== null)
             || ($this->mediaJobs !== null && $jobId !== null);
@@ -548,19 +554,21 @@ final class IdentityApplication
             return $this->withSessionCookies($response, $session);
         }
 
-        if ($request->method === 'POST' && $request->path === '/jobs/wake') {
+        // RequestWake does the work: after the response where it can, otherwise before answering, within limits.
+        if ($request->method === 'POST' && in_array($request->path, ['/jobs/wake', '/api/jobs/wake'], true)) {
+            $api = $request->path === '/api/jobs/wake';
             $rejection = !$session->editorial()
                 ? 'authorization_rejected'
                 : $this->mutationRejection($request, $session);
             if ($rejection !== null) {
                 $this->observeRejection($rejection, $correlationId);
                 return $this->withSessionCookies(
-                    new Response(403, Pages::error(403, $correlationId, $t)),
+                    $api ? Response::json(['error' => 'request_rejected'], 403) : new Response(403, Pages::error(403, $correlationId, $t)),
                     $session,
                 );
             }
             return $this->withSessionCookies(
-                (new Response(202, Pages::mediaWakeQueued($profile, $this->chrome($request, $session))))
+                $api ? Response::json(['accepted' => true], 202) : (new Response(202, Pages::mediaWakeQueued($profile, $this->chrome($request, $session))))
                     ->withHeader('refresh', '2; url=/'),
                 $session,
             );

@@ -96,6 +96,26 @@ final class ProfilePreviewCompiler implements PreviewCompiler
     }
 
     /**
+     * Drawn records the required-value check refuses: 'empty' when required values are only
+     * missing, 'invalid' when one cannot be read. The live preview leaves such drafts out instead.
+     *
+     * @return array<string, 'empty'|'invalid'>
+     */
+    public function incomplete(PreviewSnapshot $snapshot): array
+    {
+        $profile = $this->profile($snapshot);
+        $incomplete = [];
+        foreach ($snapshot->records as $record) {
+            $type = $snapshot->includes($record) ? $profile->type($record->typeId) : null;
+            $gaps = $type === null ? [] : self::gaps($type, $record, $snapshot);
+            if ($gaps !== []) {
+                $incomplete[$record->id] = array_filter($gaps, static fn(array $gap): bool => $gap['error'] !== null) === [] ? 'empty' : 'invalid';
+            }
+        }
+        return $incomplete;
+    }
+
+    /**
      * The values one record still needs before it can be drawn, in profile order: each required
      * field with the public languages it is empty in ('' for an untranslated field).
      *

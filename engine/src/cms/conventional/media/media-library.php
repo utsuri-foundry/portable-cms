@@ -24,6 +24,8 @@ final readonly class LibraryMedia
         public ?MediaText $text = null,
         public FocalPoint $focalPoint = new FocalPoint(),
         public ?VideoFrame $videoFrame = null,
+        /** When the upload was completed and its preparation queued. */
+        public ?\DateTimeImmutable $uploadedAt = null,
     ) {}
 }
 
@@ -222,6 +224,7 @@ final class MediaLibrary
             $media->text,
             $media->focalPoint,
             $frame,
+            $media->uploadedAt,
         );
     }
 

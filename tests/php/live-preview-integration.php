@@ -133,6 +133,7 @@ function verifyLivePreview(PDO $pdo, RuntimeConfiguration $configuration, Profil
     assertSameValue(200, $rendered->status, 'unsaved values render');
     $result = json_decode($rendered->body, true, 8, JSON_THROW_ON_ERROR);
     assertSameValue([7, 'record', ['record', 'home'], 'ca'], [$result['sequence'], $result['page'], $result['pages'], $result['locale']], 'the response answers its request with the record page and the choices');
+    assertSameValue([['name' => 'Taller de llum', 'path' => '/records/project/10000000000000000000000000000002', 'reason' => 'missing']], $result['left'], 'the unfinished draft is left out and named with its record, so the editor can open it');
     assertTrueValue(preg_match('#\A/live-previews/([a-f0-9]{64})/ca/projects/[a-z0-9-]+/\?render=([a-f0-9]{32})\z#', $result['url'], $address) === 1, 'the page address carries an unguessable token and the render');
     [, $token, $render] = $address;
     assertSameValue($revisions, (int) $pdo->query('SELECT COUNT(*) FROM cms_record_revisions')->fetchColumn(), 'a live render never saves a revision');
