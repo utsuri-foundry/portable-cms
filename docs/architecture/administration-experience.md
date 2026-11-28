@@ -257,8 +257,14 @@ Lists use a real table on wider screens with an optional thumbnail, record
 title, slug or revision, language completeness, workflow state, and a readable
 update time whose exact instant stays in the `time` element. The whole row is a
 link to the record; its last cell holds a quiet `⋯` menu, a native disclosure
-named after the record, whose **Duplicate** opens beside it and submits a native
-form. Escape or a click elsewhere folds it. A native GET form searches and
+named after the record, whose actions open beside it as native forms:
+**Duplicate**, then for owners and administrators **Archive** (or **Back to
+draft** on an archived row) and, on an archived collection entry, **Delete**,
+which leads to the one confirmation page. That page says what goes (the entry,
+its history and its own files nothing else uses) and what stays (files used
+elsewhere, named with their pages); pages that point to the entry are listed
+as links instead of a Delete button. The list then says once what happened.
+Singletons offer none of these. Escape or a click elsewhere folds the menu. A native GET form searches and
 filters by workflow state with links that keep the query. Taxonomies show how many records use each term
 instead of languages. Below 42rem each row becomes a compact two-line item
 while keeping meaningful cell labels. An empty or filtered list explains the
@@ -269,8 +275,10 @@ state and keeps the create action available.
 The header shows the record name, workflow state and saved time; revision
 numbers appear nowhere on the page. At wide widths, a sticky rail shows one card
 with the save state, the record's state with one sentence on what it means and
-Mark as ready as the primary action (Change status folded quietly beneath, then
-a quiet **Duplicate** on collections and taxonomies), one
+Mark as ready as the primary action (Change status folded quietly beneath: one
+choice and one button, since a status change can be undone; then a quiet
+**Duplicate** on collections and taxonomies, and **Delete** on an archived
+collection entry), one
 card with **Preview while editing** and **Preview the website**, then section
 links with issue/change counts and language completeness. Scripted forms show
 automatic-keeping status; native
@@ -669,12 +677,17 @@ grid; the Videos filter exists only when the profile accepts video. A card
 carries a line only where the editor has something to do or to wait for: a
 file being prepared says when it will be ready, a file that failed says to
 upload it again, and a ready image without a description names the languages
-it still needs. Images carry a tick, and "Describe selected" at the foot opens
-the batch description page. The media item page is one form: the image with
+it still needs. Every file carries a tick; at the foot "Describe selected" opens
+the batch description page for the images among them and a quiet "Delete
+selected" opens one review of what goes and what stays (a file in use names
+its pages with links), with one button. The media item page is one form: the image with
 its important point and a square example crop beside it (or the video player),
 the size facts once, then Name, a Description per language by language name
 with caption and credit folded until they hold text, the decorative choice,
-Save, and "Used in" listing the pages that use the file. Every explanation sits
+Save, and "Used in" listing, as links, the records (current or ready version)
+and Website settings that use the file. Under it a file nothing uses has a
+quiet "Delete file" disclosure, which is the confirmation; a used file says to
+remove it from those pages first. Every explanation sits
 behind the help control. States are only said when they are not the normal
 one; a ready file carries no state word anywhere.
 
