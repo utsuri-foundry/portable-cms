@@ -14,7 +14,7 @@ return [
     'workflow.confirm' => 'Confirmo aquest canvi d’estat del registre desat.',
     'workflow.submit' => 'Confirma el canvi d’estat',
     'workflow.failed' => 'L’estat no s’ha canviat',
-    'workflow.conflict' => 'El registre ha canviat. Revisa la revisió desada actual abans de tornar a confirmar.',
+    'workflow.conflict' => 'El registre ha canviat. Comprova la revisió desada actual abans de tornar a confirmar.',
     'workflow.invalid' => 'Revisa el contingut desat abans de marcar-lo com a «preparat per publicar».',
     'workflow.current' => 'Estat actual: {state}. Revisió desada: {revision}.',
     'workflow.back' => 'Torna al registre',
