@@ -10,7 +10,7 @@ return [
     'shell.sign_out' => 'Cerrar sesión',
     'shell.nav.label' => 'Navegación del CMS',
     'shell.nav.overview' => 'Resumen',
-    'shell.nav.media' => 'Medios',
+    'shell.nav.media' => 'Mediateca',
     'shell.nav.content_names' => 'Nombres del contenido',
     'shell.nav.website_design' => 'Diseño del sitio web',
     'shell.nav.export' => 'Exportar',

@@ -18,7 +18,7 @@ return [
     'vimeo.address_invalid' => 'Usa una dirección completa de vídeo de Vimeo sin parámetros adicionales, fragmentos ni caracteres escapados.',
     'vimeo.title_required' => 'Introduce un título para el vídeo.',
     'vimeo.title_invalid' => 'Usa un título de hasta 200 caracteres, sin caracteres de control.',
-    'vimeo.poster_invalid' => 'Elige una imagen de póster preparada de la biblioteca.',
+    'vimeo.poster_invalid' => 'Elige una imagen de póster preparada de la mediateca.',
     'vimeo.value_invalid' => 'La referencia del vídeo de Vimeo no es válida.',
     'vimeo.locales_invalid' => 'El vídeo de Vimeo contiene un idioma desconocido.',
     'vimeo.required' => 'Elige un vídeo de Vimeo, un póster y un título.',

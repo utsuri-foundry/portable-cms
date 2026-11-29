@@ -29,7 +29,7 @@ return [
     'holding.icon_help' => 'Una imatge PNG, WebP o JPEG quadrada de com a mínim 512 píxels. Es converteix en la icona de la pestanya del navegador i de la pantalla d’inici de la web.',
     'holding.icon_none' => 'Sense icona',
     'holding.icon_choose' => 'Tria una altra imatge',
-    'holding.icon_empty' => 'Encara no hi ha cap imatge quadrada de com a mínim 512 píxels a la biblioteca.',
+    'holding.icon_empty' => 'Encara no hi ha cap imatge quadrada de com a mínim 512 píxels a la mediateca.',
     'holding.icon_preparing' => 'La imatge encara s’està preparant.',
     'holding.icon_size.32' => 'Pestanya del navegador, 32 px',
     'holding.icon_size.180' => 'Pantalla d’inici, 180 px',

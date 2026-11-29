@@ -29,7 +29,7 @@ return [
     'holding.icon_help' => 'Una imagen PNG, WebP o JPEG cuadrada de al menos 512 píxeles. Se convierte en el icono de la pestaña del navegador y de la pantalla de inicio del sitio.',
     'holding.icon_none' => 'Sin icono',
     'holding.icon_choose' => 'Elegir otra imagen',
-    'holding.icon_empty' => 'Aún no hay ninguna imagen cuadrada de al menos 512 píxeles en la biblioteca.',
+    'holding.icon_empty' => 'Aún no hay ninguna imagen cuadrada de al menos 512 píxeles en la mediateca.',
     'holding.icon_preparing' => 'La imagen todavía se está preparando.',
     'holding.icon_size.32' => 'Pestaña del navegador, 32 px',
     'holding.icon_size.180' => 'Pantalla de inicio, 180 px',

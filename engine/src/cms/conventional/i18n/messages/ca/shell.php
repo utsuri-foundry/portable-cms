@@ -10,7 +10,7 @@ return [
     'shell.sign_out' => 'Tancar la sessió',
     'shell.nav.label' => 'Navegació del CMS',
     'shell.nav.overview' => 'Resum',
-    'shell.nav.media' => 'Mitjans',
+    'shell.nav.media' => 'Mediateca',
     'shell.nav.content_names' => 'Noms del contingut',
     'shell.nav.website_design' => 'Disseny del lloc web',
     'shell.nav.export' => 'Exportació',

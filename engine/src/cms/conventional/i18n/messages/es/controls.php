@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /** Repeatable groups, reference pickers, media metadata and rich text. ICU MessageFormat. */
 return [
-    'picker.choose_library' => 'Elegir de la biblioteca',
+    'picker.choose_library' => 'Elegir de la mediateca',
     'picker.upload_images' => 'Subir imágenes',
     'picker.upload_image' => 'Subir una imagen',
     'picker.preparation_failed' => 'Esta imagen no se ha podido preparar. Quítala y súbela de nuevo.',

@@ -39,5 +39,5 @@ return [
     'languages.add_invalid' => 'No es pot afegir aquest idioma. Torna a carregar la pàgina i tria un idioma de la llista.',
     'languages.remove_invalid' => 'Només es poden suprimir els idiomes afegits aquí. Desactiva els altres.',
     'languages.remove_primary' => '{language} és l’idioma principal. Tria un altre idioma principal abans de suprimir-lo.',
-    'languages.remove_text' => '{language} ja té text en registres, descripcions de mitjans, textos de la web o la pàgina Properament, i no es pot suprimir. Desactiva’l: el text es conserva.',
+    'languages.remove_text' => '{language} ja té text en registres, descripcions d’imatges, textos de la web o la pàgina Properament, i no es pot suprimir. Desactiva’l: el text es conserva.',
 ];

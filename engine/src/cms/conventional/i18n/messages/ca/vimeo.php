@@ -18,7 +18,7 @@ return [
     'vimeo.address_invalid' => 'Fes servir una adreça completa de vídeo de Vimeo sense paràmetres addicionals, fragments ni caràcters escapats.',
     'vimeo.title_required' => 'Introdueix un títol per al vídeo.',
     'vimeo.title_invalid' => 'El títol pot tenir com a màxim 200 caràcters, sense caràcters de control.',
-    'vimeo.poster_invalid' => 'Tria una imatge de pòster preparada de la biblioteca.',
+    'vimeo.poster_invalid' => 'Tria una imatge de pòster preparada de la mediateca.',
     'vimeo.value_invalid' => 'La referència del vídeo de Vimeo no és vàlida.',
     'vimeo.locales_invalid' => 'El vídeo de Vimeo conté un idioma desconegut.',
     'vimeo.required' => 'Tria un vídeo de Vimeo, un pòster i un títol.',
