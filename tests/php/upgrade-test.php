@@ -6,6 +6,7 @@ use Utsuri\PortableCms\Conventional\Upgrade\ProfileManifestChanges;
 use Utsuri\PortableCms\Conventional\Upgrade\RuntimeLease;
 use Utsuri\PortableCms\Conventional\Upgrade\UpgradeBundle;
 use Utsuri\PortableCms\Conventional\Upgrade\UpgradeFailure;
+use Utsuri\PortableCms\Conventional\Upgrade\UpgradeFailureCause;
 use Utsuri\PortableCms\Conventional\Upgrade\UpgradeFiles;
 
 require_once __DIR__ . '/restore-fixture.php';
@@ -300,5 +301,30 @@ $tests['CMS root rules keep host lines above the marker and adopt files from bef
         assertSameValue(['present' => true, 'marker' => true, 'hostLines' => false, 'handler' => null], $rules::describe($root . '/.htaccess'), 'an engine-only file has no host lines');
     } finally {
         RestoreTestFixture::remove($root);
+    }
+};
+
+$tests['a refused upgrade records its step, a stable code, the exception and where, never data'] = static function (): void {
+    $root = dirname(__DIR__, 2);
+    try {
+        new UpgradeFailureCause('guess', 'code', 'Exception', null, null);
+        throw new RuntimeException('Unknown step accepted');
+    } catch (InvalidArgumentException $engine) {
+        $cause = UpgradeFailureCause::from($engine, 'check_candidate', $root);
+        assertSameValue(['check_candidate', 'upgrade_preparation_failed', InvalidArgumentException::class, 'Upgrade step is unknown'], [$cause->step, $cause->code, $cause->exception, $cause->message], 'an engine exception keeps its plain message');
+        assertTrueValue(str_starts_with((string) $cause->source, 'engine/src/cms/conventional/upgrade/upgrade-failure-cause.php:'), 'the source is relative to the runtime: ' . $cause->source);
+    }
+    $outside = UpgradeFailureCause::from(new RuntimeException('Plain words from elsewhere'), 'stage_bundle', '/srv/another-runtime');
+    assertSameValue([null, 'upgrade-test.php:' . (__LINE__ - 1)], [$outside->message, $outside->source], 'a message thrown outside the engine is withheld, and a file outside the runtime is named by base name only');
+    $pdo = new PDOException('SQLSTATE[23000]: Duplicate entry \'A private title\' for key');
+    $pdo->errorInfo = ['23000', 1062, 'Duplicate entry'];
+    $database = UpgradeFailureCause::from($pdo, 'migrate_schema', $root);
+    assertSameValue(['database_error', null, ['sqlState' => '23000', 'driverCode' => 1062]], [$database->code, $database->message, $database->context], 'a database error keeps its SQLSTATE and driver code, never its message');
+    $wrapped = new UpgradeFailure('candidate_revision_invalid', ['recordId' => str_repeat('a', 32), 'revision' => 'older', 'issues' => [['field' => 'films', 'reason' => 'invalid_field_value']]], new LogicException('inner'));
+    $document = UpgradeFailureCause::from($wrapped, 'check_candidate', $root)->document();
+    assertSameValue(['candidate_revision_invalid', null, 'older', LogicException::class], [$document['code'], $document['message'], $document['context']['revision'], $document['causedBy'][0]['exception']], 'an upgrade refusal keeps its code, context and the class it wraps');
+    assertSameValue('json_invalid', UpgradeFailureCause::from(new JsonException('Syntax error'), 'stage_bundle', $root)->code, 'invalid JSON has its own code');
+    foreach (['Reference target is unavailable' => true, "Duplicate 'title'" => false, 'Cannot open /usr/home/account/private' => false, 'owner@example.test' => false, str_repeat('word ', 40) => false, '' => false] as $message => $kept) {
+        assertSameValue($kept ? $message : null, UpgradeFailureCause::plainMessage($message), 'only short plain words pass: ' . substr($message, 0, 30));
     }
 };

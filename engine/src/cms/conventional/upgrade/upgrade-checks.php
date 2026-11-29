@@ -6,6 +6,7 @@ namespace Utsuri\PortableCms\Conventional\Upgrade;
 
 use PDO;
 use Utsuri\PortableCms\Conventional\ApplicationFactory;
+use Utsuri\PortableCms\Conventional\Content\CanonicalContentRejected;
 use Utsuri\PortableCms\Conventional\Content\ContentService;
 use Utsuri\PortableCms\Conventional\Content\MariaDbRecordRepository;
 use Utsuri\PortableCms\Conventional\Content\ProfileManifest;
@@ -118,12 +119,24 @@ final class UpgradeChecks
             throw new UpgradeFailure('profile_upgrade_revision_limit');
         }
         foreach ($rows as $row) {
+            $role = match ($row['id']) {
+                $row['current_revision_id'] => 'current',
+                $row['published_revision_id'] => 'published',
+                default => 'older',
+            };
+            $live = $role !== 'older';
+            $where = ['recordId' => $row['record_id'], 'typeId' => $row['type_id'], 'revisionId' => $row['id'], 'revision' => $role];
             $body = json_decode((string) $row['body_json'], true, 32, JSON_THROW_ON_ERROR);
             if (!is_array($body)) {
-                throw new UpgradeFailure('profile_migration_content_invalid');
+                throw new UpgradeFailure('profile_migration_content_invalid', $where);
             }
-            $validated = $service->validateCanonical((string) $row['type_id'], $body, $design);
-            if ($rebuildRelationships && in_array($row['id'], [$row['current_revision_id'], $row['published_revision_id']], true)) {
+            try {
+                $validated = $service->validateCanonical((string) $row['type_id'], $body, $design);
+            } catch (CanonicalContentRejected $error) {
+                // Field identifiers and reasons only: the content itself stays in the database.
+                throw new UpgradeFailure('candidate_revision_invalid', [...$where, 'issues' => $error->issues], $error);
+            }
+            if ($rebuildRelationships && $live) {
                 $delete = $pdo->prepare('DELETE FROM cms_record_relationship_index WHERE record_id = :id AND revision_id = :revision');
                 $delete->execute(['id' => $row['record_id'], 'revision' => $row['id']]);
                 $insert = $pdo->prepare('INSERT INTO cms_record_relationship_index (record_id, revision_id, field_id, relation_kind, target_record_id, position) VALUES (:record, :revision, :field, :kind, :target, :position)');

@@ -66,5 +66,7 @@ try {
 } catch (\Utsuri\PortableCms\Conventional\Content\ProfileEngineMismatch $error) {
     upgradeResponse(422, $error->document(), $correlationId);
 } catch (Throwable $error) {
-    upgradeResponse(500, ['error' => $error instanceof UpgradeFailure ? $error->codeName : 'upgrade_failed_recover_or_rollback', 'reference' => $correlationId], $correlationId);
+    // A refused apply names its step and cause, as the private journal records them.
+    $failure = $error instanceof UpgradeFailure ? $error->cause?->document() : null;
+    upgradeResponse(500, ['error' => $error instanceof UpgradeFailure ? $error->codeName : 'upgrade_failed_recover_or_rollback', 'reference' => $correlationId, ...($failure === null ? [] : ['failure' => $failure])], $correlationId);
 }

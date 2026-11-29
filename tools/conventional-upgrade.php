@@ -75,6 +75,7 @@ try {
         exit(1);
     }
     $code = $error instanceof UpgradeFailure ? $error->codeName : 'upgrade_failed_previous_release_retained_or_recovery_required';
-    fwrite(STDERR, json_encode(['error' => $code], JSON_THROW_ON_ERROR) . "\n");
+    $failure = $error instanceof UpgradeFailure ? $error->cause?->document() : null;
+    fwrite(STDERR, json_encode(['error' => $code, ...($failure === null ? [] : ['failure' => $failure])], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
     exit(1);
 }
