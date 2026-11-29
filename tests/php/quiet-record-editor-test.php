@@ -80,10 +80,10 @@ $tests['quiet record with five image and two video fields has native choices and
             $help[] = $text;
         }
         assertTrueValue(!str_contains($html, 'resumes after interruption') && !str_contains($html, 'has not qualified'), 'long upload and host explanations are in media documentation');
-        assertSameValue(0, $xpath->query('//*[@data-media-upload][@data-media-wake]')->length, 'a host that prepares after the response needs no asking');
+        assertSameValue(7, $xpath->query('//*[@data-media-upload][@data-upload-field!=""][@data-media-wake="after_response"]')->length, 'a host that prepares after the response is asked only for what one response left');
         $asking = new MediaLibrary($f['media']['repository'], new FilesystemMediaStore($f['media']['root']), new IdentityTestClock(new DateTimeImmutable('2026-10-03T12:00:00Z')), new IdentityTestRandom(), preparation: new MediaPreparation(MediaWake::IN_REQUEST));
         $waking = quietEditorDom(Pages::recordForm('csrf', $f['profile'], $type, [], $f['record'], mediaUploadEnabled: true, referenceControls: new ReferenceControls($f['service'], $f['profile'], new Request('GET', $f['path']), $asking)));
-        assertSameValue(7, $waking->query('//*[@data-media-upload][@data-upload-field!=""][@data-media-wake][@data-csrf-token="csrf"]')->length, 'on a host that prepares only when asked, every field upload asks');
+        assertSameValue(7, $waking->query('//*[@data-media-upload][@data-upload-field!=""][@data-media-wake="in_request"][@data-csrf-token="csrf"]')->length, 'on a host that prepares only when asked, every field upload asks');
         $post = new ReferenceControls($f['service'], $f['profile'], new Request('POST', $f['path'], form: ['_upload_field' => 'pictures1']), $f['media']['library']);
         $result = quietEditorDom($post->field($fields[0], [], null, '<input type="file">'));
         assertSameValue(1, $result->query('//details[@class="admin-picker__upload" and @open]')->length, 'native upload responses keep their choice open');

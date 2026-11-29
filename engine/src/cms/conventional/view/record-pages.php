@@ -40,10 +40,6 @@ final readonly class RecordListing
 
 final class RecordPages
 {
-    public const EDITOR_SCRIPT_VERSION = '21';
-    private const MEDIA_UPLOAD_ASSET_VERSION = '11';
-    private const LIVE_PREVIEW_STYLE_VERSION = '4';
-
     /** Every record type, whatever its kind, is listed under Content in the sidebar and in breadcrumbs. */
     public static function groupLabel(RecordTypeDefinition $type, ?Translator $translator = null): string
     {
@@ -185,14 +181,14 @@ final class RecordPages
             $values,
             $errors,
             static fn(FieldDefinition $field, mixed $value, ?string $error): string => match (true) {
-                $uploads && $field->type === 'video_reference' && $referenceControls !== null && $record !== null => FieldHint::render($referenceControls->field($field, $value, $error, self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls->videoUploads(), $field->id, $submittedRevision, wake: $referenceControls->wakesOnRequest())), $field, $t),
-                in_array($field->id, $tileFields, true) && $referenceControls !== null && $record !== null => FieldHint::render($referenceControls->field($field, $value, $error, self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls->videoUploads(), $field->id, $submittedRevision, $uploadDescriptions[$field->id] ?? [], $referenceControls->wakesOnRequest())), $field, $t),
+                $uploads && $field->type === 'video_reference' && $referenceControls !== null && $record !== null => FieldHint::render($referenceControls->field($field, $value, $error, self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls->videoUploads(), $field->id, $submittedRevision, wake: $referenceControls->pageWake())), $field, $t),
+                in_array($field->id, $tileFields, true) && $referenceControls !== null && $record !== null => FieldHint::render($referenceControls->field($field, $value, $error, self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls->videoUploads(), $field->id, $submittedRevision, $uploadDescriptions[$field->id] ?? [], $referenceControls->pageWake())), $field, $t),
                 $field->type === 'group' && isset($field->settings['searchSharing']) && $referenceControls !== null => FieldHint::render($referenceControls->searchSharing($type, $field, $values, $error, static fn(FieldDefinition $child, mixed $childValue): string => self::field($child, $childValue, null, $profile, [], $referenceControls, null, $t)), $field, $t),
                 default => self::field($field, $value, $error, $profile, $choices[$field->id] ?? [], $referenceControls, $compositionEditor, $t, $field === $slugField ? $addressPrefix : '', $errors, $field === $slugField ? $slugFrom : ''),
             },
             $technicalData,
             $errors !== [] || $conflict !== null ? ($record === null ? [] : $record->body) : null,
-            [...($unbound ? ['media' => self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls?->videoUploads(), wake: $referenceControls?->wakesOnRequest() === true)] : [])],
+            [...($unbound ? ['media' => self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls?->videoUploads(), wake: $referenceControls?->pageWake())] : [])],
             $t,
         );
         $revision = $editing
@@ -268,7 +264,7 @@ final class RecordPages
         $upload = $unbound ? '<form id="media-upload-form" method="post" enctype="multipart/form-data" action="' . Html::url('/records/' . $type->id . '/' . $record->id . '/upload') . '">'
             . '<input type="hidden" name="_csrf" value="' . Html::attribute($csrfToken) . '"><input type="hidden" name="_revision" value="' . $record->revisionNumber . '"></form>' : '';
         if ($unbound && !in_array('media', $parts['placed'], true)) {
-            $upload .= '<section class="admin-section" aria-label="' . $t->html('editor.upload.section') . '">' . self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls?->videoUploads(), wake: $referenceControls?->wakesOnRequest() === true) . '</section>';
+            $upload .= '<section class="admin-section" aria-label="' . $t->html('editor.upload.section') . '">' . self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls?->videoUploads(), wake: $referenceControls?->pageWake()) . '</section>';
         }
         $body = AdminShell::breadcrumbs($trail, $t) . AdminShell::header($label, $meta, $switcher) . $summary . $conflictMarkup
             . ($mediaNotice === null ? '' : '<p class="admin-notice" role="status" data-media-upload-result>' . Html::text($t->message($mediaNotice)) . '</p>')
@@ -281,8 +277,8 @@ final class RecordPages
             . ($live ? self::livePane($liveEndpoint, $profile, $t) : '') . ($record === null || $chrome?->role === 'editor' ? '' : RecordWorkflowPage::form($record, $csrfToken)) . $upload
             . ($duplicable ? '<form id="record-duplicate-form" method="post" action="' . Html::url('/records/' . $type->id . '/' . $record->id . '/duplicate') . '"><input type="hidden" name="_csrf" value="' . Html::attribute($csrfToken) . '"></form>' : '')
             . implode('', array_map(static fn(string $suffix): string => '<form id="media-descriptions-form' . Html::attribute($suffix) . '" method="post" action="/media/descriptions" target="_blank" rel="noopener"><input type="hidden" name="_csrf" value="' . Html::attribute($csrfToken) . '"><input type="hidden" name="_descriptions_end" value="1"></form>', [...($unbound ? [''] : []), ...array_map(static fn(string $id): string => '-' . $id, $tileFields)]))
-            . '<script type="module" data-admin-enhancement="editor" src="' . Html::url('/assets/editorial-form.js?v=' . self::EDITOR_SCRIPT_VERSION) . '"></script>'
-            . ($uploads ? '<script type="module" src="' . Html::url('/assets/resumable-upload.js?v=' . self::MEDIA_UPLOAD_ASSET_VERSION) . '"></script>' : '');
+            . '<script type="module" data-admin-enhancement="editor" src="' . Html::url(AdminAssets::url('editorial-form.js')) . '"></script>'
+            . ($uploads ? '<script type="module" src="' . Html::url(AdminAssets::url('resumable-upload.js')) . '"></script>' : '');
         return AdminShell::application($label, TrustedHtml::fromEngineMarkup(self::languageVisibility($body, $profile, $errors === [])), $profile, $type->id, 'editor', $chrome);
     }
 
@@ -301,7 +297,7 @@ final class RecordPages
         foreach (['desktop' => 1440, 'tablet' => 768, 'phone' => 390] as $screen => $width) {
             $screens .= '<button type="button" data-live-screen="' . $width . '" aria-pressed="' . ($screen === 'desktop' ? 'true' : 'false') . '">' . $t->html('live.screen.' . $screen) . '</button>';
         }
-        return '<link rel="stylesheet" href="' . Html::url('/assets/live-preview.css?v=' . self::LIVE_PREVIEW_STYLE_VERSION) . '"><section class="admin-live" id="live-preview" data-live-preview data-endpoint="' . Html::url($endpoint) . '" data-default-locale="' . Html::attribute($profile->defaultLocale) . '"'
+        return '<link rel="stylesheet" href="' . Html::url(AdminAssets::url('live-preview.css')) . '"><section class="admin-live" id="live-preview" data-live-preview data-endpoint="' . Html::url($endpoint) . '" data-default-locale="' . Html::attribute($profile->defaultLocale) . '"'
             . ' aria-labelledby="live-preview-heading" hidden><h2 class="admin-visually-hidden" id="live-preview-heading">' . $t->html('live.region') . '</h2>'
             . '<div class="admin-live__bar">'
             . '<div class="admin-segmented admin-live__modes" role="group" aria-label="' . $t->html('live.mode.label') . '">'
@@ -575,7 +571,7 @@ final class RecordPages
     }
 
     /** @param list<array{media: \Utsuri\PortableCms\Conventional\Media\LibraryMedia, jobId: ?string}> $descriptions */
-    private static function uploadPanel(string $csrfToken, RecordTypeDefinition $type, RecordSnapshot $record, Translator $t, ProfileManifest $profile, ?\Utsuri\PortableCms\Conventional\Media\VideoUploadPolicy $policy = null, ?string $field = null, ?int $revision = null, array $descriptions = [], bool $wake = false): string
+    private static function uploadPanel(string $csrfToken, RecordTypeDefinition $type, RecordSnapshot $record, Translator $t, ProfileManifest $profile, ?\Utsuri\PortableCms\Conventional\Media\VideoUploadPolicy $policy = null, ?string $field = null, ?int $revision = null, array $descriptions = [], ?string $wake = null): string
     {
         $policy ??= new \Utsuri\PortableCms\Conventional\Media\VideoUploadPolicy();
         $maximum = min($policy->maximumBytes, \Utsuri\PortableCms\Conventional\Media\MediaContract::videoFieldMaximum($type->fields));
@@ -617,7 +613,7 @@ final class RecordPages
         $native = $field === null ? $form : ' name="_upload_field" value="' . Html::attribute($field) . '" formaction="' . Html::url('/records/' . $type->id . '/' . $record->id . '/upload') . '" formenctype="multipart/form-data" formnovalidate';
         $types = implode(',', \Utsuri\PortableCms\Conventional\Media\MediaContract::uploadTypes($video));
         return ($field === null ? '<details class="admin-library-upload"><summary>' . $t->html('editor.upload.section') . '</summary>' : '') . '<div class="admin-upload" data-media-upload data-upload-field="' . Html::attribute($field ?? '') . '"' . ($direct ? ' data-upload-direct' : '') . $videoData . ' data-messages="' . $messages . '" data-record-type="' . Html::attribute($type->id) . '" data-record-id="' . Html::attribute($record->id) . '"'
-            . ' data-image-max-bytes="41943040" data-video-max-bytes="' . $maximum . '" data-record-revision="' . Html::attribute((string) ($revision ?? $record->revisionNumber)) . '" data-csrf-token="' . Html::attribute($csrfToken) . '"' . ($wake ? ' data-media-wake' : '') . '>'
+            . ' data-image-max-bytes="41943040" data-video-max-bytes="' . $maximum . '" data-record-revision="' . Html::attribute((string) ($revision ?? $record->revisionNumber)) . '" data-csrf-token="' . Html::attribute($csrfToken) . '"' . ($wake === null ? '' : ' data-media-wake="' . Html::attribute($wake) . '"') . '>'
             . '<label class="admin-upload__label' . ($field !== null ? ' admin-visually-hidden' : '') . '" for="media-upload-files' . Html::attribute($suffix) . '">' . $t->html($video ? 'video.upload_label' : 'editor.upload.label') . '</label>'
             . '<div class="admin-upload__controls"><input id="media-upload-files' . Html::attribute($suffix) . '" name="' . Html::attribute($field === null ? 'images' : 'images_' . $field) . '[]" type="file" accept="' . Html::attribute($types) . '"' . ($single ? '' : ' multiple') . $form . ' data-media-upload-files aria-describedby="media-upload-help' . Html::attribute($suffix) . '">'
             . $choose

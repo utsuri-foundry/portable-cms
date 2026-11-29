@@ -159,7 +159,7 @@ return [
     'design.error.override_threshold' => 'El umbral del tamaño específico de la tipografía no es válido.',
     'design.error.override_sizes' => 'Los tamaños específicos de la tipografía deben estar entre 8 y 256 píxeles.',
     'design.error.spacing' => 'Los espacios con nombre deben mantener un orden estricto en todos los anchos de ventana.',
-    'design.error.identities' => 'Los ID y las etiquetas del registro de diseño deben ser únicos y estar dentro de los límites.',
+    'design.error.identities' => 'Los ID y las etiquetas del catálogo de diseño deben ser únicos y estar dentro de los límites.',
     'design.error.font_checksum' => 'La suma de comprobación de la fuente no es válida.',
     'design.error.incomplete' => 'El formulario de diseño está incompleto. Recarga la página antes de guardar.',
     'design.error.decimals' => 'Introduce los tamaños y los interlineados como números decimales dentro de los límites.',

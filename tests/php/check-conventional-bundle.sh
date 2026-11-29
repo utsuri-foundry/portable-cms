@@ -36,29 +36,43 @@ done
 for package in json-schema string; do
   cmp "$repository/vendor/opis/$package/NOTICE" "$runtime/vendor/opis/$package/NOTICE"
 done
-test -f "$temporary_root/bundle/public/assets/admin.css"
-test -s "$temporary_root/bundle/public/assets/admin.css"
-test -s "$temporary_root/bundle/public/assets/preview-share.js"
-test -s "$temporary_root/bundle/public/assets/preview-cleanup.js"
-test -s "$temporary_root/bundle/public/assets/preview-cleanup.css"
-test -s "$temporary_root/bundle/public/assets/preview-share.css"
-test -s "$temporary_root/bundle/public/assets/editorial-form.js"
-test -s "$temporary_root/bundle/public/assets/record-autosave.js"
-test -s "$temporary_root/bundle/public/assets/record-keeper.js"
-test -s "$temporary_root/bundle/public/assets/media-descriptions.js"
-test -s "$temporary_root/bundle/public/assets/media-descriptions-model.js"
-test -s "$temporary_root/bundle/public/assets/rich-text-editor.js"
-test -s "$temporary_root/bundle/public/assets/rich-text-model.js"
-test -s "$temporary_root/bundle/public/assets/rich-text-preview.js"
-test -s "$temporary_root/bundle/public/assets/rich-text-surface.js"
-test -s "$temporary_root/bundle/public/assets/rich-text-clipboard.js"
-test -s "$temporary_root/bundle/public/assets/rich-text-history.js"
-test -s "$temporary_root/bundle/public/assets/rich-text-selection.js"
-test -s "$temporary_root/bundle/public/assets/admin-shell.js"
-test -s "$temporary_root/bundle/public/assets/messages.js"
-test -s "$temporary_root/bundle/public/assets/live-preview.js"
-test -s "$temporary_root/bundle/public/assets/live-preview-missing.js"
-test -s "$temporary_root/bundle/public/assets/live-preview.css"
+# The bundle writes every administration file with its imports carrying the version its runtime
+# records, and the installed runtime's pages use that same version.
+php -r '
+  require $argv[1] . "/private/runtime/engine/src/cms/conventional/bootstrap.php";
+  $assets = Utsuri\PortableCms\Conventional\View\AdminAssets::class;
+  $client = $argv[1] . "/private/runtime/engine/src/cms/conventional/client";
+  $version = $assets::installed($argv[1] . "/private/runtime");
+  if ($version === null || $version !== $assets::of($client) || $version !== $assets::version()) {
+      throw new RuntimeException("Bundled administration asset version differs from its runtime files");
+  }
+  $public = array_values(array_diff(scandir($argv[1] . "/public/assets"), [".", ".."]));
+  $served = array_keys($assets::FILES);
+  sort($public);
+  sort($served);
+  if ($public !== $served) {
+      throw new RuntimeException("Bundled administration assets differ from the served list");
+  }
+  foreach ($served as $name) {
+      $bytes = file_get_contents($argv[1] . "/public/assets/" . $name);
+      if ($bytes !== $assets::served($name, $version, $client) || $bytes === "") {
+          throw new RuntimeException("Bundled administration asset is not its versioned source: " . $name);
+      }
+      if (preg_match("#(?:\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\bimport\\s+)[\"\x27]\\.{1,2}/(?![^\"\x27]*\\?v=" . $version . "[\"\x27])#", $bytes) === 1) {
+          throw new RuntimeException("Bundled module imports an unversioned address: " . $name);
+      }
+  }
+' "$temporary_root/bundle"
+# The installed runtime reads the version its build recorded instead of hashing its files.
+cp "$runtime/admin-assets.json" "$temporary_root/admin-assets.json"
+printf '%s\n' '{"version":"000000000000"}' >"$runtime/admin-assets.json"
+php -r '
+  require $argv[1] . "/engine/src/cms/conventional/bootstrap.php";
+  if (Utsuri\PortableCms\Conventional\View\AdminAssets::version() !== "000000000000") {
+      throw new RuntimeException("Installed runtime ignores its recorded administration asset version");
+  }
+' "$runtime"
+mv "$temporary_root/admin-assets.json" "$runtime/admin-assets.json"
 test -s "$temporary_root/bundle/private/runtime/engine/src/cms/conventional/client/live-preview-bridge.js"
 test -s "$runtime/schemas/portable-cms-rich-text-v1.schema.json"
 test -s "$runtime/schemas/portable-cms-rich-text-v2.schema.json"

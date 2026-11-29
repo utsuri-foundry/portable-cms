@@ -5,6 +5,28 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.15.7
+
+- Every reference to an administration file carries one `?v=` version:
+  stylesheets, scripts, module imports inside the served modules and the live
+  preview bridge. The version digests the engine version and the administration
+  files, so it changes by itself with every release and never shows the engine
+  version; a front server that caches static files for a long time no longer
+  mixes one release's modules with another's. The bundle writes `public/assets/`
+  with versioned imports and records the version in the private
+  `admin-assets.json`. The hand-kept cache numbers are gone.
+- After an upload, the record page keeps asking for media preparation until no
+  work remains, not only until its own files are ready, so an image's widths no
+  longer wait for the next Cron pass and the overview's queued line clears within
+  seconds. `POST /api/jobs/wake` answers how many jobs it prepared and how many
+  remain. On hosts that prepare after the response, a wake that finds a job being
+  prepared leaves the work to that worker.
+- Catalan administration: "la web" is feminine, "idioma" replaces "llengua", the
+  ready action reads «Marca-ho com a «preparat per publicar»» and the ready state
+  "Preparat per publicar", the editor is addressed as tu throughout and several
+  literal translations are smoothed. Spanish administration: tú throughout,
+  "Vistas previas" in the navigation and a few literal translations fixed.
+
 ## 0.15.6
 
 - The live preview shows the website as it is being built: every draft is drawn,

@@ -7,13 +7,8 @@ namespace Utsuri\PortableCms\Conventional\Media;
 /** Discovers a bounded batch on each qualified worker wake, including upgraded/restored media. */
 final readonly class MariaDbRasterWidthQueue
 {
-    public function __construct(private \PDO $pdo) {}
-
-    public function enqueue(\DateTimeImmutable $now): void
-    {
-        // The prepared image tells us the oriented axis even for legacy original metadata.
-        $rows = $this->pdo->query(<<<'SQL'
-SELECT m.id, m.owner_record_id, m.byte_size, m.declared_type, w.maximum_width
+    // The prepared image tells us the oriented axis even for legacy original metadata.
+    private const MISSING = <<<'SQL'
 FROM cms_media m
 JOIN cms_media_derivatives d ON d.media_id = m.id AND d.variant = '960-webp'
 CROSS JOIN (SELECT 480 AS maximum_width UNION ALL SELECT 1600 UNION ALL SELECT 2400) w
@@ -24,9 +19,16 @@ WHERE m.status = 'ready' AND m.detected_type IN ('image/jpeg', 'image/png', 'ima
       WHERE x.media_id = m.id AND x.variant = CAST(CONCAT(w.maximum_width, '-webp') AS BINARY))
   AND NOT EXISTS (SELECT 1 FROM cms_jobs j
       WHERE j.id = CAST(MD5(CONCAT('raster-width-v1:', m.id, ':', w.maximum_width)) AS BINARY))
-ORDER BY m.id, w.maximum_width
-LIMIT 8
-SQL)->fetchAll(\PDO::FETCH_ASSOC);
+SQL;
+
+    public function __construct(private \PDO $pdo) {}
+
+    public function enqueue(\DateTimeImmutable $now): void
+    {
+        $rows = $this->pdo->query(
+            'SELECT m.id, m.owner_record_id, m.byte_size, m.declared_type, w.maximum_width ' . self::MISSING
+            . ' ORDER BY m.id, w.maximum_width LIMIT 8',
+        )->fetchAll(\PDO::FETCH_ASSOC);
         $insert = $this->pdo->prepare(<<<'SQL'
 INSERT INTO cms_jobs (id, job_type, status, payload_json, available_at, created_at, updated_at)
 VALUES (:id, 'media_image_width', 'queued', :payload, :available, :created, :updated)
@@ -43,5 +45,11 @@ SQL);
                 'available' => $time, 'created' => $time, 'updated' => $time,
             ]);
         }
+    }
+
+    /** The widths a later claim would queue: prepared images still missing one, beyond the batch limit. */
+    public function missing(): int
+    {
+        return (int) $this->pdo->query('SELECT COUNT(*) ' . self::MISSING)->fetchColumn();
     }
 }

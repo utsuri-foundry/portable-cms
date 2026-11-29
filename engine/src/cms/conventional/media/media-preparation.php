@@ -56,10 +56,15 @@ final readonly class MediaPreparation
         return $this->mode === MediaWake::SCHEDULED ? 15 : 3;
     }
 
-    /** Whether pages ask the server to prepare waiting files, which it then does before answering. */
-    public function wakesOnRequest(): bool
+    /**
+     * How pages ask the server to prepare waiting files, and after an upload until no media work
+     * remains: `in_request` where it prepares before answering, `after_response` where it prepares
+     * after (a page asks again when the work after one response did not finish it). Null where only
+     * the scheduled worker prepares.
+     */
+    public function pageWake(): ?string
     {
-        return $this->mode === MediaWake::IN_REQUEST;
+        return $this->mode === MediaWake::SCHEDULED ? null : $this->mode;
     }
 
     public static function failed(LibraryMedia $media): bool

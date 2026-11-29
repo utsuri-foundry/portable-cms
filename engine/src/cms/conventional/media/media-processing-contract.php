@@ -113,4 +113,11 @@ interface MediaJobRepository
 
     /** @return array<string, int|string|null>|null */
     public function latestPublicStatus(): ?array;
+
+    /**
+     * Media work not yet done: jobs a claim may take now, including those a claim would queue first,
+     * and jobs a live lease holds.
+     * @return array{queued: int, running: int}
+     */
+    public function backlog(\DateTimeImmutable $now): array;
 }

@@ -14,7 +14,7 @@ use Utsuri\PortableCms\Conventional\Identity\RandomSource;
 use Utsuri\PortableCms\Conventional\IdentityApplication;
 use Utsuri\PortableCms\Conventional\Installation\InstallationGate;
 use Utsuri\PortableCms\Conventional\RuntimeConfiguration;
-use Utsuri\PortableCms\Conventional\View\AdminShell;
+use Utsuri\PortableCms\Conventional\View\AdminAssets;
 
 final class IdentityTestClock implements Clock
 {
@@ -307,7 +307,7 @@ $tests['login page creates a pre-auth session with hardened cookies and headers'
         'CSP should allow only same-origin administration styles',
     );
     assertTrueValue(
-        str_contains($response->body, 'href="/assets/admin.css?v=' . AdminShell::STYLESHEET_VERSION . '"'),
+        str_contains($response->body, 'href="/assets/admin.css?v=' . AdminAssets::version() . '"'),
         'login should use the versioned same-origin administration stylesheet',
     );
 };
