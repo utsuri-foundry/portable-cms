@@ -64,17 +64,34 @@ const outline = (selector) =>
 const hidden =
 	"(()=>{const m=document.querySelector('cms-live-mark');return !m||getComputedStyle(m).display==='none'})()";
 const isolation = `(()=>{const t=(f)=>{try{return String(f())}catch(e){return e.name}};return {origin:self.origin,cookie:t(()=>document.cookie),storage:t(()=>localStorage.getItem('admin-secret')),parent:t(()=>window.parent.document.title),bridge:!!document.querySelector('script[src*="_cms/live-bridge.js?v="]'),heading:document.querySelector('h1')?.textContent.trim()}})()`;
-/** Clicks the middle of an element in the shown page with the mouse, as an editor would. */
+/**
+ * Clicks the middle of an element in the shown page with the mouse, as an editor would, once the
+ * pointer rests on it. The browser sends the pointer to the page it last drew, so just after the
+ * workspace swaps in a new page an event can still reach the page it replaced and be lost.
+ */
 async function clickInPage(selector) {
-	const point = await inPage(
-		`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`,
-	);
-	const frame = await evaluate(
-		"(()=>{const f=document.querySelector('[data-live-frame][data-live-active]');const r=f.getBoundingClientRect();return {x:r.left,y:r.top,scale:r.width/f.offsetWidth}})()",
-	);
-	const x = frame.x + point.x * frame.scale;
-	const y = frame.y + point.y * frame.scale;
-	await command("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+	let x;
+	let y;
+	for (let attempt = 0; ; attempt++) {
+		const point = await inPage(
+			`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`,
+		);
+		const frame = await evaluate(
+			"(()=>{const f=document.querySelector('[data-live-frame][data-live-active]');const r=f.getBoundingClientRect();return {x:r.left,y:r.top,scale:r.width/f.offsetWidth}})()",
+		);
+		x = frame.x + point.x * frame.scale;
+		y = frame.y + point.y * frame.scale;
+		await command("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+		if (
+			await inPage(
+				`document.querySelector(${JSON.stringify(selector)}).matches(':hover')`,
+			)
+		)
+			break;
+		if (attempt === 50)
+			assert.fail(`the pointer never reached ${selector} in the shown page`);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
 	for (const type of ["mousePressed", "mouseReleased"])
 		await command("Input.dispatchMouseEvent", {
 			type,
