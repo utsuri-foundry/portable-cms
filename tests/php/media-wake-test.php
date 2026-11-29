@@ -8,6 +8,7 @@ use Utsuri\PortableCms\Conventional\Http\Response;
 use Utsuri\PortableCms\Conventional\Media\MediaRunResult;
 use Utsuri\PortableCms\Conventional\Media\MediaWake;
 use Utsuri\PortableCms\Conventional\Media\MediaWakeBudget;
+use Utsuri\PortableCms\Conventional\Media\MediaWakeLock;
 use Utsuri\PortableCms\Conventional\RequestWake;
 use Utsuri\PortableCms\Conventional\RuntimeConfiguration;
 
@@ -138,4 +139,40 @@ $tests['the compatibility report says how uploads will be prepared on this PHP']
     $cron = $report(false, 30, false);
     assertSameValue(MediaWake::SCHEDULED, $cron['scheduler']['mediaWake'], 'a short fixed time limit leaves media to cron');
     assertTrueValue(in_array('media_preparation_waits_for_cron', $cron['warnings'], true), 'and the report warns about it');
+};
+
+$tests['one web media budget holds the lock at a time; an upload\'s own wake still starts'] = static function (): void {
+    $root = sys_get_temp_dir() . '/media-wake-lock-' . bin2hex(random_bytes(6));
+    mkdir($root, 0700);
+    try {
+        $ran = [];
+        $outer = MediaWakeLock::hold($root, static function () use ($root, &$ran): void {
+            $ran[] = 'first';
+            $ran[] = MediaWakeLock::hold($root, static function () use (&$ran): void {
+                $ran[] = 'page';
+            }) ? 'page ran' : 'page waited';
+            $ran[] = MediaWakeLock::hold($root, static function () use (&$ran): void {
+                $ran[] = 'upload';
+            }, evenWhenHeld: true) ? 'upload ran' : 'upload waited';
+        });
+        assertSameValue([true, ['first', 'page waited', 'upload', 'upload ran']], [$outer, $ran], 'a page\'s wake starts nothing beside a running budget; an upload\'s wake does');
+        assertSameValue(0600, fileperms($root . '/' . MediaWakeLock::FILE) & 0777, 'the lock file is private');
+        assertSameValue(true, MediaWakeLock::hold($root, static function (): void {}), 'the lock is free again once the budget ends');
+        try {
+            MediaWakeLock::hold($root, static function (): void {
+                throw new RuntimeException('job failed');
+            });
+        } catch (RuntimeException) {
+        }
+        assertSameValue(true, MediaWakeLock::hold($root, static function (): void {}), 'a budget that throws releases the lock');
+        unlink($root . '/' . MediaWakeLock::FILE);
+        symlink($root . '/elsewhere', $root . '/' . MediaWakeLock::FILE);
+        assertSameValue([false, true], [MediaWakeLock::hold($root, static function (): void {}), MediaWakeLock::hold($root, static function (): void {}, evenWhenHeld: true)], 'a linked lock file is never opened: pages wait, uploads still start');
+        assertSameValue(false, file_exists($root . '/elsewhere'), 'nothing is created through the link');
+    } finally {
+        foreach (glob($root . '/*') ?: [] as $file) {
+            unlink($file);
+        }
+        rmdir($root);
+    }
 };

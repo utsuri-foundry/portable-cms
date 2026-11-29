@@ -79,7 +79,9 @@ final class FastCgiPreviewFixture
         if (!is_resource($socket)) {
             throw new RuntimeException('FastCGI connection failed: ' . $errorMessage);
         }
-        stream_set_timeout($socket, 10);
+        // A request that prepares media before answering starts jobs for up to ten seconds and finishes
+        // the last one, which on a slow machine takes longer than ten seconds before the first byte.
+        stream_set_timeout($socket, 30);
         $body = http_build_query($form);
         $parameters = [
             'SCRIPT_FILENAME' => dirname(__DIR__, 2) . '/tools/conventional-cms-web.php',

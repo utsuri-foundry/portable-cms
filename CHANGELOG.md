@@ -24,6 +24,10 @@ after 0.1.2; older commits are not assigned invented release versions.
   inicial" and the focal point "Punt focal". Spanish follows for Mediateca,
   Fotograma inicial, Punto focal and "Listo para publicar". The accepted video
   upload message uses a plural in every language.
+- On hosts that prepare media after the response, one web budget prepares at a
+  time. It holds a private lock under the media root, so a page's wake that
+  arrives between two of its jobs starts nothing and answers what remains.
+  An upload's own wake still starts at once, and Cron never waits for the lock.
 
 ## 0.15.7
 

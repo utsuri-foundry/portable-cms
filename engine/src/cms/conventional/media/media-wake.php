@@ -6,6 +6,7 @@ namespace Utsuri\PortableCms\Conventional\Media;
 
 use Closure;
 use Utsuri\PortableCms\Conventional\EnvironmentReport;
+use Utsuri\PortableCms\Conventional\HostIo;
 
 /**
  * How uploaded media gets prepared on this host, from the installation's wake strategy and the
@@ -162,5 +163,49 @@ final class MediaWakeBudget
         }
         $this->deadline = $now + MediaWake::JOB_SECONDS;
         return true;
+    }
+}
+
+/**
+ * One web media budget at a time on an installation that prepares after the response. Claims are
+ * atomic, so two budgets never prepare one job twice, but a page's wake must not start a second
+ * budget beside one that is still running, not even in the moment between one job completing and the
+ * next being claimed, when no job is leased. The lock is a private file under the media root, held
+ * with a non-blocking flock for the whole budget and released when the request ends, even when PHP
+ * stops it.
+ *
+ * The scheduled worker never takes it: it is the recovery path in every mode, and a web request
+ * that still holds the lock, however long, must not keep it from expired leases and queued work.
+ */
+final class MediaWakeLock
+{
+    public const FILE = 'media-wake.lock';
+
+    /**
+     * Runs the budget while holding the lock. When another budget holds it, or the lock cannot be
+     * opened, the budget runs only if `evenWhenHeld`, as for an upload whose page waits for its job.
+     *
+     * @param Closure(): void $budget
+     * @return bool Whether the budget ran.
+     */
+    public static function hold(string $mediaRoot, Closure $budget, bool $evenWhenHeld = false): bool
+    {
+        $path = $mediaRoot . '/' . self::FILE;
+        $stream = is_link($path) ? false : HostIo::attempt(static fn() => fopen($path, 'c'))->value;
+        try {
+            $held = is_resource($stream)
+                && HostIo::attempt(static fn(): bool => chmod($path, 0600))->succeeded()
+                && HostIo::attempt(static fn(): bool => flock($stream, LOCK_EX | LOCK_NB))->value === true;
+            if (!$held && !$evenWhenHeld) {
+                return false;
+            }
+            $budget();
+            return true;
+        } finally {
+            if (is_resource($stream)) {
+                // Closing the file releases the lock.
+                HostIo::cleanup(static fn(): bool => fclose($stream));
+            }
+        }
     }
 }

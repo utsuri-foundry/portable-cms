@@ -94,6 +94,16 @@ foreach ($hosts as $name => [$strategy, $ini, $prefix, $uploadCount]) {
         assertSameValue([403, '{"error":"request_rejected"}'], [$rejected['status'], $rejected['body']], $name . ' refuses a wake without the session token');
         $host->wait(fn(): bool => $host->finished('rejected'), $name . ' rejected wake did not finish');
         assertSameValue(0, (int) $pdo->query('SELECT COALESCE(SUM(attempts), 0) FROM cms_jobs')->fetchColumn(), $name . ' rejected wake claims nothing');
+        if ($name === 'after-response') {
+            // Another web budget holds the lock: the page's wake answers what remains and starts nothing.
+            $lock = fopen($root . '/media/media-wake.lock', 'c');
+            assertTrueValue(is_resource($lock) && flock($lock, LOCK_EX | LOCK_NB), 'the test holds the web media lock');
+            $held = $host->request('POST', '/api/jobs/wake', id: 'held', headers: ['HTTP_X_CSRF_TOKEN' => $host->csrf(), 'HTTP_ACCEPT' => 'application/json']);
+            assertSameValue([202, '{"accepted":true,"prepared":0,"remaining":4}'], [$held['status'], $held['body']], 'a wake while the lock is held answers what remains');
+            $host->wait(fn(): bool => $host->finished('held'), 'the held wake did not finish');
+            assertSameValue([4, 0], [$jobs('queued'), (int) $pdo->query('SELECT COALESCE(SUM(attempts), 0) FROM cms_jobs')->fetchColumn()], 'a wake that cannot take the lock claims nothing');
+            fclose($lock);
+        }
         $started = hrtime(true);
         $wake = $host->request('POST', '/api/jobs/wake', id: 'wake', headers: ['HTTP_X_CSRF_TOKEN' => $host->csrf(), 'HTTP_ACCEPT' => 'application/json']);
         $expected = match ($name) {
@@ -112,14 +122,19 @@ foreach ($hosts as $name => [$strategy, $ini, $prefix, $uploadCount]) {
         }
         if ($name === 'in-request' || $name === 'after-response') {
             // The page asks again while work remains: at once after a wake that prepared, otherwise after a
-            // pause. After the response, a wake while a job is being prepared leaves the work to that worker.
+            // pause. After the response, a wake while another budget runs leaves the work to it, also between
+            // two of its jobs, when none is leased; the jobs being prepared are counted all through the pauses.
+            // A slow machine may take a minute of pauses.
             $busiest = 0;
             $answers = [json_decode($wake['body'], true, flags: JSON_THROW_ON_ERROR)];
-            while (end($answers)['remaining'] > 0 && count($answers) < 60) {
-                if (end($answers)['prepared'] === 0) {
-                    usleep(500_000);
-                }
-                $busiest = max($busiest, $jobs('running'));
+            while (end($answers)['remaining'] > 0 && count($answers) < 120) {
+                $pause = end($answers)['prepared'] === 0 ? 20 : 0;
+                do {
+                    $busiest = max($busiest, $jobs('running'));
+                    if ($pause > 0) {
+                        usleep(25_000);
+                    }
+                } while ($pause-- > 0);
                 $again = $host->request('POST', '/api/jobs/wake', id: 'drain-' . count($answers), headers: ['HTTP_X_CSRF_TOKEN' => $host->csrf(), 'HTTP_ACCEPT' => 'application/json']);
                 assertSameValue(202, $again['status'], $name . ' accepts each wake of the page');
                 $answers[] = json_decode($again['body'], true, flags: JSON_THROW_ON_ERROR);

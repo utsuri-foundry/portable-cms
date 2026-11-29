@@ -93,9 +93,17 @@ When that budget ends with work left, a batch of large images for example, the
 record page asks for the rest: after an upload it sends `POST /api/jobs/wake`
 every three seconds while the answer says media work remains, for at most two
 minutes after the upload and until a request fails. The answer comes before the
-work, so it counts what that work starts on. A wake that finds a job being
-prepared leaves the work to the request or Cron pass preparing it, so one page
-never runs several budgets at once.
+work, so it counts what that work starts on. One web budget runs at a time: it
+holds a non-blocking lock on the private `media-wake.lock` file under the media
+root for as long as it runs. A page's wake that cannot take the lock, or that
+finds a job being prepared by Cron, starts nothing and leaves the work to the
+budget or Cron pass already running, so one page never runs several budgets at
+once, not even in the moment between one job completing and the next being
+claimed. An upload's own wake takes the lock when it is free and otherwise still
+starts its budget, because its page waits for that job; claims stay atomic, so
+two budgets never prepare one job twice. Cron never takes the lock: it remains
+the recovery path, and a web request that holds the lock cannot keep it from
+expired leases or queued work.
 
 ### Requests that prepare media before answering
 
