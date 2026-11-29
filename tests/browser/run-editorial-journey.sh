@@ -219,6 +219,13 @@ if [ "${CMS_TEST_VIDEO_ONLY:-0}" = "1" ]; then
   fi
   exit 0
 fi
+if [ "${CMS_TEST_DELETION_ONLY:-0}" = "1" ]; then
+  if ! node tests/browser/record-actions-journey.mjs || ! node tests/browser/media-deletion-journey.mjs; then
+    cat "$state/server.log" "$state/browser.log" >&2
+    exit 1
+  fi
+  exit 0
+fi
 if [ "${CMS_TEST_SEARCH_SHARING_ONLY:-0}" = "1" ]; then
   if ! node tests/browser/search-sharing-journey.mjs; then
     cat "$state/server.log" "$state/browser.log" >&2
@@ -333,6 +340,15 @@ if ! node tests/browser/holding-page-journey.mjs; then
   exit 1
 fi
 if ! node tests/browser/administration-logo-journey.mjs; then
+  cat "$state/server.log" "$state/browser.log" >&2
+  exit 1
+fi
+# Deletions last: they archive, delete and restore fixtures the journeys above rely on.
+if ! node tests/browser/record-actions-journey.mjs; then
+  cat "$state/server.log" "$state/browser.log" >&2
+  exit 1
+fi
+if ! node tests/browser/media-deletion-journey.mjs; then
   cat "$state/server.log" "$state/browser.log" >&2
   exit 1
 fi

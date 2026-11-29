@@ -93,11 +93,11 @@ return [
     'composition.image_link' => 'Enllaç a un registre',
     'composition.no_link' => 'Sense enllaç',
     'composition.image_caption' => 'Peu d’imatge · {locale}',
-    'composition.find_link_targets' => 'Cerca destinacions dels enllaços',
+    'composition.find_link_targets' => 'Cercar destinacions dels enllaços',
     'composition.linked' => 'Amb enllaç',
     'composition.link_invalid' => 'Tria un tipus de registre permès per a aquest enllaç.',
     'composition.link_unavailable' => 'La destinació de la imatge falta o no està publicada.',
     'composition.link_name_required' => 'Una imatge amb enllaç necessita text alternatiu o peu d’imatge.',
-    'composition.caption_invalid' => 'Escriu un peu d’imatge de text pla de fins a 500 caràcters en un idioma del lloc.',
+    'composition.caption_invalid' => 'Escriu un peu d’imatge de text pla de fins a 500 caràcters en un idioma de la web.',
     'composition.details_not_enabled' => 'Aquest perfil no té activats els enllaços i els peus de les imatges.',
 ];

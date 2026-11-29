@@ -120,7 +120,8 @@ one independently, an administrator opens its prepared image details and chooses
 descriptions and selections, checks the metadata revision and records an audit
 event. Pending name, description and focal-point edits remain visible for a
 separate save. It removes the former record dependency from the media and its
-completed upload receipts, so that record can later be deleted. It offers no
+completed upload receipts. Deleting an archived record does the same for its
+images that are still used elsewhere (see [deleting media](#deleting-media)). It offers no
 general move between records. Videos continue to require a collection record.
 
 Migration `0026-website-owned-images.sql` makes `owner_record_id` nullable in media,
@@ -129,6 +130,50 @@ placeholder record is created. Website upload sessions also have a null initial
 record revision. Existing nonnull IDs retain their meaning. Database constraints
 limit this ownership to raster images. Export, import, restore and PHP-only
 database backup preserve this scope and checksum-addressed originals.
+
+## Deleting media
+
+A file can be deleted when nothing uses it. It is used while the current or
+ready version of any record holds it in any field (media lists, video and
+Vimeo posters, compositions, groups and blocks included), or while Website
+settings select it as the icon, an administration logo or a previous icon kept
+by an identity upgrade. The default sharing image is a field of the settings
+record, so it counts like any other field. Older revisions do not count. The
+rule lives once, in `MariaDbMediaDeletion::uses()`, and both deletion paths
+check it again inside their transaction, after locking the site sequence that
+every revision write holds, the Website settings rows and the files.
+
+A file is busy, and kept for now, while its preparation job runs under a live
+lease or a preview waiting to be built includes it. Queued jobs of a deleted
+file are removed with it.
+
+On a media item page, a file nothing uses has a quiet **Delete file**
+disclosure whose button deletes it; a used file lists its records and settings
+as links instead. In the library, every card can be ticked and **Delete
+selected** (up to one page of twenty) opens a review of what goes and what
+stays, with one button. Both work without scripts and are open to every
+editorial account.
+
+Deleting removes the database row, its derivatives and widths, its upload
+receipts and jobs in one transaction with a `media_deleted` audit event per
+file, then removes the private original, prepared files, cached video frame
+and leftover upload parts. Copies inside exact previews and published releases
+stay, so rollback keeps working. An older revision that chose the file keeps
+its identity unchanged; export, backup and restore accept it, and only the
+current and ready versions must still find their files. Content-import
+checkpoints are private provenance and are left as they are.
+
+Deleting an archived collection entry deletes its own files that nothing else
+uses with it. Its own files used elsewhere stay: an image becomes owned by the
+website, as **Keep for website** would make it; a video, which must belong to a
+record, passes to the first record that uses it, and its upload receipt
+follows. Unfinished uploads to the entry are cancelled and their parts removed;
+one being completed at that moment, or a file of the entry being prepared or
+previewed, makes the editor try again in a moment. Writing-assistant requests
+about the entry are deleted; a request already with the provider finishes
+without a row to write to. Pages whose current or ready version points to the
+entry are named with links and stop the deletion until the reference is
+removed. No migration is needed.
 
 ## Responsive image widths
 

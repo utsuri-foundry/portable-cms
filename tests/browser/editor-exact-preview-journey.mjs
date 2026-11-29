@@ -338,17 +338,16 @@ try {
 	assert.equal(
 		await evaluate(`(async()=>{
 		const form=document.getElementById('record-status-form'), body=new URLSearchParams(new FormData(form));
-		body.set('_workflow_state','archived');body.set('_confirmed','1');
+		body.set('_workflow_state','archived');
 		return (await fetch(form.action,{method:'POST',body})).status;
 	})()`),
 		200,
 		"archive only the newly created fictional article",
 	);
-	await navigate(newRecordPath, "#record-delete-form");
+	await navigate(`${newRecordPath}/delete`, "form[action$='/delete']");
 	assert.equal(
 		await evaluate(`(async()=>{
-		const form=document.getElementById('record-delete-form'), body=new URLSearchParams(new FormData(form));
-		body.set('_confirmed','1');
+		const form=document.querySelector("form[action$='/delete']"), body=new URLSearchParams(new FormData(form));
 		const response=await fetch(form.action,{method:'POST',body});
 		return response.status===200 && new URL(response.url).pathname==='/records/article';
 	})()`),

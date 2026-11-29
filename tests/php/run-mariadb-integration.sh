@@ -60,6 +60,7 @@ CREATE DATABASE portable_prefix CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
 CREATE DATABASE portable_accounts CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE portable_identity CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE portable_website_media CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE portable_media_deletion CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE portable_growth_source CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE portable_growth_destination CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE portable_transfer_source CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -72,6 +73,7 @@ GRANT ALL PRIVILEGES ON portable_history.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_editor_exact.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_identity.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_website_media.* TO 'portable'@'localhost';
+GRANT ALL PRIVILEGES ON portable_media_deletion.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_growth_source.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_growth_destination.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_transfer_source.* TO 'portable'@'localhost';
@@ -124,6 +126,12 @@ fi
 if [ "${CMS_TEST_WEBSITE_MEDIA_ONLY:-0}" = 1 ]; then
   CMS_TEST_WEBSITE_MEDIA_DSN="mysql:unix_socket=$socket;dbname=portable_website_media;charset=utf8mb4" \
     php tests/php/website-media-integration.php
+  exit 0
+fi
+
+if [ "${CMS_TEST_MEDIA_DELETION_ONLY:-0}" = 1 ]; then
+  CMS_TEST_MEDIA_DELETION_DSN="mysql:unix_socket=$socket;dbname=portable_media_deletion;charset=utf8mb4" \
+    php tests/php/media-deletion-integration.php
   exit 0
 fi
 
@@ -201,6 +209,9 @@ fi
 
 CMS_TEST_WEBSITE_MEDIA_DSN="mysql:unix_socket=$socket;dbname=portable_website_media;charset=utf8mb4" \
   php tests/php/website-media-integration.php
+
+CMS_TEST_MEDIA_DELETION_DSN="mysql:unix_socket=$socket;dbname=portable_media_deletion;charset=utf8mb4" \
+  php tests/php/media-deletion-integration.php
 
 CMS_TEST_IDENTITY_DSN="mysql:unix_socket=$socket;dbname=portable_identity;charset=utf8mb4" \
   php tests/php/website-identity-integration.php

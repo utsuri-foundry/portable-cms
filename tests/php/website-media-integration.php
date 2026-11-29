@@ -107,7 +107,7 @@ try {
     assertSameValue(null, $repository->find($oldUpload->id)?->ownerRecordId, 'completed receipts no longer retain a foreign-key dependency on the former owner');
     $archived = $content->workflow()->transition('project', $former->id, $former->revisionNumber, 'archived', $session);
     assertTrueValue($archived instanceof RecordSnapshot, 'the former entry can be archived normally');
-    assertSameValue(true, $content->workflow()->delete('project', $former->id, $archived->revisionNumber, $session), 'the former owner can actually be deleted');
+    assertTrueValue($content->workflow()->delete('project', $former->id, $archived->revisionNumber, $session) instanceof \Utsuri\PortableCms\Conventional\Content\RecordDeletion, 'the former owner can actually be deleted');
     assertSameValue($saved, $publication->load()->document(), 'deleting the former owner leaves Website settings exact');
     $delivery = new AdministrationLogoDelivery($library);
     assertSameValue(200, $delivery->serve($publication->load(), $before->thumbnail->checksum)->status, 'only the selected prepared logo remains available before sign-in');

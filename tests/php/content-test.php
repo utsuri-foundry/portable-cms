@@ -216,8 +216,10 @@ final class ContentTestMediaJobs implements MediaJobRepository
     }
 }
 
-final class MemoryRecordRepository implements RecordRepository, \Utsuri\PortableCms\Conventional\Content\RecordBrowser, \Utsuri\PortableCms\Conventional\Content\PublishedRecordRepository, \Utsuri\PortableCms\Conventional\Content\RecordSlugLookup, \Utsuri\PortableCms\Conventional\Content\RecordDuplicationRepository
+final class MemoryRecordRepository implements RecordRepository, \Utsuri\PortableCms\Conventional\Content\RecordBrowser, \Utsuri\PortableCms\Conventional\Content\PublishedRecordRepository, \Utsuri\PortableCms\Conventional\Content\RecordSlugLookup, \Utsuri\PortableCms\Conventional\Content\RecordDuplicationRepository, \Utsuri\PortableCms\Conventional\Content\RecordDeletionRepository
 {
+    /** What the next deletion plan reports; deleting follows it. */
+    public ?\Utsuri\PortableCms\Conventional\Content\RecordDeletionPlan $deletionPlan = null;
     /** @var array<string, RecordSnapshot> */
     public array $records = [];
     /** @var array<string, string> Copy ID to the ID of the record it was made from. */
@@ -268,6 +270,25 @@ final class MemoryRecordRepository implements RecordRepository, \Utsuri\Portable
         }
         $states['published_changes'] = count(array_filter($this->list($typeId, 10000), static fn(RecordSnapshot $record): bool => $record->hasUnpublishedChanges()));
         return $states;
+    }
+
+    public function deletionPlan(RecordSnapshot $record, DateTimeImmutable $now): \Utsuri\PortableCms\Conventional\Content\RecordDeletionPlan
+    {
+        return $this->deletionPlan ?? new \Utsuri\PortableCms\Conventional\Content\RecordDeletionPlan();
+    }
+
+    public function deleteArchived(RecordSnapshot $record, string $actorId, string $auditId, DateTimeImmutable $now): \Utsuri\PortableCms\Conventional\Content\RecordDeletion|RecordConflict|\Utsuri\PortableCms\Conventional\Content\ValidationFailure
+    {
+        $current = $this->records[$record->id] ?? $record;
+        if ($current->revisionNumber !== $record->revisionNumber) {
+            return new RecordConflict($current);
+        }
+        $plan = $this->deletionPlan($record, $now);
+        if ($plan->blocked() !== null) {
+            return new \Utsuri\PortableCms\Conventional\Content\ValidationFailure($record->body, ['_workflow' => new \Utsuri\PortableCms\Conventional\I18n\Message('record_delete.blocked.' . $plan->blocked())]);
+        }
+        unset($this->records[$record->id]);
+        return new \Utsuri\PortableCms\Conventional\Content\RecordDeletion($plan);
     }
 
     public function transition(RecordSnapshot $record, string $state, string $revisionId, string $profileId, string $profileVersion, string $actorUserId, string $auditId, DateTimeImmutable $now): RecordSnapshot|RecordConflict

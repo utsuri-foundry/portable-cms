@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /** Repeatable groups, reference pickers, media metadata and rich text. ICU MessageFormat. */
 return [
-    'picker.choose_library' => 'Triar de la biblioteca',
+    'picker.choose_library' => 'Triar de la mediateca',
     'picker.upload_images' => 'Pujar imatges',
     'picker.upload_image' => 'Pujar una imatge',
     'picker.preparation_failed' => 'Aquesta imatge no s’ha pogut preparar. Treu-la i torna-la a pujar.',
@@ -45,7 +45,7 @@ return [
     'picker.choose_field' => 'Triar {field}',
     'picker.add_field' => 'Afegir {field}',
     'picker.add_media' => 'Afegir imatges',
-    'picker.choose_image' => 'Tria una imatge',
+    'picker.choose_image' => 'Triar una imatge',
     'picker.image_details' => 'Detalls de la imatge',
     'picker.find' => 'Cercar per nom o etiqueta',
     'picker.search' => 'Cercar',

@@ -25,6 +25,7 @@ final readonly class RecordListing
      * @param array<string, int> $states Totals by workflow state before filtering.
      * @param ?\Closure(RecordSnapshot): string $thumbnail Trusted engine thumbnail markup.
      * @param array<string, int> $usage Incoming references for taxonomy terms.
+     * @param string $done What the row menu just did: draft, archived or deleted.
      */
     public function __construct(
         public array $records,
@@ -35,6 +36,7 @@ final readonly class RecordListing
         public bool $hasNext = false,
         public ?\Closure $thumbnail = null,
         public array $usage = [],
+        public string $done = '',
     ) {}
 }
 
@@ -67,7 +69,7 @@ final class RecordPages
             }
             $rows .= '<td data-column="status">' . AdminShell::status($record->hasUnpublishedChanges() ? 'published_changes' : $record->workflowState, null, $t) . '</td>'
                 . '<td data-column="updated">' . AdminShell::time($record->updatedAt, $chrome?->now, $t) . '</td>'
-                . '<td data-column="actions">' . ($csrfToken === '' ? '' : self::rowMenu($url, $title, $csrfToken, $t)) . '</td></tr>';
+                . '<td data-column="actions">' . ($csrfToken === '' ? '' : self::rowMenu($record, $type, $url, $title, $csrfToken, $t, $type->kind !== 'singleton' && $chrome?->role !== 'editor')) . '</td></tr>';
         }
         $singular = $t->inlineLabel($type->singularLabel);
         $plural = $t->inlineLabel($type->label);
@@ -102,6 +104,7 @@ final class RecordPages
         $intro = '<p class="admin-meta">' . $t->html('records.total', ['count' => (string) $total, 'noun' => $total === 1 ? $singular : $plural]) . '</p>';
         $body = AdminShell::breadcrumbs([[self::groupLabel($type, $t), null], [$type->label, null]], $t)
             . AdminShell::header($type->label, $intro, '<a class="admin-button admin-button--primary" href="' . Html::url($base . '/new') . '">' . $t->html('records.new', ['singular' => $singular]) . '</a>')
+            . ($listing->done === '' ? '' : '<p class="admin-notice" role="status">' . $t->html('records.done.' . $listing->done) . '</p>')
             . $toolbar . $records . $pagination;
         return AdminShell::application($type->label, TrustedHtml::fromEngineMarkup($body), $profile, $type->id, 'wide', $chrome);
     }
@@ -315,12 +318,24 @@ final class RecordPages
             . ' aria-controls="live-preview" aria-valuemin="20" aria-valuemax="60" aria-valuenow="30" data-live-separator hidden></div>';
     }
 
-    /** A row's native actions menu. Its form leaves the row's link alone and works without scripts. */
-    private static function rowMenu(string $url, string $title, string $csrfToken, Translator $t): string
+    /**
+     * A row's native actions menu. Its forms leave the row's link alone and work without scripts.
+     * Owners and administrators also archive, bring back to draft and, once archived, delete a collection entry.
+     */
+    private static function rowMenu(RecordSnapshot $record, RecordTypeDefinition $type, string $url, string $title, string $csrfToken, Translator $t, bool $statusActions): string
     {
+        $csrf = '<input type="hidden" name="_csrf" value="' . Html::attribute($csrfToken) . '">';
+        $actions = '<form method="post" action="' . Html::url($url . '/duplicate') . '">' . $csrf . '<button type="submit" class="admin-button--small">' . $t->html('records.duplicate') . '</button></form>';
+        if ($statusActions) {
+            $state = $record->workflowState === 'archived' ? 'draft' : 'archived';
+            $actions .= '<form method="post" action="' . Html::url($url . '/status') . '">' . $csrf . '<input type="hidden" name="_revision" value="' . $record->revisionNumber . '"><input type="hidden" name="_edit_sequence" value="' . $record->editSequence . '">'
+                . '<input type="hidden" name="_workflow_state" value="' . $state . '"><input type="hidden" name="_return" value="list"><button type="submit" class="admin-button--small">' . $t->html($state === 'draft' ? 'workflow.unpublish' : 'records.archive') . '</button></form>';
+            if ($record->workflowState === 'archived' && $type->kind === 'collection') {
+                $actions .= '<a class="admin-button admin-button--small admin-button--danger" href="' . Html::url($url . '/delete') . '">' . $t->html('records.delete') . '</a>';
+            }
+        }
         return '<details class="admin-table__menu" data-row-menu><summary aria-label="' . $t->html('records.row_actions', ['title' => $title]) . '"><span aria-hidden="true">⋯</span></summary>'
-            . '<form class="admin-table__actions" method="post" action="' . Html::url($url . '/duplicate') . '"><input type="hidden" name="_csrf" value="' . Html::attribute($csrfToken) . '">'
-            . '<button type="submit" class="admin-button--small">' . $t->html('records.duplicate') . '</button></form></details>';
+            . '<div class="admin-table__actions">' . $actions . '</div></details>';
     }
 
     /** @param list<RecordSnapshot> $choices

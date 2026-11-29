@@ -12,7 +12,7 @@ return [
     'video.upload_label' => 'Ajouter des images ou des vidéos préparées',
     'video.upload_help' => 'JPEG, PNG, WebP, MP4 (H.264), WebM (VP8/VP9). Images jusqu’à 40 MiB ; vidéos avec envoi reprenable jusqu’à {limit} MiB. Sans JavaScript, jusqu’à {native} MiB par fichier (selon aussi la taille totale du formulaire). Vidéos jusqu’à 4096 pixels, 8,8 mégapixels et deux heures. Ajoutez une affiche séparée.',
     'video.upload_submit' => 'Ajouter les fichiers sélectionnés',
-    'video.accepted' => '{count} fichier(s) accepté(s). La préparation se poursuit en arrière-plan.',
+    'video.accepted' => '{count, plural, one {# fichier accepté} other {# fichiers acceptés}}. La préparation se poursuit en arrière-plan.',
     'video.qualification_required' => 'Ce serveur n’est pas qualifié pour les bandes-annonces plus grandes. La limite indiquée s’applique avant l’envoi.',
     'video.upload_too_large' => 'Le fichier dépasse la limite de {limit} MiB.',
     'video.completion_timeout' => 'L’assemblage a dépassé le délai du serveur. Réessayez de terminer ; les parties envoyées sont conservées.',

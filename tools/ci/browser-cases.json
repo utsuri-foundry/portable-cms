@@ -239,5 +239,17 @@
     "env": {
       "CMS_TEST_ACCOUNTS_ONLY": "1"
     }
+  },
+  "record-actions": {
+    "files": [
+      "record-actions-journey.mjs"
+    ],
+    "env": {}
+  },
+  "media-deletion": {
+    "files": [
+      "media-deletion-journey.mjs"
+    ],
+    "env": {}
   }
 }

@@ -6,7 +6,6 @@ return [
     'media.descriptions.title' => 'Bilder beschreiben',
     'media.descriptions.help' => 'Markieren Sie bis zu acht Bilder und beschreiben Sie sie gemeinsam auf einer Seite.',
     'media.descriptions.selected' => 'Ausgewählte beschreiben',
-    'media.descriptions.choose' => '{name} beschreiben',
     'media.descriptions.pair' => '{first} und {second}',
     'media.descriptions.select' => 'Wähle ein bis acht verfügbare Bilder aus.',
     'media.descriptions.save' => 'Bildbeschreibungen speichern',

@@ -8,6 +8,7 @@ use Utsuri\PortableCms\Conventional\Http\Request;
 use Utsuri\PortableCms\Conventional\Http\Response;
 use Utsuri\PortableCms\Conventional\Media\MediaWake;
 use Utsuri\PortableCms\Conventional\Media\MediaWakeBudget;
+use Utsuri\PortableCms\Conventional\Media\MediaWakeLock;
 
 /**
  * The bounded work an answered request wakes, for the web entry points. With `post_response` and
@@ -118,12 +119,18 @@ final readonly class RequestWake
                 ApplicationFactory::previewRunner($configuration)->runOne(self::workerId());
             } elseif ($this->media) {
                 $runner = ApplicationFactory::mediaRunner($configuration);
-                // The page asks every few seconds while work remains; a job being prepared already has its worker.
-                if ($this->answersBacklog && $runner->backlog()['running'] > 0) {
-                    return;
-                }
                 $worker = self::workerId();
-                MediaWakeBudget::runtime(false)->run(static fn() => $runner->runOne($worker));
+                $page = $this->answersBacklog;
+                // The page asks every few seconds while work remains. Its wake starts nothing while
+                // another web budget holds the lock or a job being prepared already has its worker;
+                // its next wake answers what remains. An upload's own wake starts at once all the
+                // same: its page waits for that job.
+                MediaWakeLock::hold($configuration->mediaRoot, static function () use ($runner, $worker, $page): void {
+                    if ($page && $runner->backlog()['running'] > 0) {
+                        return;
+                    }
+                    MediaWakeBudget::runtime(false)->run(static fn() => $runner->runOne($worker));
+                }, evenWhenHeld: !$page);
             }
         } catch (\Throwable) {
             // Durable queued work remains available to cron recovery.

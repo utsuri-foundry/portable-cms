@@ -350,7 +350,7 @@ function importTestCurrentContracts(PDO $pdo, ProfilePackage $package, ContentIm
     if (!$archived instanceof \Utsuri\PortableCms\Conventional\Content\RecordSnapshot) {
         throw new RuntimeException('Imported deletion fixture did not archive');
     }
-    assertSameValue(true, $records->deleteArchived($archived, $actor, md5('import-delete-audit'), $clock->now()), 'private checkpoints do not block ordinary archived record deletion');
+    assertTrueValue($records->deleteArchived($archived, $actor, md5('import-delete-audit'), $clock->now()) instanceof \Utsuri\PortableCms\Conventional\Content\RecordDeletion, 'private checkpoints do not block ordinary archived record deletion');
     $missing = $service->dryRun($deleteInput, $inventory, 'delete-proof', $actor);
     assertSameValue('blocked', $missing->records[0]->action, 'deleted destination is reported rather than recreated');
     assertTrueValue(in_array('mapped_destination_missing', array_column($missing->records[0]->issues, 'reason'), true), 'missing mapping retains its source identity');

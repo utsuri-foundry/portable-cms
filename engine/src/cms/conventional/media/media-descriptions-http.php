@@ -26,6 +26,13 @@ final readonly class MediaDescriptionsHttp
         $t = AdminShell::translator($this->chrome);
         $json = str_contains($request->header('accept') ?? '', 'application/json');
         $ids = $request->method === 'GET' ? explode(',', $request->queryValue('ids')) : $request->formValues('media_ids');
+        if ($request->method === 'POST' && $request->formValue('_mode') === 'open' && count($ids) <= 20) {
+            // The library selects every kind of file for deletion; describing takes the prepared images among them.
+            $ids = array_values(array_filter($ids, function (string $id): bool {
+                $item = $this->library->find($id);
+                return $item !== null && str_starts_with($item->mime, 'image/') && !MediaPreparation::failed($item);
+            }));
+        }
         $items = [];
         $error = null;
         if ($ids === [] || count($ids) > MediaDescriptionsForm::LIMIT || count(array_unique($ids)) !== count($ids)) {

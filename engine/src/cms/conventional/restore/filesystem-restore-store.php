@@ -208,9 +208,11 @@ final class FilesystemRestoreStore
             ? \Utsuri\PortableCms\Conventional\Content\SiteLanguages::from($metadata['siteLanguages'], $profile)
             : \Utsuri\PortableCms\Conventional\Content\SiteLanguages::defaults($profile);
         $profile = $languages->installed($profile);
+        $heads = [];
         $records = [];
         foreach ($export->rows('records') as $record) {
             $records[$record['id']] = $record['typeId'];
+            $heads[$record['id']] = [$record['currentRevisionId'], \Utsuri\PortableCms\Conventional\Export\NormalizedExport::publishedRevisionId($record)];
         }
         $facts = [];
         foreach ($export->rows('revisions') as $revision) {
@@ -229,6 +231,8 @@ final class FilesystemRestoreStore
                     $original = $media[$id]['original'];
                     return $facts[$id] ??= $this->videoFacts(new RestoreFile('source', $original['sha256'], $original['byteSize'], $original['mime']));
                 },
+                // An older revision may still name a file deleted since; the current and ready versions may not.
+                in_array($revision['id'], $heads[$revision['recordId']] ?? [], true) ? null : static fn(string $id): bool => !isset($media[$id]),
             );
         }
     }

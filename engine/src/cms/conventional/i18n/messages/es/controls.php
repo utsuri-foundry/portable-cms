@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /** Repeatable groups, reference pickers, media metadata and rich text. ICU MessageFormat. */
 return [
-    'picker.choose_library' => 'Elegir de la biblioteca',
+    'picker.choose_library' => 'Elegir de la mediateca',
     'picker.upload_images' => 'Subir imágenes',
     'picker.upload_image' => 'Subir una imagen',
     'picker.preparation_failed' => 'Esta imagen no se ha podido preparar. Quítala y súbela de nuevo.',
@@ -34,7 +34,7 @@ return [
     'picker.all_types' => 'Todos los tipos permitidos',
     'picker.type_removed' => 'Este tipo ya no está permitido. Elimina o sustituye esta selección.',
     'picker.target_missing' => 'Falta este registro. Elimina o sustituye esta selección.',
-    'picker.target_unpublished' => 'Aún no está listo. Resuelve este enlace antes de marcar el registro como listo.',
+    'picker.target_unpublished' => 'Aún no está listo para publicar. Resuelve este enlace antes de marcar el registro como «listo para publicar».',
     'picker.selected' => '{field} seleccionado',
     'picker.unavailable_image' => 'Imagen no disponible',
     'picker.unavailable_record' => 'Registro no disponible',
@@ -62,7 +62,7 @@ return [
     'picker.term.submit' => 'Crear y seleccionar',
     'media.size' => '{megabytes, number,#,##0.0} MB',
     'media.size_small' => '{kilobytes} KB',
-    'media.state.ready' => 'lista',
+    'media.state.ready' => 'preparada',
     'media.state.processing' => 'en proceso',
     'media.state.queued' => 'en cola',
     'media.state.needs_attention' => 'requiere atención',

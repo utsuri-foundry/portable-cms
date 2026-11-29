@@ -161,6 +161,71 @@ final class FilesystemMediaStore
         HostIo::cleanup(fn() => rmdir($directory));
     }
 
+    /**
+     * Removes a deleted file's private bytes: the original, every derivative and width, a cached
+     * video frame and leftover upload parts. Published releases and previews keep their own copies.
+     * Missing paths are already gone; a failure leaves an unreferenced private file and is recorded.
+     */
+    public function remove(RemovedMedia $media): void
+    {
+        if (preg_match('/\A[a-f0-9]{32}\z/', $media->id) !== 1) {
+            throw new \InvalidArgumentException('Media ID is invalid');
+        }
+        $directories = ['derivatives/' . $media->id];
+        if (preg_match('#\Aoriginals/([a-f0-9]{32})/source\z#', $media->originalKey, $match) === 1) {
+            $directories[] = 'originals/' . $match[1];
+        }
+        foreach ($media->uploadSessionIds as $session) {
+            if (preg_match('/\A[a-f0-9]{32}\z/', $session) === 1) {
+                $directories[] = 'uploads/' . $session;
+                $directories[] = 'originals/' . $session;
+            }
+        }
+        foreach (array_unique($directories) as $directory) {
+            $this->removeTree($this->root . '/' . $directory);
+        }
+        $frames = $this->root . '/video-frames';
+        if (is_dir($frames) && !is_link($frames)) {
+            foreach (HostIo::attempt(fn() => scandir($frames))->value ?: [] as $item) {
+                if (is_string($item) && str_starts_with($item, $media->id . '-') && is_file($frames . '/' . $item) && !is_link($frames . '/' . $item)) {
+                    HostIo::cleanup(fn() => unlink($frames . '/' . $item));
+                }
+            }
+        }
+    }
+
+    /** Removes upload parts and any assembled original of a cancelled upload session. */
+    public function removeUpload(string $sessionId): void
+    {
+        if (preg_match('/\A[a-f0-9]{32}\z/', $sessionId) === 1) {
+            $this->removeTree($this->root . '/uploads/' . $sessionId);
+            $this->removeTree($this->root . '/originals/' . $sessionId);
+        }
+    }
+
+    private function removeTree(string $path): void
+    {
+        if (is_link($path)) {
+            HostIo::cleanup(fn() => unlink($path));
+            return;
+        }
+        if (!is_dir($path)) {
+            return;
+        }
+        foreach (HostIo::attempt(fn() => scandir($path))->value ?: [] as $item) {
+            if ($item === '.' || $item === '..' || !is_string($item)) {
+                continue;
+            }
+            $child = $path . '/' . $item;
+            if (is_dir($child) && !is_link($child)) {
+                $this->removeTree($child);
+            } else {
+                HostIo::cleanup(fn() => unlink($child));
+            }
+        }
+        HostIo::cleanup(fn() => rmdir($path));
+    }
+
     private function existingFile(string $key): string
     {
         $candidate = $this->root . '/' . $key;

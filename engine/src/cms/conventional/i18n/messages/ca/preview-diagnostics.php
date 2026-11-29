@@ -6,7 +6,7 @@ return [
     'preflight.issue.record' => '{type} "{title}": {reason}',
     'preflight.issue.route' => 'Pàgina {route}: {reason}',
     'preflight.issue.setting' => '{setting}: {reason}',
-    'preflight.issue.website' => 'Lloc web: {reason}',
+    'preflight.issue.website' => 'Web: {reason}',
     'preflight.issue.field' => '{field}: {reason}',
     'preflight.issue.field_locale' => '{field} en {locale}: {reason}',
     'preflight.reason.missing_setting' => 'Cal incloure exactament un registre d’aquest tipus en la previsualització.',

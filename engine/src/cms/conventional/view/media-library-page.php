@@ -21,8 +21,9 @@ final class MediaLibraryPage
     /**
      * @param bool $cronOnly Uploads wait for the scheduled worker, so a pending card says minutes rather than a moment.
      * @param ?MediaPreparation $preparation When known, a pending card says when its file will be ready.
+     * @param array{deleted: int, kept: int} $done What a deletion just did, said once above the grid.
      */
-    public static function listing(MediaPage $page, ProfileManifest $profile, ?AdminChrome $chrome = null, ?ContentService $content = null, string $csrf = '', ?VideoUploadPolicy $policy = null, bool $cronOnly = false, ?MediaPreparation $preparation = null): string
+    public static function listing(MediaPage $page, ProfileManifest $profile, ?AdminChrome $chrome = null, ?ContentService $content = null, string $csrf = '', ?VideoUploadPolicy $policy = null, bool $cronOnly = false, ?MediaPreparation $preparation = null, array $done = ['deleted' => 0, 'kept' => 0]): string
     {
         $policy ??= new VideoUploadPolicy();
         $t = AdminShell::translator($chrome);
@@ -36,6 +37,9 @@ final class MediaLibraryPage
             . '<label class="admin-visually-hidden" for="media-query">' . $t->html('media.find') . '</label>'
             . '<input type="search" id="media-query" name="q" maxlength="100" placeholder="' . $t->html('media.find') . '" value="' . Html::attribute($page->query) . '"><button type="submit">' . $t->html('media.search') . '</button></form>'
             . self::filters($page, $video, $t) . '</div>';
+        if ($done['deleted'] > 0 || $done['kept'] > 0) {
+            $markup .= '<p class="admin-notice" role="status">' . ($done['deleted'] > 0 ? $t->html('media.deleted', ['count' => $done['deleted']]) : '') . ($done['kept'] > 0 ? ' ' . $t->html('media.deleted_kept', ['count' => $done['kept']]) : '') . '</p>';
+        }
         $items = '';
         foreach ($page->items as $media) {
             $items .= self::card($media, $profile, $cronOnly, $t, $preparation);
@@ -44,6 +48,7 @@ final class MediaLibraryPage
             ? self::empty($page, $t)
             : '<form method="post" action="/media/descriptions"><input type="hidden" name="_csrf" value="' . Html::attribute($csrf) . '"><ul class="admin-media-grid">' . $items . '</ul>'
                 . '<div class="admin-actions admin-media-grid__foot"><button type="submit" name="_mode" value="open">' . $t->html('media.descriptions.selected') . '</button>'
+                . '<button type="submit" formaction="/media/delete" class="admin-button--quiet admin-button--danger">' . $t->html('media.delete.selected') . '</button>'
                 . FieldHelp::toggle('media-describe-help', $t->text('media.descriptions.selected'), $t) . '</div>' . FieldHelp::text('media-describe-help', $t->html('media.descriptions.help')) . '</form>';
         $parameters = array_filter(['q' => $page->query, 'show' => $page->filter === 'all' ? '' : $page->filter], static fn(string $value): bool => $value !== '');
         $markup .= '<nav class="admin-pagination" aria-label="' . $t->html('media.pages') . '"><span>' . $t->html('records.pages.current', ['page' => (string) $page->page]) . '</span>';
@@ -103,7 +108,7 @@ final class MediaLibraryPage
             . ($pending ? '<p class="admin-meta" role="status">' . ($preparation === null ? $t->html($cronOnly ? 'media.pending.minutes' : 'media.pending.moment') : Html::text($t->message($preparation->message($media)))) . '</p>' : '')
             . ($failed ? '<p class="admin-field__error">' . $t->html('media.processing_attention') . '</p>' : '')
             . ($warning === '' ? '' : '<p class="admin-field__error">' . Html::text($warning) . '</p>')
-            . (str_starts_with($media->mime, 'image/') && !$failed ? '<label class="admin-checkbox"><input type="checkbox" name="media_ids[]" value="' . $media->id . '"><span class="admin-visually-hidden">' . $t->html('media.descriptions.choose', ['name' => $media->name]) . '</span></label>' : '')
+            . '<label class="admin-checkbox"><input type="checkbox" name="media_ids[]" value="' . $media->id . '"><span class="admin-visually-hidden">' . $t->html('media.choose', ['name' => $media->name]) . '</span></label>'
             . '</li>';
     }
 
@@ -125,22 +130,8 @@ final class MediaLibraryPage
     public static function detail(LibraryMedia $media, ProfileManifest $profile, ContentService $content, MediaLibrary $library, string $csrf, ?string $error = null, ?string $submittedName = null, ?AdminChrome $chrome = null, ?array $submittedText = null, ?array $submittedPoint = null): string
     {
         $t = AdminShell::translator($chrome);
-        $usage = '';
-        foreach ($library->usage($media->id) as $item) {
-            $type = $profile->type($item['typeId']);
-            $record = $type === null ? null : $content->find($type->id, $item['recordId']);
-            if ($record === null) {
-                continue;
-            }
-            $fieldLabel = $item['fieldId'];
-            foreach ($type->fields as $field) {
-                if ($field->id === $item['fieldId']) {
-                    $fieldLabel = $field->label;
-                }
-            }
-            $usage .= '<li class="admin-list__item"><a href="' . Html::url('/records/' . $record->typeId . '/' . $record->id) . '">' . Html::text(RecordLabels::label($record, $profile)) . '</a>'
-                . '<span class="admin-meta">' . $t->html('media.usage.item', ['type' => $type->singularLabel, 'field' => $fieldLabel]) . '</span></li>';
-        }
+        $uses = $library->uses([$media->id])[$media->id] ?? [];
+        $usage = MediaDeletionView::useItems($uses, $profile, $content, $t);
         $image = str_starts_with($media->mime, 'image/');
         $failed = $media->status === 'needs_attention' || $media->errorCode !== null;
         // The picture column: the image with its important point and a square crop beside it, or the video player.
@@ -167,7 +158,8 @@ final class MediaLibraryPage
             . '<section class="admin-media-usage" aria-labelledby="media-usage-heading">' . FieldHelp::heading('<h2 id="media-usage-heading">' . $t->html('media.usage.title') . '</h2>', 'media-usage-help', $t->text('media.usage.title'), $t)
             . FieldHelp::text('media-usage-help', $t->html('media.usage.help') . ' ' . $t->html('media.replace_help'))
             . ($usage === '' ? '<p class="admin-meta">' . $t->html('media.usage.empty') . '</p>' : '<ul class="admin-list">' . $usage . '</ul>')
-            . '</section></div></form>';
+            . ($library->deletable() ? MediaDeletionView::detailControls($media, $uses, $uses === [] && $library->busy([$media->id]) !== [], $t) : '')
+            . '</section></div></form>' . ($library->deletable() ? MediaDeletionView::detailForm($media, $csrf) : '');
         return AdminShell::application($media->name, TrustedHtml::fromEngineMarkup($markup), $profile, 'media', 'wide', $chrome);
     }
 }

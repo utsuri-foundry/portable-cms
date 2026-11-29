@@ -9,7 +9,7 @@ return [
     'design.font.normal' => 'Rodó',
     'design.font.italic' => 'Cursiva',
     'design.font.new_family' => 'Família nova',
-    'design.font.family' => 'Afegeix aquesta variant a',
+    'design.font.family' => 'Afegir aquesta variant a',
     'design.font.family_help' => 'Per a una família nova, indica’n l’ID i el nom a sota. Per a una família existent, deixa aquests dos camps buits.',
     'design.font.face_id' => 'ID de variant (únic dins la família)',
     'design.font.face_label' => 'Nom de la variant',

@@ -12,7 +12,7 @@ return [
     'video.upload_label' => 'Bilder oder vorbereitete Videos hochladen',
     'video.upload_help' => 'JPEG, PNG, WebP, MP4 (H.264), WebM (VP8/VP9). Bilder bis 40 MiB; Videos mit fortsetzbarem Upload bis {limit} MiB. Ohne JavaScript bis {native} MiB pro Datei (auch abhängig von der gesamten Formulargröße). Videos bis 4096 Pixel, 8,8 Megapixel und zwei Stunden. Laden Sie ein separates Poster hoch.',
     'video.upload_submit' => 'Ausgewählte Dateien hochladen',
-    'video.accepted' => '{count} Datei(en) angenommen. Die Vorbereitung wird im Hintergrund fortgesetzt.',
+    'video.accepted' => '{count, plural, one {# Datei angenommen} other {# Dateien angenommen}}. Die Vorbereitung wird im Hintergrund fortgesetzt.',
     'video.qualification_required' => 'Dieser Server ist nicht für größere Trailer qualifiziert. Die angezeigte Grenze gilt vor dem Upload.',
     'video.upload_too_large' => 'Die Datei überschreitet die Grenze von {limit} MiB.',
     'video.completion_timeout' => 'Das Zusammenfügen überschritt das Zeitbudget. Versuchen Sie den Abschluss erneut; hochgeladene Teile bleiben erhalten.',

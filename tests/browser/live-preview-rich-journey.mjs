@@ -65,10 +65,10 @@ export async function richPreviewJourney({
 	await ready(
 		`document.activeElement===document.querySelector(${JSON.stringify(surface)})`,
 	);
-	await ready(settled);
-	assert.match(
-		await evaluate("document.querySelector('[data-live-status]').textContent"),
-		/formatting|Showing/,
+	// Keeping the edit saves the record after a pause and draws the page again, so the workspace can
+	// look settled for a moment before that update starts.
+	await ready(
+		`${settled} && /formatting|Showing/.test(document.querySelector('[data-live-status]').textContent)`,
 	);
 	const beforeCancel = await evaluate(
 		`document.querySelector(${JSON.stringify(fingerprint)}).value`,

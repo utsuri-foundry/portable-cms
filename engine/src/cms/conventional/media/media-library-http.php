@@ -26,7 +26,7 @@ final class MediaLibraryHttp
     public static function matches(Request $request): bool
     {
         return in_array($request->method, ['GET', 'POST'], true)
-            && preg_match('#\A/media(?:/descriptions|/status|/[a-f0-9]{32}(?:/(?:thumbnail|video|video-frame))?)?\z#', $request->path) === 1;
+            && preg_match('#\A/media(?:/descriptions|/status|/delete|/[a-f0-9]{32}(?:/(?:thumbnail|video|video-frame|delete))?)?\z#', $request->path) === 1;
     }
 
     public function handle(Request $request, SessionContext $session, string $correlationId): Response
@@ -37,15 +37,28 @@ final class MediaLibraryHttp
         if ($request->path === '/media/status') {
             return $request->method === 'GET' ? $this->status($request) : new Response(405);
         }
+        if ($request->path === '/media/delete') {
+            return $request->method === 'POST' ? $this->deleteSelected($request, $session) : new Response(405);
+        }
         if ($request->path === '/media' && $request->method === 'GET') {
             $page = filter_var($request->queryValue('page'), FILTER_VALIDATE_INT);
             $listing = $this->library->browse($request->queryValue('q'), is_int($page) ? $page : 1, $request->queryValue('show'), $this->profile->locales, $this->profile->defaultLocale);
-            return new Response(200, MediaLibraryPage::listing($listing, $this->profile, $this->chrome, $this->uploadsAvailable ? $this->content : null, $session->csrfToken, $this->library->videoUploads, $this->cronOnly, $this->library->preparation));
+            return new Response(200, MediaLibraryPage::listing($listing, $this->profile, $this->chrome, $this->uploadsAvailable ? $this->content : null, $session->csrfToken, $this->library->videoUploads, $this->cronOnly, $this->library->preparation, ['deleted' => max(0, min(20, (int) $request->queryValue('deleted'))), 'kept' => max(0, min(20, (int) $request->queryValue('kept')))]));
         }
         $id = explode('/', $request->path)[2] ?? '';
         $media = $this->library->find($id);
         if ($media === null) {
             return new Response(404, Pages::error(404, $correlationId, $this->chrome?->translator()));
+        }
+        if (str_ends_with($request->path, '/delete')) {
+            if ($request->method !== 'POST' || $session->userId === null || $request->formValue('_confirmed') !== '1' || !$this->library->deletable()) {
+                return new Response(405);
+            }
+            $result = $this->library->delete([$id], $session->userId);
+            if ($result->removed !== []) {
+                return Response::redirect('/media?deleted=1');
+            }
+            return new Response(409, MediaLibraryPage::detail($media, $this->profile, $this->content, $this->library, $session->csrfToken, $this->translator()->text(($result->kept[$id] ?? 'used') === 'busy' ? 'media.delete.busy' : 'media.delete.used'), null, $this->chrome));
         }
         if (str_ends_with($request->path, '/video-frame')) {
             if ($request->method !== 'POST' || $session->userId === null) {
@@ -129,6 +142,34 @@ final class MediaLibraryHttp
             }
         }
         return new Response($status, MediaLibraryPage::detail($media, $this->profile, $this->content, $this->library, $session->csrfToken, $error, $name, $this->chrome, $submittedText, $submittedPoint));
+    }
+
+    /**
+     * Delete selected, from the library: first a review of what goes and what stays, then, confirmed,
+     * the deletion of the files that are still unused. At most one library page of files.
+     */
+    private function deleteSelected(Request $request, SessionContext $session): Response
+    {
+        $ids = array_values(array_unique($request->formValues('media_ids')));
+        $items = [];
+        foreach (count($ids) > 20 ? [] : $ids as $id) {
+            $item = $this->library->find($id);
+            if ($item !== null) {
+                $items[] = $item;
+            }
+        }
+        if ($items === [] || $session->userId === null || !$this->library->deletable()) {
+            $t = $this->translator();
+            $markup = '<p role="alert">' . \Utsuri\PortableCms\Conventional\Http\Html::text($t->text('media.delete.select')) . '</p><p><a href="/media">' . $t->html('upload.library') . '</a></p>';
+            return new Response(422, \Utsuri\PortableCms\Conventional\View\AdminShell::application($t->text('media.delete.review_title'), \Utsuri\PortableCms\Conventional\View\TrustedHtml::fromEngineMarkup($markup), $this->profile, 'media', 'standard', $this->chrome));
+        }
+        $ids = array_map(static fn(LibraryMedia $item): string => $item->id, $items);
+        if ($request->formValue('_confirmed') === '1') {
+            $result = $this->library->delete($ids, $session->userId);
+            $kept = count(array_filter($result->kept, static fn(string $reason): bool => $reason !== 'missing'));
+            return Response::redirect('/media?' . http_build_query(['deleted' => count($result->removed), 'kept' => $kept]));
+        }
+        return new Response(200, \Utsuri\PortableCms\Conventional\View\MediaDeletionView::review($items, $this->library->uses($ids), $this->library->busy($ids), $this->profile, $this->content, $session->csrfToken, $this->chrome));
     }
 
     /**

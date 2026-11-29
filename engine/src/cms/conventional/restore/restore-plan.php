@@ -192,6 +192,7 @@ final readonly class RestorePlan
             }
         }
         $validator = new ContentService($lookup, $profile, $clock, $random, publicLocales: static fn(): array => $languages->public());
+        $historical = new ContentService($lookup->withDeletedTargets(), $profile, $clock, $random, publicLocales: static fn(): array => $languages->public());
         $counts = [];
         foreach ($export->rows('records') as $record) {
             if ($record['currentRevisionNumber'] > 4_294_967_295 || (int) substr($record['createdAt'], 0, 4) < 1000 || (int) substr($record['updatedAt'], 0, 4) < 1000) {
@@ -211,18 +212,23 @@ final readonly class RestorePlan
                 throw new RestoreRejected('historical_profile_requires_migration');
             }
             $record = $lookup->metadata($revision['recordId']);
+            // Only the current and ready versions must still find their files; an older revision keeps a deleted file's identity as it was.
+            $deleted = in_array($revision['id'], [$record['currentRevisionId'], \Utsuri\PortableCms\Conventional\Export\NormalizedExport::publishedRevisionId($record)], true) ? null : static fn(string $id): bool => !isset($mediaIds[$id]);
             try {
-                $validated = $validator->validateCanonical($record['typeId'], $revision['body'], $design);
-                self::mediaReferences($profile->type($record['typeId'])->fields, $revision['body'], $mediaIds, $profile->locales);
+                $validated = ($deleted === null ? $validator : $historical)->validateCanonical($record['typeId'], $revision['body'], $design);
+                self::mediaReferences($profile->type($record['typeId'])->fields, $revision['body'], $mediaIds, $profile->locales, $deleted);
                 $type = $profile->type($record['typeId']);
                 foreach (\Utsuri\PortableCms\Conventional\Content\Blocks::layouts($type, $revision['body'], $profile->locales, $design) as $layout) {
                     foreach ($layout->mediaIds() as $id) {
+                        if ($deleted !== null && $deleted($id)) {
+                            continue;
+                        }
                         if (!isset($mediaIds[$id]) || !str_starts_with($mediaIds[$id]['detectedType'], 'image/')) {
                             throw new \InvalidArgumentException('Unavailable block composition media');
                         }
                     }
                     foreach ($layout->links() as $link) {
-                        if ($lookup->find($link->typeId, $link->recordId) === null) {
+                        if ($lookup->find($link->typeId, $link->recordId) === null && $deleted === null) {
                             throw new \InvalidArgumentException('Unavailable block composition link');
                         }
                     }
@@ -235,7 +241,7 @@ final readonly class RestorePlan
                         $raw = $field->localized ? ($revision['body'][$field->id][$locale] ?? null) : $revision['body'][$field->id];
                         $layout = \Utsuri\PortableCms\Conventional\Content\Composition::from($raw, $field, $type, $design, $profile->locales);
                         foreach ($layout->mediaIds() as $id) {
-                            if (!isset($mediaIds[$id])) {
+                            if (!isset($mediaIds[$id]) && $deleted === null) {
                                 throw new \InvalidArgumentException('Unavailable composition media');
                             }
                         }
@@ -269,12 +275,14 @@ final readonly class RestorePlan
      * @param array<string, mixed> $body
      * @param array<string, array<string, mixed>> $mediaIds
      * @param list<string> $locales
+     * @param (\Closure(string): bool)|null $deleted
      */
-    private static function mediaReferences(array $fields, array $body, array $mediaIds, array $locales): void
+    private static function mediaReferences(array $fields, array $body, array $mediaIds, array $locales, ?\Closure $deleted = null): void
     {
         [$fields, $body] = \Utsuri\PortableCms\Conventional\Content\Blocks::expand($fields, $body, $locales);
-        \Utsuri\PortableCms\Conventional\Content\VimeoVideo::assertFields($fields, $body, $locales, static fn(string $id): ?string => ($mediaIds[$id]['status'] ?? null) === 'ready' ? ($mediaIds[$id]['detectedType'] ?? null) : null);
-        \Utsuri\PortableCms\Conventional\Content\VideoReference::assertGraph($fields, $body, $locales, static fn(string $id): ?string => ($mediaIds[$id]['status'] ?? null) === 'ready' ? ($mediaIds[$id]['detectedType'] ?? null) : null, static fn(string $id): ?int => $mediaIds[$id]['original']['byteSize'] ?? null);
+        // A Vimeo poster was an image when an older revision chose it; deleted since, it is taken as one.
+        \Utsuri\PortableCms\Conventional\Content\VimeoVideo::assertFields($fields, $body, $locales, static fn(string $id): ?string => $deleted !== null && $deleted($id) ? 'image/png' : (($mediaIds[$id]['status'] ?? null) === 'ready' ? ($mediaIds[$id]['detectedType'] ?? null) : null));
+        \Utsuri\PortableCms\Conventional\Content\VideoReference::assertGraph($fields, $body, $locales, static fn(string $id): ?string => ($mediaIds[$id]['status'] ?? null) === 'ready' ? ($mediaIds[$id]['detectedType'] ?? null) : null, static fn(string $id): ?int => $mediaIds[$id]['original']['byteSize'] ?? null, deleted: $deleted);
         foreach ($fields as $field) {
             $raw = $body[$field->id] ?? null;
             if ($field->localized && is_array($raw) && array_diff(array_keys($raw), $locales) !== []) {
@@ -287,6 +295,9 @@ final readonly class RestorePlan
                 $value = $field->localized ? ($raw[$locale] ?? null) : $raw;
                 if ($field->type === 'media_references' && is_array($value)) {
                     foreach ($value as $id) {
+                        if (is_string($id) && $deleted !== null && $deleted($id)) {
+                            continue;
+                        }
                         if (!is_string($id) || !isset($mediaIds[$id])) {
                             throw new \InvalidArgumentException('Unavailable media');
                         }
@@ -299,7 +310,7 @@ final readonly class RestorePlan
                 if (in_array($field->type, ['group', 'repeatable_group'], true) && is_array($value)) {
                     foreach ($field->type === 'group' ? [$value] : $value as $item) {
                         if (is_array($item)) {
-                            self::mediaReferences($field->fields, $item, $mediaIds, $locales);
+                            self::mediaReferences($field->fields, $item, $mediaIds, $locales, $deleted);
                         }
                     }
                 }
