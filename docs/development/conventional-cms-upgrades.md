@@ -182,7 +182,9 @@ change it restores the backup into the new table set or empty standby and
 verifies an exact row/schema fingerprint (or, in place, closes the CMS), applies
 forward migrations through the existing locked ledger, and maps declared
 content changes there. It validates saved revisions and
-relationships with the authoritative content service, checks the actual CMS
+relationships with the authoritative content service: the current and ready
+versions must find every entry they point to, while an older revision keeps the
+identity of an entry deleted since, as restore reads it. It checks the actual CMS
 login handler, and compiles a private validation artifact when the installation
 has an active public release. It checks all active public bytes, the database
 artifact identity, delivery rules and static-only delivery. It never publishes

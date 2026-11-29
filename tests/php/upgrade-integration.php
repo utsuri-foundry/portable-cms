@@ -487,6 +487,41 @@ try {
     $applyCommand = static fn(array $case, UpgradeBundle $bundle): array => upgradeCommand([$bundle->root . '/private/runtime/tools/conventional-upgrade.php', '--action=apply', '--bundle=' . $bundle->root,
         '--config=' . $case['config'], '--cms-root=' . $case['root'] . '/cms', '--backup=' . $case['backup'], '--confirm-bundle=' . $bundle->checksum]);
 
+    $case = $fixture('deleted-target', 'in_place');
+    $content = new \Utsuri\PortableCms\Conventional\Content\ContentService(new \Utsuri\PortableCms\Conventional\Content\MariaDbRecordRepository($pdo), $package->manifest, $clock, $random);
+    $save = static function (string $id, array $changes) use ($content, $actor): void {
+        $record = $content->find('project', $id);
+        $input = $record->body;
+        foreach ($record->body as $field => $value) {
+            if (is_array($value) && in_array($field, ['gallery', 'credits', 'trailer'], true)) {
+                $input[$field] = json_encode($value, JSON_THROW_ON_ERROR);
+            }
+        }
+        $saved = $content->update('project', $id, $record->revisionNumber, [...$input, ...$changes], $actor);
+        assertTrueValue($saved instanceof \Utsuri\PortableCms\Conventional\Content\RecordSnapshot, 'the fictional film saves');
+    };
+    $title = static fn(string $text): array => array_fill_keys($package->manifest->locales, $text);
+    $kept = $content->create('project', ['title' => $title('Kept film'), 'gallery' => '[]'], $actor);
+    $gone = $content->create('project', ['title' => $title('Deleted film'), 'gallery' => '[]'], $actor);
+    assertTrueValue($kept instanceof \Utsuri\PortableCms\Conventional\Content\RecordSnapshot && $gone instanceof \Utsuri\PortableCms\Conventional\Content\RecordSnapshot, 'two fictional films exist');
+    $save($kept->id, ['related' => [$gone->id]]);
+    $naming = (string) $pdo->query("SELECT current_revision_id FROM cms_records WHERE id = '{$kept->id}'")->fetchColumn();
+    $save($kept->id, ['related' => []]);
+    $archived = $content->workflow()->transition('project', $gone->id, $content->find('project', $gone->id)->revisionNumber, 'archived', $session);
+    assertTrueValue($archived instanceof \Utsuri\PortableCms\Conventional\Content\RecordSnapshot, 'the film to delete is archived');
+    $deleted = $content->workflow()->delete('project', $gone->id, $archived->revisionNumber, $session);
+    assertTrueValue($deleted instanceof \Utsuri\PortableCms\Conventional\Content\RecordDeletion, 'the archived film is deleted: no current or ready version points at it');
+    $olderSql = "SELECT body_json FROM cms_record_revisions WHERE id = '{$naming}'";
+    $older = (string) $pdo->query($olderSql)->fetchColumn();
+    assertSameValue([$gone->id], json_decode($older, true, 32, JSON_THROW_ON_ERROR)['related'], 'an older revision of the kept film still names the deleted one');
+    $case['service']->backup($case['backup']);
+    $applied = $applyCommand($case, $relabel($case));
+    assertSameValue(0, $applied['code'], 'an older revision naming a deleted entry does not refuse the upgrade: ' . $applied['out'] . $applied['err']);
+    assertSameValue('upgraded', json_decode($applied['out'], true, flags: JSON_THROW_ON_ERROR)['status'], 'the in-place upgrade activates');
+    assertSameValue($older, (string) $pdo->query($olderSql)->fetchColumn(), 'the older revision keeps the deleted identity as it was saved');
+    assertSameValue([], $upgradeLog($case), 'an accepted upgrade logs no refusal');
+    fwrite(STDOUT, "PASS an archived entry deleted while an older revision of another entry names it upgrades in place, the older revision unchanged\n");
+
     $case = $fixture('invalid-current', 'in_place');
     $target = (string) $pdo->query("SELECT id FROM cms_records WHERE type_id = 'project' ORDER BY id LIMIT 1")->fetchColumn();
     $revision = (string) $pdo->query("SELECT current_revision_id FROM cms_records WHERE id = '{$target}'")->fetchColumn();

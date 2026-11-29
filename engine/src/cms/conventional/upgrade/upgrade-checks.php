@@ -113,7 +113,11 @@ final class UpgradeChecks
         // Revisions in languages the installation added are checked as the upgraded profile reads them: an
         // envelope that no longer admits such a language refuses the upgrade instead of hiding its text.
         $profile = $languages->installed($profile);
-        $service = new ContentService(new MariaDbRecordRepository($pdo), $profile, $clock, $random, $media, publicLocales: static fn(): array => $languages->public());
+        $records = new MariaDbRecordRepository($pdo);
+        $service = new ContentService($records, $profile, $clock, $random, $media, publicLocales: static fn(): array => $languages->public());
+        // Only the current and ready versions must find their targets. An older revision keeps the identity of a
+        // record deleted since, as restore reads it; its deleted files were already accepted as saved.
+        $historical = new ContentService($records->withDeletedTargets(), $profile, $clock, $random, $media, publicLocales: static fn(): array => $languages->public());
         $rows = $pdo->query('SELECT v.id, r.id AS record_id, r.type_id, r.current_revision_id, r.published_revision_id, v.body_json FROM cms_record_revisions v JOIN cms_records r ON r.id = v.record_id ORDER BY v.id LIMIT 5001')->fetchAll(PDO::FETCH_ASSOC);
         if (count($rows) > 5000) {
             throw new UpgradeFailure('profile_upgrade_revision_limit');
@@ -131,7 +135,7 @@ final class UpgradeChecks
                 throw new UpgradeFailure('profile_migration_content_invalid', $where);
             }
             try {
-                $validated = $service->validateCanonical((string) $row['type_id'], $body, $design);
+                $validated = ($live ? $service : $historical)->validateCanonical((string) $row['type_id'], $body, $design);
             } catch (CanonicalContentRejected $error) {
                 // Field identifiers and reasons only: the content itself stays in the database.
                 throw new UpgradeFailure('candidate_revision_invalid', [...$where, 'issues' => $error->issues], $error);

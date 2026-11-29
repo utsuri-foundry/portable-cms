@@ -43,6 +43,16 @@ final readonly class RecordSnapshot
     {
         return $this->workflowState === 'published' && $this->publishedRevisionId !== $this->revisionId;
     }
+
+    /**
+     * An empty archived entry standing in for a record deleted since an older revision pointed at it,
+     * so checking that revision keeps the identity it was saved with. Null for an identity no record could have.
+     */
+    public static function deletedTarget(string $typeId, string $recordId): ?self
+    {
+        return preg_match('/\A[a-f0-9]{32}\z/', $recordId) === 1
+            ? new self($recordId, $typeId, 'archived', str_repeat('0', 32), 1, [], new \DateTimeImmutable('1970-01-01T00:00:00Z')) : null;
+    }
 }
 
 interface RecordRepository

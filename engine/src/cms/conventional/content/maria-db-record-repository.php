@@ -9,10 +9,21 @@ use Throwable;
 
 final class MariaDbRecordRepository implements RecordRepository, RecordBrowser, RecordActivity, PublishedRecordRepository, RecordDeletionRepository, EditingRecordRepository, RecordSlugLookup, RecordDuplicationRepository
 {
+    /** Whether a record deleted since an older revision pointed at it stands in as an empty archived entry. */
+    private bool $deletedTargets = false;
+
     public function __construct(private readonly PDO $pdo)
     {
         $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
+    }
+
+    /** The same records for checking an older revision, whose references may name records deleted since. */
+    public function withDeletedTargets(): self
+    {
+        $lookup = clone $this;
+        $lookup->deletedTargets = true;
+        return $lookup;
     }
 
     public function counts(): array
@@ -186,7 +197,13 @@ WHERE r.type_id = :type_id AND r.id = :record_id
 SQL);
         $statement->execute(['type_id' => $typeId, 'record_id' => $recordId]);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
-        return is_array($row) ? $this->hydrate($row) : null;
+        if (is_array($row) || !$this->deletedTargets) {
+            return is_array($row) ? $this->hydrate($row) : null;
+        }
+        // A record of another type with this identity is a wrong reference, not a deleted one.
+        $other = $this->pdo->prepare('SELECT 1 FROM cms_records WHERE id = :id');
+        $other->execute(['id' => $recordId]);
+        return $other->fetchColumn() === false ? RecordSnapshot::deletedTarget($typeId, $recordId) : null;
     }
 
     /**
