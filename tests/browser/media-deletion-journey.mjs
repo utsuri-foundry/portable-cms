@@ -138,9 +138,9 @@ try {
 	);
 	assert.ok(
 		await evaluate(
-			"document.querySelectorAll('.admin-media-delete__uses a[href^=\"/records/\"]').length > 0",
+			"document.querySelectorAll('.admin-media-delete__uses a[href]').length > 0",
 		),
-		"the file that stays names its pages",
+		"the file that stays names its pages or Website settings, as links",
 	);
 	await command("Emulation.setDeviceMetricsOverride", {
 		width: 360,
