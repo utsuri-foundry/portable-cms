@@ -5,6 +5,26 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.15.8
+
+- Media that nothing uses can be deleted from its page or by selection in the
+  library, after one confirmation. Used media lists its pages and Website
+  settings as links instead. Copies inside published releases stay, so rollback
+  still works.
+- The records list's row menu archives, brings back to draft and, for archived
+  entries, deletes. Deleting removes the entry's own unused files; files used
+  elsewhere stay, images owned by the website and videos by the record that
+  uses them. Pages pointing to the entry are named with links. The open menu
+  sits below its row, and filter tabs keep whole labels on one line.
+- Changing a record's status is one choice and one button, without a
+  confirmation tick.
+- Restore accepts older revisions that name files or records deleted since.
+- Catalan administration: the media library is "Mediateca", buttons and actions
+  use the infinitive, "web" replaces "lloc web", a video's still is "Fotograma
+  inicial" and the focal point "Punt focal". Spanish follows for Mediateca,
+  Fotograma inicial, Punto focal and "Listo para publicar". The accepted video
+  upload message uses a plural in every language.
+
 ## 0.15.7
 
 - Every reference to an administration file carries one `?v=` version:
