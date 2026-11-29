@@ -12,7 +12,7 @@ return [
     'video.upload_label' => 'Subir imágenes o vídeos preparados',
     'video.upload_help' => 'JPEG, PNG, WebP, MP4 (H.264), WebM (VP8/VP9). Imágenes hasta 40 MiB; vídeos con subida reanudable hasta {limit} MiB. Sin JavaScript, hasta {native} MiB por archivo (también según el tamaño total del formulario). Vídeos de hasta 4096 píxeles, 8,8 megapíxeles y dos horas. Sube el fotograma inicial aparte.',
     'video.upload_submit' => 'Subir archivos seleccionados',
-    'video.accepted' => '{count} archivo(s) aceptado(s). La preparación continúa en segundo plano.',
+    'video.accepted' => '{count, plural, one {# archivo aceptado} other {# archivos aceptados}}. La preparación continúa en segundo plano.',
     'video.qualification_required' => 'Este servidor no está cualificado para tráileres mayores. El límite indicado se aplica antes de subir.',
     'video.upload_too_large' => 'El archivo supera el límite de {limit} MiB.',
     'video.completion_timeout' => 'El ensamblaje superó el tiempo del servidor. Reintenta completarlo; se conservan las partes subidas.',

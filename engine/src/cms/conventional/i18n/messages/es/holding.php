@@ -41,7 +41,7 @@ return [
     'holding.mode.coming_soon' => 'La página Próximamente',
     'holding.mode.coming_soon_help' => 'una página con el mensaje de abajo; las páginas del sitio siguen siendo privadas',
     'holding.mode.live' => 'El sitio',
-    'holding.mode.live_help' => 'todas las páginas marcadas como listas',
+    'holding.mode.live_help' => 'todas las páginas listas para publicar',
     'holding.message' => 'Mensaje',
     'holding.message_help' => 'Lo que leen los visitantes en la página Próximamente.',
     'holding.contact' => 'Contacto',

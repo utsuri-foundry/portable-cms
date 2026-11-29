@@ -12,7 +12,7 @@ return [
     'video.upload_label' => 'Upload images or prepared videos',
     'video.upload_help' => 'JPEG, PNG, WebP, MP4 (H.264), WebM (VP8/VP9). Images up to 40 MiB; resumable videos up to {limit} MiB. Without JavaScript, up to {native} MiB per file (also subject to the total form size). Videos up to 4096 pixels, 8.8 megapixels and two hours. Upload a separate poster image.',
     'video.upload_submit' => 'Upload selected files',
-    'video.accepted' => '{count} file(s) accepted. Preparation continues in the background.',
+    'video.accepted' => '{count, plural, one {# file accepted} other {# files accepted}}. Preparation continues in the background.',
     'video.qualification_required' => 'This host has not qualified for larger trailers. The displayed limit applies before uploading.',
     'video.upload_too_large' => 'The file exceeds the {limit} MiB limit.',
     'video.completion_timeout' => 'Assembly exceeded the host time budget. Retry completion; uploaded parts are retained.',

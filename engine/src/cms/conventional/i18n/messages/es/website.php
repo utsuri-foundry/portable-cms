@@ -104,7 +104,7 @@ return [
     'media.usage.help' => 'Las páginas que usan este archivo ahora. Las vistas previas ya hechas y lo que ya está publicado conservan el archivo con el que se hicieron.',
     'media.usage.empty' => 'Todavía no lo usa ninguna página.',
     'media.usage.item' => '{type} · {field}',
-    'media.usage.ready_only' => '{type} · {field} · versión lista',
+    'media.usage.ready_only' => '{type} · {field} · versión lista para publicar',
     'media.usage.website' => 'Configuración del sitio web',
     'media.replace_help' => 'Para sustituirlo, sube el archivo nuevo y elige Sustituir en cada página que lo usa.',
     'media.choose' => 'Seleccionar {name}',

@@ -6,7 +6,7 @@ return [
     'share.title' => 'Compartir',
     'share.links' => 'Enlaces compartidos',
     'share.what' => 'Qué muestra el enlace',
-    'share.what_help' => 'Esta vista previa queda tal como está ahora. La más reciente cambia cada vez que hay una nueva lista, borradores incluidos.',
+    'share.what_help' => 'Esta vista previa queda tal como está ahora. La más reciente cambia cada vez que se prepara una nueva, borradores incluidos.',
     'share.kind.preview' => 'Esta vista previa',
     'share.kind.newest' => 'Siempre la vista previa más reciente',
     'share.how_long' => 'Durante cuánto tiempo',

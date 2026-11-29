@@ -28,7 +28,7 @@ return [
     'validation.name_pair' => 'Introduce ambos nombres para este idioma o deja los dos vacíos.',
     'validation.term.limit' => 'Quita una selección antes de crear otro término.',
     'validation.term.label' => 'El término nuevo necesita una etiqueta válida en todos los idiomas.',
-    'validation.layout.image_not_ready' => 'Elige una imagen lista de la mediateca',
+    'validation.layout.image_not_ready' => 'Elige una imagen preparada de la mediateca',
     'validation.layout.row_required' => 'Añade al menos una fila a la composición',
     'validation.layout.undo_invalid' => 'La composición que se quiere restaurar no es válida.',
     'validation.rich.locales' => 'Los idiomas del texto enriquecido no son válidos',

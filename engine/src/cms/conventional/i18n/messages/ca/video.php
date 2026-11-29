@@ -12,7 +12,7 @@ return [
     'video.upload_label' => 'Pujar imatges o vídeos preparats',
     'video.upload_help' => 'JPEG, PNG, WebP, MP4 (H.264), WebM (VP8/VP9). Imatges fins a 40 MiB; vídeos amb pujada reprenable fins a {limit} MiB. Sense JavaScript, fins a {native} MiB per fitxer (també segons la mida total del formulari). Vídeos fins a 4096 píxels, 8,8 megapíxels i dues hores. Puja el fotograma inicial a part.',
     'video.upload_submit' => 'Pujar els fitxers seleccionats',
-    'video.accepted' => '{count} fitxer(s) acceptat(s). La preparació continua en segon pla.',
+    'video.accepted' => '{count, plural, one {# fitxer acceptat} other {# fitxers acceptats}}. La preparació continua en segon pla.',
     'video.qualification_required' => 'Aquest servidor no està qualificat per a tràilers més grans. El límit indicat s’aplica abans de pujar.',
     'video.upload_too_large' => 'El fitxer supera el límit de {limit} MiB.',
     'video.completion_timeout' => 'El muntatge ha superat el temps límit del servidor. Torna a completar-lo; es conserven les parts pujades.',

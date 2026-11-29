@@ -55,7 +55,7 @@ return [
     'preview.list.title' => 'Vistas previas',
     'preview.list.lede' => 'Mira el sitio tal como se publicaría.',
     'preview.what' => 'Qué previsualizar',
-    'preview.what.ready' => 'Contenido marcado como listo',
+    'preview.what.ready' => 'Contenido listo para publicar',
     'preview.what.ready_help' => 'Lo que saldría al sitio al publicar.',
     'preview.what.drafts' => 'Todo, borradores incluidos',
     'preview.what.drafts_help' => 'Solo para revisar; no puede publicarse.',

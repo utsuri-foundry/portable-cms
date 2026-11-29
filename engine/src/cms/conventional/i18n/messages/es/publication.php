@@ -16,7 +16,7 @@ return [
     'publication.ready.create_preview' => 'Crear una vista previa',
     'publication.ready.none' => 'Todavía no hay nada listo para publicar.',
     'publication.ready.help_coming_soon' => 'El sitio está en modo Próximamente, así que se publica la página Próximamente. Genera una nueva después de cambiar la configuración.',
-    'publication.ready.help' => 'Un candidato es una vista previa exacta hecha solo con contenido listo. Usa «Previsualizar» para comprobarla antes de publicar.',
+    'publication.ready.help' => 'Un candidato es una vista previa exacta hecha solo con contenido listo para publicar. Usa «Previsualizar» para comprobarla antes de publicar.',
     'publication.ready.title' => 'Listo para publicar',
     'publication.what.coming_soon' => 'Página Próximamente',
     'publication.what.website' => 'Sitio',

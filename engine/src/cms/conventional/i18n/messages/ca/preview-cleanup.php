@@ -18,7 +18,7 @@ return [
     'cleanup.older' => 'Més antigues',
     'cleanup.select_several' => 'Seleccionar-ne diverses',
     'cleanup.previews' => '{count, plural, one {# previsualització} other {# previsualitzacions}}',
-    'cleanup.review_counts' => '{eligible} elegibles · {protected} protegides o absents',
+    'cleanup.review_counts' => 'Es poden suprimir: {eligible} · Protegides o absents: {protected}',
     'cleanup.irreversible' => 'El CMS no permet desfer aquesta acció. No se suprimeixen continguts, originals ni versions públiques.',
     'cleanup.share_warning' => 'Hi ha {count} enllaços de revisió actius associats a la selecció. Els de les previsualitzacions suprimides deixaran de funcionar; no es poden retirar còpies ja vistes.',
     'cleanup.confirm' => 'Confirmar la supressió',
