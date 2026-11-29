@@ -111,7 +111,19 @@ $tests['answered requests wake the media work their host can do and nothing else
     foreach ([$fpm, $shared] as $host) {
         $plan = RequestWake::plan(mediaWakeConfiguration('cron_only'), $wake, $accepted, true, $host);
         assertSameValue([false, false], [$plan->afterResponse(), $plan->mediaInRequest], 'cron_only wakes nothing in web requests');
+        assertSameValue(false, $plan->answersBacklog, 'and its pages never ask what remains');
+        assertSameValue(true, RequestWake::plan($post, $wake, $accepted, false, $host)->answersBacklog, 'the page\'s wake answers what remains, before or after the work');
+        assertSameValue(false, RequestWake::plan($post, new Request('POST', '/jobs/wake'), $accepted, false, $host)->answersBacklog, 'the overview\'s wake answers with a page');
+        assertSameValue(false, RequestWake::plan($post, $wake, new Response(403), false, $host)->answersBacklog, 'a refused wake answers nothing more');
+        assertSameValue(false, RequestWake::plan($post, $complete, $accepted, true, $host)->answersBacklog, 'nor does an upload completion');
     }
+    $refused = Response::json(['error' => 'request_rejected'], 403);
+    assertSameValue($refused, RequestWake::plan($post, $wake, $refused, false, $shared)->beforeResponse($post, $refused), 'a request that wakes nothing keeps its answer');
+};
+
+$tests['the page\'s wake answers what it prepared and every job that remains'] = static function (): void {
+    assertSameValue('{"accepted":true,"prepared":4,"remaining":3}', RequestWake::answer(4, ['queued' => 2, 'running' => 1]), 'queued work, widths a claim would queue and leased jobs all remain');
+    assertSameValue('{"accepted":true,"prepared":0,"remaining":0}', RequestWake::answer(0, ['queued' => 0, 'running' => 0]), 'nothing remains, so the page stops asking');
 };
 
 $tests['the compatibility report says how uploads will be prepared on this PHP'] = static function (): void {

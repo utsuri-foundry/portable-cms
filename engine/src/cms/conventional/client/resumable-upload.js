@@ -6,6 +6,8 @@ const STORAGE_PREFIX = "utsuri-portable-cms:media-upload:";
 const JOB_POLL_ATTEMPTS = 90;
 /** As long as the server's estimate expects a page to ask for preparation (MediaPreparation::WAKE_SECONDS). */
 const WAKE_MILLISECONDS = 120000;
+/** When this tab last uploaded, so the page that follows keeps asking until no media work remains. */
+const UPLOADED_KEY = "utsuri-portable-cms:media-uploaded";
 
 export function uploadFileMaximum(file, limits) {
 	const video =
@@ -322,9 +324,10 @@ export function showPreparation(row, item) {
 }
 
 /**
- * On a host that cannot prepare files after its response, asks it to prepare waiting files now: it
- * answers once it has, within its limits. Resolves whether it accepted; a refusal or a dropped
- * connection leaves the files to the scheduled worker.
+ * Asks the server to prepare waiting media. A host that cannot prepare after its response answers
+ * once it has, within its limits; one that can answers at once and prepares after. Resolves how
+ * many jobs it prepared and how many remain, or null when it refused or the connection dropped:
+ * the scheduled worker prepares the rest.
  */
 export function wakePreparation(csrf, request = fetch) {
 	return request("/api/jobs/wake", {
@@ -333,8 +336,18 @@ export function wakePreparation(csrf, request = fetch) {
 		// The request survives the page sending the form that keeps the uploaded files.
 		keepalive: true,
 	}).then(
-		(response) => response.ok,
-		() => false,
+		async (response) => {
+			if (!response.ok) return null;
+			let value = {};
+			try {
+				value = await response.json();
+			} catch {
+				/* An answer without counts leaves nothing more to ask for. */
+			}
+			const count = (number) => (Number.isInteger(number) && number > 0 ? number : 0);
+			return { prepared: count(value?.prepared), remaining: count(value?.remaining) };
+		},
+		() => null,
 	);
 }
 
@@ -344,7 +357,37 @@ function pageWake(root) {
 	return panel ? () => wakePreparation(panel.dataset.csrfToken) : null;
 }
 
-/** Rows of files still being prepared ask where they stand until each is ready or failed. */
+/** Remembers an upload, or forgets it once nothing more is asked for; a private window may refuse either. */
+function rememberUpload(time, storage = null) {
+	try {
+		const session = storage ?? globalThis.sessionStorage;
+		if (time === null) session?.removeItem(UPLOADED_KEY);
+		else session?.setItem(UPLOADED_KEY, String(time));
+	} catch {
+		/* The page then asks only while its own files are being prepared. */
+	}
+}
+
+/** When this tab uploaded, if within the time pages ask for preparation. */
+function recentUpload(time, storage = null) {
+	try {
+		const uploaded = Number(
+			(storage ?? globalThis.sessionStorage)?.getItem(UPLOADED_KEY),
+		);
+		return uploaded > 0 && uploaded <= time && time - uploaded < WAKE_MILLISECONDS
+			? uploaded
+			: null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Rows of files still being prepared ask where they stand until each is ready or failed. Where the
+ * server prepares when asked, the page asks before each check, and after an upload until no media
+ * work remains (an image's extra widths come after the image), for two minutes and until a
+ * request fails.
+ */
 export function watchPreparation(
 	root,
 	{
@@ -352,17 +395,27 @@ export function watchPreparation(
 		schedule = setTimeout,
 		wake = pageWake(root),
 		now = Date.now,
+		storage = null,
 	} = {},
 ) {
 	const waiting = () => [...root.querySelectorAll("[data-media-pending]")];
 	let poll = 3;
-	const started = now();
+	const uploaded = wake === null ? null : recentUpload(now(), storage);
+	const started = uploaded ?? now();
 	let waking = wake !== null;
+	let remaining = uploaded !== null;
+	let prepared = false;
 	const check = async () => {
-		const rows = waiting();
-		if (rows.length === 0) return;
+		if (waiting().length === 0 && !remaining) return;
 		// Ask for preparation before asking where files stand, until it fails or the server stops expecting it.
-		if (waking) waking = now() - started < WAKE_MILLISECONDS && (await wake());
+		if (waking) {
+			const answer = now() - started < WAKE_MILLISECONDS ? await wake() : null;
+			waking = answer !== null;
+			remaining = waking && answer.remaining > 0;
+			prepared = waking && answer.prepared > 0;
+			if (!remaining) rememberUpload(null, storage);
+		}
+		const rows = waiting();
 		const ids = [...new Set(rows.map((row) => row.dataset.mediaPending))];
 		// One request asks about twelve files at most.
 		for (let start = 0; start < ids.length; start += 12) {
@@ -380,9 +433,11 @@ export function watchPreparation(
 				/* The next check asks again. */
 			}
 		}
-		if (waiting().length > 0) schedule(check, poll * 1000);
+		const pending = waiting().length > 0;
+		// A request that prepared work before answering asks again at once for what remains.
+		if (pending || remaining) schedule(check, !pending && prepared ? 0 : poll * 1000);
 	};
-	if (waiting().length > 0) schedule(check, waking ? 0 : poll * 1000);
+	if (waiting().length > 0 || remaining) schedule(check, waking ? 0 : poll * 1000);
 	return check;
 }
 
@@ -546,8 +601,10 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 						if (rows) rows[index].progress.value = value;
 						else progress.value = value;
 					});
-					// The server prepares it when asked, while the next file uploads.
-					if (panel.hasAttribute("data-media-wake"))
+					// The page that follows asks until no media work remains.
+					if (panel.dataset.mediaWake) rememberUpload(Date.now());
+					// A host that prepares when asked does it while the next file uploads; the other already does.
+					if (panel.dataset.mediaWake === "in_request")
 						void wakePreparation(panel.dataset.csrfToken);
 					if (!panel.dataset.uploadField) await descriptions.add(completed.media);
 					mediaByJob.set(completed.job.id, completed.media.id);
@@ -586,7 +643,9 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 				? t.plural("upload.prepared", files.length)
 				: t.plural("upload.pending", files.length);
 			input.value = "";
-			submitUploadSelection(panel, sessions);
+			// Without a round trip to a page that asks, this page asks for what remains.
+			if (!submitUploadSelection(panel, sessions) && panel.dataset.mediaWake)
+				watchPreparation(document);
 		} catch (error) {
 			// A dropped connection is a TypeError in the browser's own words; the server explains the rest.
 			const reason =

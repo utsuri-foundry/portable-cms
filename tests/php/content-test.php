@@ -209,6 +209,11 @@ final class ContentTestMediaJobs implements MediaJobRepository
         $jobId = array_key_last($this->uploads->jobs);
         return is_string($jobId) ? $this->publicStatus($jobId) : null;
     }
+
+    public function backlog(DateTimeImmutable $now): array
+    {
+        throw new LogicException('not used by HTTP test');
+    }
 }
 
 final class MemoryRecordRepository implements RecordRepository, \Utsuri\PortableCms\Conventional\Content\RecordBrowser, \Utsuri\PortableCms\Conventional\Content\PublishedRecordRepository, \Utsuri\PortableCms\Conventional\Content\RecordSlugLookup, \Utsuri\PortableCms\Conventional\Content\RecordDuplicationRepository, \Utsuri\PortableCms\Conventional\Content\RecordDeletionRepository

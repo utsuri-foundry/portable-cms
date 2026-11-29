@@ -151,6 +151,12 @@ final class MediaJobRunner
         }
     }
 
+    /** @return array{queued: int, running: int} Media work not yet done, as MediaJobRepository::backlog counts it. */
+    public function backlog(): array
+    {
+        return $this->repository->backlog($this->clock->now());
+    }
+
     /** @return list<MediaRunResult> */
     public function runBounded(string $workerId, int $maximumJobs, int $maximumSeconds): array
     {

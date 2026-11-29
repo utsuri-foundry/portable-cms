@@ -89,6 +89,14 @@ queued when the next job is claimed, and a batch or a video's first-frame poster
 queues several files. Earlier releases ran one job, so the widths, and the second
 file of a batch, waited for the next Cron pass.
 
+When that budget ends with work left, a batch of large images for example, the
+record page asks for the rest: after an upload it sends `POST /api/jobs/wake`
+every three seconds while the answer says media work remains, for at most two
+minutes after the upload and until a request fails. The answer comes before the
+work, so it counts what that work starts on. A wake that finds a job being
+prepared leaves the work to the request or Cron pass preparing it, so one page
+never runs several budgets at once.
+
 ### Requests that prepare media before answering
 
 Some shared hosts cannot finish a response and keep working: PHP runs as CGI or
@@ -99,8 +107,12 @@ before it answers:
 - After each upload completes, the record page asks with `POST /api/jobs/wake`
   (session cookie and `X-CSRF-Token`, editors only, `keepalive` so it survives the
   form round trip). The upload itself answers at once.
-- While a field shows files being prepared, the page asks again before each
-  status check, for at most two minutes and until a request fails.
+- While a field shows files being prepared, and after an upload until no media
+  work remains, the page asks again: at once when the last request prepared
+  something, otherwise before each three-second status check. It stops two
+  minutes after the upload or when a request fails. An image's extra widths are
+  queued after the image is ready, so the page keeps asking after its own files
+  look ready.
 - `POST /jobs/wake` from the overview, and native uploads without scripts
   (record, field, library and website uploads), prepare before their page.
 
@@ -114,6 +126,13 @@ and leaves its lease to expire. The request ignores a closed connection, so a
 browser that leaves does not interrupt a job. Concurrent requests claim different
 jobs through the atomic lease. Anything left queued is prepared by the next
 request or by Cron.
+
+`POST /api/jobs/wake` answers `{"accepted":true,"prepared":4,"remaining":12}`:
+the jobs this request prepared, and the media jobs that remain. The remaining
+count includes jobs a claim may take now, the image widths the next claim would
+queue, and jobs another request or Cron is preparing. It leaves out jobs waiting
+for a later retry. Hosts that only prepare on schedule answer `{"accepted":true}`,
+and their pages do not ask.
 
 The installation decides once per request which mode applies (`MediaWake`): after
 the response, before answering, or scheduled. Before answering needs no

@@ -67,7 +67,7 @@ try {
     }
     // The built-in server cannot answer first and work after, like hosts without fastcgi_finish_request.
     $wake = RequestWake::plan($configuration, $request ?? null, $response, isset($request) && $application->queuedMedia());
-    $wake->beforeResponse($configuration);
+    $response = $wake->beforeResponse($configuration, $response);
     $response->send();
 } catch (Throwable) {
     $correlationId = bin2hex(random_bytes(12));

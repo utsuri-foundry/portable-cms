@@ -233,6 +233,10 @@ try {
 		0,
 		"the description cards below do not repeat it",
 	);
+	// The descriptions island hides the Save button once it mounts after the reload.
+	await ready(
+		"document.querySelector('#field-gallery [data-upload-descriptions] button[type=submit]')?.checkVisibility() === false",
+	);
 	assert.equal(
 		await evaluate(
 			"document.querySelector('#field-gallery [data-upload-descriptions] button[type=submit]').checkVisibility()",
@@ -445,6 +449,23 @@ try {
 	await ready(
 		`document.querySelector('[name=_revision]')?.value!==${JSON.stringify(revision)} && document.readyState==='complete'`,
 	);
+	// Work still queued, as before Cron passes: three library images, each with its 480 and 1600 pixel
+	// widths. With the upload below and its widths, more than the requests the page makes for its own
+	// row prepare.
+	await command("Emulation.setScriptExecutionDisabled", { value: false });
+	assert.equal(
+		await evaluate(`(async()=>{
+			const form=new FormData();form.append('_csrf',document.querySelector('[name=_csrf]').value);form.append('owner','website');
+			for (const colour of ['#6f806a','#806a6f','#6a6f80']) {
+				const canvas=document.createElement('canvas');canvas.width=1700;canvas.height=1100;
+				const context=canvas.getContext('2d');context.fillStyle=colour;context.fillRect(0,0,1700,1100);
+				form.append('images[]',await new Promise((resolve)=>canvas.toBlob(resolve,'image/png')),'Queued.png');
+			}
+			return (await fetch('/media/upload',{method:'POST',body:form})).ok;
+		})()`),
+		true,
+		"library uploads wait for preparation",
+	);
 	// A host without post-response work prepares an upload when the page asks, before it answers.
 	const config = process.env.CMS_BROWSER_WORKER_CONFIG;
 	const scheduledConfig = readFileSync(config, "utf8");
@@ -484,6 +505,23 @@ try {
 			`!document.querySelector('#field-gallery [data-media-pending]') && document.querySelectorAll('#field-gallery .admin-selections img.admin-thumbnail').length>=${known.length + 1}`,
 			20000,
 		);
+		// The page keeps asking after its own row is ready, until no media work (the extra widths) remains.
+		await ready(
+			"sessionStorage.getItem('utsuri-portable-cms:media-uploaded')===null",
+			30000,
+		);
+		assert.equal(
+			await evaluate(
+				"fetch('/api/jobs/wake',{method:'POST',headers:{Accept:'application/json','X-CSRF-Token':document.querySelector('[data-media-wake]').dataset.csrfToken}}).then(r=>r.text())",
+			),
+			'{"accepted":true,"prepared":0,"remaining":0}',
+			"nothing is left to prepare once the page stops asking",
+		);
+		assert.doesNotMatch(
+			await evaluate("fetch('/').then(r=>r.text())"),
+			/The latest upload is (queued|processing)/,
+			"so the overview says nothing waits",
+		);
 		assert.deepEqual(browserErrors, [], "asking for preparation has no browser errors");
 		const added = (await ids()).find((id) => !known.includes(id));
 		await ready(
@@ -499,7 +537,7 @@ try {
 		writeFileSync(config, scheduledConfig);
 	}
 	console.log(
-		"PASS edited-field uploads: interrupted enhanced batch/resume, ordered native additions, preserved unsaved form/revision, one-activation library pick and undo, upload rows, preparation and failure states, preparation on request without the worker, library retention and 360px no-script use.",
+		"PASS edited-field uploads: interrupted enhanced batch/resume, ordered native additions, preserved unsaved form/revision, one-activation library pick and undo, upload rows, preparation and failure states, preparation on request until nothing remains without the worker, library retention and 360px no-script use.",
 	);
 } catch (error) {
 	process.stderr.write(
