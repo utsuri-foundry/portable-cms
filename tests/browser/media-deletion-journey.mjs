@@ -115,8 +115,13 @@ try {
 
 	// Several at once: a review says what goes and what stays, then one button.
 	await navigate("/media", ".admin-media-grid");
+	// The first page holds the new file; pick a file on it that a page uses (earlier journeys add many).
+	const onPage = await evaluate(
+		`(async () => { for (const box of document.querySelectorAll('[name="media_ids[]"]')) { const html = await fetch('/media/' + box.value).then((r) => r.text()); if (new DOMParser().parseFromString(html, 'text/html').querySelector('.admin-media-usage .admin-list a')) return box.value; } return null; })()`,
+	);
+	assert.ok(onPage, "the first library page has a used file");
 	await submit(
-		`(() => { for (const id of ${JSON.stringify([added[1].split("/").pop(), used])}) document.querySelector('[name="media_ids[]"][value="'+id+'"]').checked=true; document.querySelector('button[formaction="/media/delete"]').click(); })()`,
+		`(() => { for (const id of ${JSON.stringify([added[1].split("/").pop(), onPage])}) document.querySelector('[name="media_ids[]"][value="'+id+'"]').checked=true; document.querySelector('button[formaction="/media/delete"]').click(); })()`,
 		"location.pathname==='/media/delete' && document.querySelector('h1')",
 	);
 	assert.equal(
@@ -164,7 +169,7 @@ try {
 		"1 file deleted.",
 	);
 	assert.equal(
-		await evaluate(`fetch('/media/${used}').then(r=>r.status)`),
+		await evaluate(`fetch('/media/${onPage}').then(r=>r.status)`),
 		200,
 		"the used file is still there",
 	);
