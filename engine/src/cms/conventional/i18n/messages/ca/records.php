@@ -24,7 +24,7 @@ return [
     'records.archive' => 'Arxivar',
     'records.delete' => 'Suprimir',
     'records.done.draft' => 'Ha tornat a esborrany.',
-    'records.done.archived' => 'Arxivat. Per recuperar-lo, tria «Torna a esborrany» al seu menú.',
+    'records.done.archived' => 'Arxivat. Per recuperar-lo, tria «Tornar a esborrany» al seu menú.',
     'records.done.deleted' => 'Suprimit.',
     'records.copy_title' => '{title} (còpia)',
     'records.search.label' => 'Cercar {plural}',

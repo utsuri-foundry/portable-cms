@@ -45,7 +45,7 @@ return [
     'picker.choose_field' => 'Triar {field}',
     'picker.add_field' => 'Afegir {field}',
     'picker.add_media' => 'Afegir imatges',
-    'picker.choose_image' => 'Tria una imatge',
+    'picker.choose_image' => 'Triar una imatge',
     'picker.image_details' => 'Detalls de la imatge',
     'picker.find' => 'Cercar per nom o etiqueta',
     'picker.search' => 'Cercar',

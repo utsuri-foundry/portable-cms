@@ -5,7 +5,7 @@ declare(strict_types=1);
 return [
     'vimeo.url' => 'Dirección de Vimeo',
     'vimeo.title' => 'Título del vídeo',
-    'vimeo.choose_poster' => 'Elige una imagen de póster',
+    'vimeo.choose_poster' => 'Elegir una imagen de póster',
     'vimeo.change_poster' => 'Cambiar la imagen de póster',
     'vimeo.no_poster' => 'Sin imagen de póster',
     'vimeo.open' => 'Abrir en Vimeo',

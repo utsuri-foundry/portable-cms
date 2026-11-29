@@ -93,7 +93,7 @@ return [
     'composition.image_link' => 'Enllaç a un registre',
     'composition.no_link' => 'Sense enllaç',
     'composition.image_caption' => 'Peu d’imatge · {locale}',
-    'composition.find_link_targets' => 'Cerca destinacions dels enllaços',
+    'composition.find_link_targets' => 'Cercar destinacions dels enllaços',
     'composition.linked' => 'Amb enllaç',
     'composition.link_invalid' => 'Tria un tipus de registre permès per a aquest enllaç.',
     'composition.link_unavailable' => 'La destinació de la imatge falta o no està publicada.',

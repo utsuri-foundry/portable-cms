@@ -16,7 +16,7 @@ return [
     'ai.check' => 'Consultar sugerencias',
     'ai.cancel' => 'Cancelar solicitud',
     'ai.insert_into' => 'Insertar en',
-    'ai.choose_field' => 'Elige un campo',
+    'ai.choose_field' => 'Elegir un campo',
     'ai.purpose.description' => 'Descripción de la imagen',
     'ai.purpose.caption' => 'Pie de foto',
     'ai.purpose.alt' => 'Texto alternativo contextual',

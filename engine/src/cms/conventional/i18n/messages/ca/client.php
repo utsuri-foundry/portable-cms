@@ -79,7 +79,7 @@ return [
     'client.live.missing' => 'Per actualitzar la previsualització, cal omplir {fields}.',
     'client.live.needed' => 'Necessari per a la previsualització',
     'client.live.unavailable' => 'No s’ha pogut actualitzar la previsualització. Torna-ho a provar.',
-    'client.live.slow' => 'Aquesta pàgina triga a mostrar-se. Fes servir «Actualitza la previsualització» després dels canvis.',
+    'client.live.slow' => 'Aquesta pàgina triga a mostrar-se. Fes servir «Actualitzar la previsualització» després dels canvis.',
     'client.live.home_instead' => 'Aquest element no té pàgina pròpia; es mostra la pàgina d’inici.',
     'client.live.left_missing' => 'No es mostren fins que s’omplin els seus camps obligatoris: {records}.',
     'client.live.left_invalid' => 'No es mostren perquè cal revisar-hi alguna cosa: {records}.',

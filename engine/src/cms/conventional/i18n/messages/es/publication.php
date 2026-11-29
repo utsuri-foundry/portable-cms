@@ -12,7 +12,7 @@ return [
     'publication.scheduled.title' => 'Programadas',
     'publication.older' => '{count, plural, one {# versión anterior} other {# versiones anteriores}}',
     'publication.candidate' => '{what} · {time}',
-    'publication.choose' => 'Elige qué publicar',
+    'publication.choose' => 'Elegir qué publicar',
     'publication.ready.create_preview' => 'Crear una vista previa',
     'publication.ready.none' => 'Todavía no hay nada listo para publicar.',
     'publication.ready.help_coming_soon' => 'El sitio está en modo Próximamente, así que se publica la página Próximamente. Genera una nueva después de cambiar la configuración.',

@@ -10,7 +10,7 @@ return [
     'branding.dark_logo' => 'Logotip per al mode fosc',
     'branding.dark_help' => 'Es mostra en lloc del logotip quan l’administració és en mode fosc. Sense ell, el logotip manté un fons clar.',
     'branding.none' => 'Cap',
-    'branding.choose' => 'Tria una altra imatge',
+    'branding.choose' => 'Triar una altra imatge',
     'branding.empty' => 'Encara no hi ha cap imatge preparada de com a màxim 960 × 960 píxels a la mediateca.',
     'branding.unavailable' => 'La mediateca no està disponible. Es conserva la selecció desada.',
     'branding.error.administration_logo_invalid' => 'Tria els logotips de la mediateca.',

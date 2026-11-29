@@ -8,7 +8,7 @@ return [
     'media.focal.numbers' => 'En números',
     'media.focal.horizontal' => 'Desde la izquierda (%)',
     'media.focal.vertical' => 'Desde arriba (%)',
-    'media.focal.pick' => 'Elige el punto importante de la imagen',
+    'media.focal.pick' => 'Elegir el punto importante de la imagen',
     'media.focal.result' => 'Lo que conserva un recorte cuadrado',
     'media.focal.reset' => 'Restablecer el centro al guardar',
     'media.focal.invalid' => 'Introduce porcentajes enteros de 0 a 100.',
