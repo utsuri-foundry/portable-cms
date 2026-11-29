@@ -339,16 +339,10 @@ button, .admin-button { justify-self: start; }
 .admin-table__menu > summary { position: relative; z-index: 1; display: grid; width: 2rem; height: var(--admin-control-small); place-items: center; border-radius: var(--admin-radius-small); color: var(--admin-muted); cursor: pointer; list-style: none; }
 .admin-table__menu > summary::-webkit-details-marker { display: none; }
 .admin-table__menu > summary:hover, .admin-table__menu[open] > summary { background: var(--admin-panel-muted); color: var(--admin-text); }
-/* The open menu drops below its row (the row is its containing block) as one small panel, over the rows that follow and never over its own. */
-.admin-table__actions { position: absolute; z-index: 2; top: calc(100% + 0.125rem); right: var(--admin-space-2); display: grid; gap: 2px; min-width: 10rem; margin: 0; padding: 0.25rem; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-small); background: var(--admin-panel); box-shadow: var(--admin-shadow); }
-.admin-table__actions form { margin: 0; }
-.admin-table__actions :is(button, .admin-button) { width: 100%; justify-content: flex-start; border-color: transparent; background: transparent; box-shadow: none; text-align: left; white-space: nowrap; }
-.admin-table__actions :is(button, .admin-button):hover { background: var(--admin-panel-muted); }
+.admin-table__actions { position: absolute; z-index: 2; top: 100%; right: 0.5rem; display: grid; gap: 2px; min-width: 10rem; padding: 0.25rem; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-small); background: var(--admin-panel); box-shadow: var(--admin-shadow); }
+.admin-table__actions :is(button, a) { width: 100%; justify-content: start; border-color: transparent; background: none; white-space: nowrap; }
 .admin-table-wrap:has([data-row-menu][open]) { overflow: visible; }
-.admin-media-delete__heading { margin: var(--admin-space-5) 0 var(--admin-space-2); font-size: var(--admin-text-md); }
-.admin-media-delete__uses { overflow-wrap: anywhere; font-size: var(--admin-text-sm); }
-.admin-media-delete__file { min-width: 0; }
-.admin-media-delete__file .admin-table__title { overflow-wrap: anywhere; }
+.admin-media-delete__uses, .admin-media-delete__file a { overflow-wrap: anywhere; }
 .admin-empty { display: grid; justify-items: center; gap: var(--admin-space-2); padding: var(--admin-space-7) var(--admin-space-5); text-align: center; }
 .admin-empty > * { margin: 0; }
 .admin-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: var(--admin-space-2); color: var(--admin-muted); font-size: var(--admin-text-sm); }

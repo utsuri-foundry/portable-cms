@@ -53,7 +53,7 @@ final class RecordDeletionPage
             $deleted .= $item === null ? '' : MediaDeletionView::fileRow($item);
         }
         if ($deleted !== '') {
-            $body .= '<h2 class="admin-media-delete__heading">' . $t->html('record_delete.files_deleted', ['count' => count($plan->deletes)]) . '</h2><ul class="admin-list">' . $deleted . '</ul>';
+            $body .= '<h2>' . $t->html('record_delete.files_deleted', ['count' => count($plan->deletes)]) . '</h2><ul class="admin-list">' . $deleted . '</ul>';
         }
         $kept = '';
         foreach ($plan->keeps as $id => $uses) {
@@ -61,7 +61,7 @@ final class RecordDeletionPage
             $kept .= $item === null ? '' : MediaDeletionView::fileRow($item, MediaDeletionView::useLine($uses, $profile, $content, $t));
         }
         if ($kept !== '') {
-            $body .= '<h2 class="admin-media-delete__heading">' . $t->html('record_delete.files_kept', ['count' => count($plan->keeps)]) . '</h2><ul class="admin-list">' . $kept . '</ul>';
+            $body .= '<h2>' . $t->html('record_delete.files_kept', ['count' => count($plan->keeps)]) . '</h2><ul class="admin-list">' . $kept . '</ul>';
         }
         if ($plan->uploads > 0) {
             $body .= '<p class="admin-meta">' . $t->html('record_delete.uploads', ['count' => $plan->uploads]) . '</p>';

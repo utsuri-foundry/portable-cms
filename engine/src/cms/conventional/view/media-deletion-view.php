@@ -129,7 +129,7 @@ final class MediaDeletionView
             $body .= '<p>' . $t->html('media.delete.review_lede', ['count' => $count]) . '</p><ul class="admin-list">' . $going . '</ul>';
         }
         if ($staying !== '') {
-            $body .= '<h2 class="admin-media-delete__heading">' . $t->html('media.delete.staying', ['count' => count($items) - $count]) . '</h2><ul class="admin-list">' . $staying . '</ul>';
+            $body .= '<h2>' . $t->html('media.delete.staying', ['count' => count($items) - $count]) . '</h2><ul class="admin-list">' . $staying . '</ul>';
         }
         $body .= '<form method="post" action="/media/delete"><input type="hidden" name="_csrf" value="' . Html::attribute($csrf) . '"><input type="hidden" name="_confirmed" value="1">' . $hidden
             . '<div class="admin-actions">' . ($going === '' ? '' : '<button type="submit" class="admin-button--danger">' . $t->html('media.delete.submit_count', ['count' => $count]) . '</button>')
