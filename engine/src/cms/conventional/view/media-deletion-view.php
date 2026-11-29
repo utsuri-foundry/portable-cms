@@ -64,7 +64,7 @@ final class MediaDeletionView
                     $field = $candidate->label;
                 }
             }
-            $parts[] = ['<a href="' . Html::url('/records/' . $record->typeId . '/' . $record->id) . '">' . Html::text(RecordLabels::label($record, $profile)) . '</a>',
+            $parts[] = ['<a href="' . Html::url('/records/' . $record->typeId . '/' . $record->id) . '">' . Html::text($type->kind === 'singleton' ? $type->label : RecordLabels::label($record, $profile)) . '</a>',
                 $t->html($use->readyOnly ? 'media.usage.ready_only' : 'media.usage.item', ['type' => $type->singularLabel, 'field' => $field])];
         }
         return $parts;
@@ -73,7 +73,7 @@ final class MediaDeletionView
     /** A file as one row: thumbnail and name, linked to its page, with an optional line beneath. */
     public static function fileRow(LibraryMedia $media, string $detail = ''): string
     {
-        return '<li class="admin-list__item"><div class="admin-table__record">' . str_replace('class="admin-thumbnail', 'class="admin-thumbnail--small admin-thumbnail', ReferenceControls::thumbnail($media))
+        return '<li class="admin-list__item"><div class="admin-table__record admin-media-delete__file">' . str_replace('class="admin-thumbnail', 'class="admin-thumbnail--small admin-thumbnail', ReferenceControls::thumbnail($media))
             . '<span><a class="admin-table__title" href="' . Html::url('/media/' . $media->id) . '">' . Html::text($media->name) . '</a>' . $detail . '</span></div></li>';
     }
 

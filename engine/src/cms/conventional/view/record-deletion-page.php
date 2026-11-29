@@ -34,7 +34,9 @@ final class RecordDeletionPage
                 $referencing = $profile->type($reference['typeId']);
                 $source = $referencing === null ? null : $content->find($referencing->id, $reference['recordId']);
                 if ($referencing !== null && $source !== null) {
-                    $items .= '<li class="admin-list__item"><a href="' . Html::url('/records/' . $referencing->id . '/' . $source->id) . '">' . Html::text(RecordLabels::label($source, $profile)) . '</a><span class="admin-meta">' . Html::text($referencing->singularLabel) . '</span></li>';
+                    // A single page such as the home page is named by its type; others by their title and type.
+                    $single = $referencing->kind === 'singleton';
+                    $items .= '<li class="admin-list__item"><a href="' . Html::url('/records/' . $referencing->id . '/' . $source->id) . '">' . Html::text($single ? $referencing->label : RecordLabels::label($source, $profile)) . '</a>' . ($single ? '' : '<span class="admin-meta">' . Html::text($referencing->singularLabel) . '</span>') . '</li>';
                 }
             }
             $body .= '<section class="admin-notice admin-notice--warning" role="alert"><p>' . $t->html('record_delete.blocked.references') . '</p></section><ul class="admin-list">' . $items . '</ul>' . $back;

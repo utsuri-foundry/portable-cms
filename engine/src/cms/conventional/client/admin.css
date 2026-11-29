@@ -343,6 +343,8 @@ button, .admin-button { justify-self: start; }
 .admin-table__actions :is(button, .admin-button) { box-shadow: var(--admin-shadow); white-space: nowrap; }
 .admin-media-delete__heading { margin: var(--admin-space-5) 0 var(--admin-space-2); font-size: var(--admin-text-md); }
 .admin-media-delete__uses { overflow-wrap: anywhere; font-size: var(--admin-text-sm); }
+.admin-media-delete__file { min-width: 0; }
+.admin-media-delete__file .admin-table__title { overflow-wrap: anywhere; }
 .admin-empty { display: grid; justify-items: center; gap: var(--admin-space-2); padding: var(--admin-space-7) var(--admin-space-5); text-align: center; }
 .admin-empty > * { margin: 0; }
 .admin-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: var(--admin-space-2); color: var(--admin-muted); font-size: var(--admin-text-sm); }
