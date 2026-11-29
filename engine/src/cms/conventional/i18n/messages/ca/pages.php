@@ -94,5 +94,5 @@ return [
     'error.503.title' => 'El CMS no està disponible temporalment',
     'error.503.help' => 'Es pot tornar a provar d’aquí a uns minuts.',
     'error.default.title' => 'El CMS no ha pogut completar la sol·licitud',
-    'error.default.help' => 'Cal tornar-ho a provar. Si el problema persisteix, cal facilitar la referència següent a l’administrador del lloc.',
+    'error.default.help' => 'Cal tornar-ho a provar. Si el problema persisteix, cal facilitar la referència següent a l’administrador de la web.',
 ];
