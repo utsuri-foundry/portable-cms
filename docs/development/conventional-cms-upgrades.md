@@ -182,7 +182,9 @@ change it restores the backup into the new table set or empty standby and
 verifies an exact row/schema fingerprint (or, in place, closes the CMS), applies
 forward migrations through the existing locked ledger, and maps declared
 content changes there. It validates saved revisions and
-relationships with the authoritative content service, checks the actual CMS
+relationships with the authoritative content service: the current and ready
+versions must find every entry they point to, while an older revision keeps the
+identity of an entry deleted since, as restore reads it. It checks the actual CMS
 login handler, and compiles a private validation artifact when the installation
 has an active public release. It checks all active public bytes, the database
 artifact identity, delivery rules and static-only delivery. It never publishes
@@ -277,11 +279,21 @@ php /private/cms/incoming/private/runtime/tools/conventional-upgrade.php \
 ```
 
 The private journal records preparation, mode, checked candidate, commit point
-and terminal result. A process stop before the pointer switch leaves the old
-bundle serving. In the table set and separate database modes its tables were
-never changed; recovery aborts the preparation and reports the interrupted
-table set (`interruptedTableSet`) or standby. In place, recovery restores the
-verified backup into the serving tables and reopens the CMS. Retry with a fresh
+and terminal result. A refused apply also records `failure`: the step
+(`stage_bundle`, `restore_database`, `migrate_schema`, `migrate_content`,
+`check_candidate`, `check_public_release` or `switch_release`), a stable code,
+the exception class, where the runtime threw it, identifiers that locate the
+cause (such as the record, revision and field a candidate check refused, or a
+database SQLSTATE) and a message only when the engine wrote it in plain words.
+Content, database messages, paths and secrets stay out. The same entry goes to
+the configured private error log as `upgrade_refused`, the command prints it
+with its error code, and the upgrade endpoint answers it beside `error` and
+`reference`, which `conventional-upgrade-client.php` prints. A process stop
+before the pointer switch leaves the old bundle serving. In the table set and
+separate database modes its tables were never changed; recovery aborts the
+preparation and reports the interrupted table set (`interruptedTableSet`) or
+standby. In place, recovery restores the verified backup into the serving
+tables and reopens the CMS. Retry with a fresh
 backup and a new incoming release directory after inspecting the journal. A
 stop after the atomic switch leaves the already checked candidate selected;
 recovery settles its journal and reopens the CMS. Repeated

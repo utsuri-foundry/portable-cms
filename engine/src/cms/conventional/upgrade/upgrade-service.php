@@ -9,6 +9,7 @@ use Utsuri\PortableCms\Conventional\Content\ProfilePackage;
 use Utsuri\PortableCms\Conventional\Database\MigrationRunner;
 use Utsuri\PortableCms\Conventional\Database\TablePrefix;
 use Utsuri\PortableCms\Conventional\HostIo;
+use Utsuri\PortableCms\Conventional\PrivateDiagnosticLog;
 use Utsuri\PortableCms\Conventional\RuntimeConfiguration;
 
 /**
@@ -183,12 +184,14 @@ final class UpgradeService
                 'backupSha256' => hash_file('sha256', $backup . '/backup.json'), 'previous' => $previous, 'report' => $report, 'stage' => $stage,
                 'databaseMode' => $mode, 'tableSet' => $tableSet, 'standbyIdentity' => $staged?->identity()];
             $this->journal($journal);
+            $step = 'stage_bundle';
             try {
                 UpgradeFiles::copy($bundle->root, $stage . '/bundle', UpgradeFiles::inventory($bundle->root));
                 $stagedBundle = UpgradeBundle::load($stage . '/bundle');
                 $candidateConfig['profileRoot'] = $bundle->profile === null ? null : $stage . '/bundle/private/profile';
                 UpgradeFiles::writeJson($stage . '/cms.json', $candidateConfig);
                 if ($staged !== null) {
+                    $step = 'restore_database';
                     $staged->restore($backup . '/database');
                     $this->checkpoint('after-copy');
                 }
@@ -197,18 +200,23 @@ final class UpgradeService
                     $this->maintenance(true);
                 }
                 if ($mode !== null) {
+                    $step = 'migrate_schema';
                     $configuration = RuntimeConfiguration::load($stage . '/cms.json', $this->cmsRoot);
                     // In place, the serving table set's lock is already held by this operation's connection.
                     $migrationConnection = $mode === RuntimeConfiguration::UPGRADE_IN_PLACE ? $this->lockedConnection : $configuration->connect();
                     (new MigrationRunner($migrationConnection ?? throw new UpgradeFailure('upgrade_lock_unavailable')))->apply($stagedBundle->migrations(), $this->now);
+                    $step = 'migrate_content';
                     UpgradeChecks::migrateContent($stagedBundle, $configuration->connect(), $report, $this->now);
                     $this->checkpoint('after-migrate');
                 }
+                $step = 'check_candidate';
                 $configuration = RuntimeConfiguration::load($stage . '/cms.json', $this->cmsRoot);
                 UpgradeChecks::cms($stagedBundle, $configuration, $mode !== null, $stage . '/validation-site');
+                $step = 'check_public_release';
                 if (UpgradeChecks::publicRelease($configuration) !== $saved['publicReleaseSha256']) {
                     throw new UpgradeFailure('active_public_release_changed');
                 }
+                $step = 'switch_release';
                 $candidate = ['releaseId' => $id, 'runtime' => $stage . '/bundle/private/runtime', 'config' => $stage . '/cms.json', 'assets' => $stage . '/bundle/public/assets', 'engineVersion' => $bundle->engineVersion];
                 $journal['candidate'] = $candidate;
                 $journal['candidateConfigSha256'] = hash_file('sha256', $stage . '/cms.json');
@@ -226,6 +234,15 @@ final class UpgradeService
                 // Isolated modes need no compensation: the atomic pointer is still old or already checked/new.
                 if ($this->active()['releaseId'] === $previous['releaseId']) {
                     $journal['errorCode'] = $error instanceof UpgradeFailure ? $error->codeName : 'upgrade_preparation_failed';
+                    // The journal and the private error log name the cause; an interrupted restore keeps it for recovery.
+                    $cause = UpgradeFailureCause::from($error, $step);
+                    $journal['failure'] = $cause->document();
+                    $entry = json_encode(['event' => 'upgrade_refused', 'at' => $this->now->format(DATE_ATOM), 'bundleSha256' => $bundle->checksum, 'databaseMode' => $mode,
+                        'errorCode' => $journal['errorCode'], ...$cause->document()], JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+                    if (is_string($entry)) {
+                        PrivateDiagnosticLog::append($oldConfiguration->errorLog, $entry . "\n");
+                    }
+                    $error = new UpgradeFailure($journal['errorCode'], $error instanceof UpgradeFailure ? $error->context : [], $error, $cause);
                     if ($mode === RuntimeConfiguration::UPGRADE_IN_PLACE) {
                         // A failed restore leaves the marker and this status for recovery to finish.
                         $journal['status'] = 'restoring';

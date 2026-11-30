@@ -5,6 +5,27 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.15.9
+
+- An upgrade no longer refuses an installation where an archived entry was
+  deleted while an older revision of another entry still points at it. The
+  candidate check reads older revisions as restore does: only the current and
+  ready versions must find the entries they point to, and an older revision
+  keeps the identity it was saved with. Installations holding such history need
+  no repair; upgrading to this engine accepts it unchanged.
+- A refused apply says why. The private journal records `failure`: the step, a
+  stable code, the exception class, where the runtime threw it and identifiers
+  that locate the cause, such as the record, revision, version and field a
+  candidate check refused or a database SQLSTATE. Content, database messages,
+  paths and secrets stay out; a message is kept only when the engine wrote it in
+  plain words. The same entry goes to the private error log as
+  `upgrade_refused`. The upgrade command prints it with its error code, the
+  upgrade endpoint answers it beside `error` and `reference`, and
+  `conventional-upgrade-client.php` prints the step and code instead of only
+  saying that the endpoint failed.
+- A revision the candidate check refuses fails with `candidate_revision_invalid`
+  instead of the general `upgrade_preparation_failed`.
+
 ## 0.15.8
 
 - Media that nothing uses can be deleted from its page or by selection in the

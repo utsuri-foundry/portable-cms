@@ -148,7 +148,8 @@ function upgradeTestConfiguration(string $dsn, string $media, string $profile, s
     }
     return ['origin' => 'https://cms.example.test', 'database' => $database,
         'storage' => ['mediaRoot' => $media], 'throttleSecretBase64' => base64_encode(str_repeat('u', 32)), 'mediaWakeStrategy' => 'cron_only',
-        'profileRoot' => $profile, 'publicUrlContext' => ['formatVersion' => 1, 'baseUrl' => 'https://studio.example'], 'publicationRoot' => $public];
+        'profileRoot' => $profile, 'publicUrlContext' => ['formatVersion' => 1, 'baseUrl' => 'https://studio.example'], 'publicationRoot' => $public,
+        'errorLog' => dirname($media) . '/errors.log'];
 }
 
 UpgradeFiles::writeJson($state . '/base.json', upgradeTestConfiguration($dsn, $state . '/base-media', $package->root, $state . '/base-public'));
@@ -432,6 +433,11 @@ try {
     $maintenance = static fn(array $case): bool => is_file($case['root'] . '/private/upgrade/maintenance.json');
     $journal = static fn(array $case): array => UpgradeFiles::json($case['root'] . '/private/upgrade/journal.json');
     $activeRelease = static fn(array $case): string => UpgradeFiles::json($case['root'] . '/private/upgrade/active.json')['releaseId'];
+    $upgradeLog = static function (array $case): array {
+        $log = $case['root'] . '/private/errors.log';
+        $lines = array_values(array_filter(explode("\n", is_file($log) ? (string) file_get_contents($log) : ''), static fn(string $line): bool => str_contains($line, '"upgrade_refused"')));
+        return $lines === [] ? [] : json_decode($lines[count($lines) - 1], true, 16, JSON_THROW_ON_ERROR);
+    };
 
     foreach (['table_set', 'in_place', 'separate_database'] as $mode) {
         $case = $fixture('failure-' . $mode, $mode);
@@ -445,8 +451,18 @@ try {
         try {
             $case['service']->apply($bundle, $case['backup'], $bundle->checksum, $mode === 'separate_database' ? $case['standbyConfig'] : null);
             throw new RuntimeException('Migration failure was accepted in ' . $mode);
-        } catch (PDOException) {
+        } catch (UpgradeFailure $error) {
+            assertSameValue(['upgrade_preparation_failed', PDOException::class], [$error->codeName, $error->getPrevious()::class], 'a failed migration is refused with the database error as its cause in ' . $mode);
         }
+        $failure = $journal($case)['failure'];
+        assertSameValue(
+            ['migrate_schema', 'database_error', PDOException::class, null, '45000'],
+            [$failure['step'], $failure['code'], $failure['exception'], $failure['message'], $failure['context']['sqlState']],
+            'the journal names the failing step, the database code and the exception, without the database message, in ' . $mode,
+        );
+        $logged = $upgradeLog($case);
+        assertSameValue(['upgrade_refused', 'upgrade_preparation_failed', 'migrate_schema', $mode], [$logged['event'], $logged['errorCode'], $logged['step'], $logged['databaseMode']], 'the private error log records the refusal in ' . $mode);
+        assertTrueValue(!str_contains((string) file_get_contents($case['root'] . '/private/errors.log'), 'fixture failure'), 'the database message stays out of the error log in ' . $mode);
         if ($mode === 'separate_database') {
             assertSameValue('failed', $standby->query("SELECT status FROM cms_migrations WHERE id = '9998-upgrade-proof'")->fetchColumn(), 'existing ledger retains staged failure');
         }
@@ -457,7 +473,80 @@ try {
         assertSameValue('initial', $activeRelease($case), 'failed candidate never activates');
         assertSameValue('rolled_back', $case['service']->rollback()['status'], 'one-step rollback aborts failed staging');
     }
-    fwrite(STDOUT, "PASS migration failure in table set, in-place and separate database modes leaves the serving tables exact\n");
+    fwrite(STDOUT, "PASS migration failure in table set, in-place and separate database modes leaves the serving tables exact and names its step and database code in the journal and the error log\n");
+
+    // A profile release that changes the database, as label and help changes do, rechecks every revision in place.
+    $relabel = static function (array $case): UpgradeBundle {
+        $path = $case['bundle']->root . '/private/profile/profile.json';
+        $document = json_decode((string) file_get_contents($path), false, 32, JSON_THROW_ON_ERROR);
+        $document->version = '1.1.3';
+        $document->recordTypes[0]->fields[0]->label = 'Work title';
+        file_put_contents($path, json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+        return upgradeTestManifest($case['bundle']->root);
+    };
+    $applyCommand = static fn(array $case, UpgradeBundle $bundle): array => upgradeCommand([$bundle->root . '/private/runtime/tools/conventional-upgrade.php', '--action=apply', '--bundle=' . $bundle->root,
+        '--config=' . $case['config'], '--cms-root=' . $case['root'] . '/cms', '--backup=' . $case['backup'], '--confirm-bundle=' . $bundle->checksum]);
+
+    $case = $fixture('deleted-target', 'in_place');
+    $content = new \Utsuri\PortableCms\Conventional\Content\ContentService(new \Utsuri\PortableCms\Conventional\Content\MariaDbRecordRepository($pdo), $package->manifest, $clock, $random);
+    $save = static function (string $id, array $changes) use ($content, $actor): void {
+        $record = $content->find('project', $id);
+        $input = $record->body;
+        foreach ($record->body as $field => $value) {
+            if (is_array($value) && in_array($field, ['gallery', 'credits', 'trailer'], true)) {
+                $input[$field] = json_encode($value, JSON_THROW_ON_ERROR);
+            }
+        }
+        $saved = $content->update('project', $id, $record->revisionNumber, [...$input, ...$changes], $actor);
+        assertTrueValue($saved instanceof \Utsuri\PortableCms\Conventional\Content\RecordSnapshot, 'the fictional film saves');
+    };
+    $title = static fn(string $text): array => array_fill_keys($package->manifest->locales, $text);
+    $kept = $content->create('project', ['title' => $title('Kept film'), 'gallery' => '[]'], $actor);
+    $gone = $content->create('project', ['title' => $title('Deleted film'), 'gallery' => '[]'], $actor);
+    assertTrueValue($kept instanceof \Utsuri\PortableCms\Conventional\Content\RecordSnapshot && $gone instanceof \Utsuri\PortableCms\Conventional\Content\RecordSnapshot, 'two fictional films exist');
+    $save($kept->id, ['related' => [$gone->id]]);
+    $naming = (string) $pdo->query("SELECT current_revision_id FROM cms_records WHERE id = '{$kept->id}'")->fetchColumn();
+    $save($kept->id, ['related' => []]);
+    $archived = $content->workflow()->transition('project', $gone->id, $content->find('project', $gone->id)->revisionNumber, 'archived', $session);
+    assertTrueValue($archived instanceof \Utsuri\PortableCms\Conventional\Content\RecordSnapshot, 'the film to delete is archived');
+    $deleted = $content->workflow()->delete('project', $gone->id, $archived->revisionNumber, $session);
+    assertTrueValue($deleted instanceof \Utsuri\PortableCms\Conventional\Content\RecordDeletion, 'the archived film is deleted: no current or ready version points at it');
+    $olderSql = "SELECT body_json FROM cms_record_revisions WHERE id = '{$naming}'";
+    $older = (string) $pdo->query($olderSql)->fetchColumn();
+    assertSameValue([$gone->id], json_decode($older, true, 32, JSON_THROW_ON_ERROR)['related'], 'an older revision of the kept film still names the deleted one');
+    $case['service']->backup($case['backup']);
+    $applied = $applyCommand($case, $relabel($case));
+    assertSameValue(0, $applied['code'], 'an older revision naming a deleted entry does not refuse the upgrade: ' . $applied['out'] . $applied['err']);
+    assertSameValue('upgraded', json_decode($applied['out'], true, flags: JSON_THROW_ON_ERROR)['status'], 'the in-place upgrade activates');
+    assertSameValue($older, (string) $pdo->query($olderSql)->fetchColumn(), 'the older revision keeps the deleted identity as it was saved');
+    assertSameValue([], $upgradeLog($case), 'an accepted upgrade logs no refusal');
+    fwrite(STDOUT, "PASS an archived entry deleted while an older revision of another entry names it upgrades in place, the older revision unchanged\n");
+
+    $case = $fixture('invalid-current', 'in_place');
+    $target = (string) $pdo->query("SELECT id FROM cms_records WHERE type_id = 'project' ORDER BY id LIMIT 1")->fetchColumn();
+    $revision = (string) $pdo->query("SELECT current_revision_id FROM cms_records WHERE id = '{$target}'")->fetchColumn();
+    // Only damaged data holds this: a current version pointing at an entry that never existed.
+    $pdo->exec("UPDATE cms_record_revisions SET body_json = JSON_SET(body_json, '$.related', JSON_ARRAY('" . str_repeat('f', 32) . "')) WHERE id = '{$revision}'");
+    $case['service']->backup($case['backup']);
+    $refused = $applyCommand($case, $relabel($case));
+    assertSameValue(1, $refused['code'], 'a current version pointing at a missing entry refuses the upgrade');
+    $reported = json_decode($refused['err'], true, 16, JSON_THROW_ON_ERROR);
+    assertSameValue(['candidate_revision_invalid', 'check_candidate'], [$reported['error'], $reported['failure']['step']], 'the operator command names the code and the step: ' . $refused['err']);
+    $failure = $journal($case)['failure'];
+    assertSameValue(
+        ['check_candidate', 'candidate_revision_invalid', UpgradeFailure::class, $target, 'project', $revision, 'current', [['field' => 'related', 'reason' => 'invalid_field_value']], \Utsuri\PortableCms\Conventional\Content\CanonicalContentRejected::class],
+        [$failure['step'], $failure['code'], $failure['exception'], $failure['context']['recordId'], $failure['context']['typeId'], $failure['context']['revisionId'], $failure['context']['revision'], $failure['context']['issues'], $failure['causedBy'][0]['exception']],
+        'the journal names the step, the code, the revision and its field',
+    );
+    assertTrueValue(str_starts_with((string) $failure['source'], 'engine/src/cms/conventional/upgrade/upgrade-checks.php:'), 'the journal names where the runtime refused: ' . $failure['source']);
+    assertSameValue('candidate_revision_invalid', $journal($case)['errorCode'], 'the journal error code is the refusal code');
+    $logged = $upgradeLog($case);
+    assertSameValue(['candidate_revision_invalid', 'check_candidate', $revision, 'in_place'], [$logged['errorCode'], $logged['step'], $logged['context']['revisionId'], $logged['databaseMode']], 'the private error log records the same cause');
+    assertTrueValue(!str_contains((string) file_get_contents($case['root'] . '/private/errors.log'), 'Studio'), 'no content enters the error log');
+    assertSameValue($backupFingerprint($case), (new DatabaseBackup($pdo))->fingerprint(), 'the verified backup is restored after the refusal');
+    assertTrueValue(!$maintenance($case), 'the CMS reopens after the refusal');
+    assertSameValue('initial', $activeRelease($case), 'the refused candidate never activates');
+    fwrite(STDOUT, "PASS a refused in-place upgrade names its step, code, revision and field in the operator output, the journal and the private error log, and restores the backup\n");
 
     $script = $state . '/interrupt.php';
     file_put_contents($script, <<<'PHP'
@@ -718,6 +807,20 @@ PHP);
         // Signing in adds an audit entry. Apply must confirm a fresh backup, not the earlier one.
         $case['backup'] = $case['root'] . '/authenticated-backup';
         $case['service']->backup($case['backup']);
+        // A refused control-panel apply answers its code, step and cause; the serving release stays.
+        $proofMigration = $case['bundle']->root . '/private/runtime/engine/migrations/9998-upgrade-proof.sql';
+        file_put_contents($proofMigration, $failing);
+        $refusedBundle = upgradeTestManifest($case['bundle']->root);
+        $openGate([...$request, 'action' => 'apply', 'backup' => $case['backup'], 'confirmBundle' => $refusedBundle->checksum]);
+        $refusal = upgradeWebRequest($origin . '/upgrade.php', 'POST', $authorized);
+        $refusalBody = json_decode($refusal['body'], true, 16, JSON_THROW_ON_ERROR);
+        assertSameValue(
+            [500, 'upgrade_preparation_failed', 'migrate_schema', 'database_error', '45000'],
+            [$refusal['status'], $refusalBody['error'], $refusalBody['failure']['step'] ?? null, $refusalBody['failure']['code'] ?? null, $refusalBody['failure']['context']['sqlState'] ?? null],
+            'a refused control-panel apply names its step and cause: ' . $refusal['body'],
+        );
+        assertTrueValue(!str_contains($refusal['body'], 'fixture failure'), 'the database message stays private');
+        unlink($proofMigration);
         file_put_contents($case['bundle']->root . '/private/runtime/engine/src/cms/conventional/reviewed-release.txt', 'web release fixture');
         file_put_contents($case['bundle']->root . '/public/assets/admin.css', "\n/* reviewed updated asset */\n", FILE_APPEND);
         $bundle = upgradeTestManifest($case['bundle']->root);

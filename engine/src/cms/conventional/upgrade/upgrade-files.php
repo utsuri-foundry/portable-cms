@@ -8,9 +8,13 @@ use Utsuri\PortableCms\Conventional\HostIo;
 
 final class UpgradeFailure extends \RuntimeException
 {
-    public function __construct(public readonly string $codeName)
+    /**
+     * @param array<string, mixed> $context Identifiers and field names that locate the cause, never content.
+     * @param UpgradeFailureCause|null $cause What a refused apply recorded in the journal and the error log.
+     */
+    public function __construct(public readonly string $codeName, public readonly array $context = [], ?\Throwable $previous = null, public readonly ?UpgradeFailureCause $cause = null)
     {
-        parent::__construct($codeName);
+        parent::__construct($codeName, previous: $previous);
     }
 }
 

@@ -52,8 +52,8 @@ final class ExportRecordLookup implements RecordRepository
     public function find(string $typeId, string $recordId): ?RecordSnapshot
     {
         $record = $this->records[$recordId] ?? null;
-        if ($record === null && $this->deletedTargets && preg_match('/\A[a-f0-9]{32}\z/', $recordId) === 1) {
-            return new RecordSnapshot($recordId, $typeId, 'archived', str_repeat('0', 32), 1, [], new \DateTimeImmutable('1970-01-01T00:00:00Z'));
+        if ($record === null && $this->deletedTargets) {
+            return RecordSnapshot::deletedTarget($typeId, $recordId);
         }
         return ($record['typeId'] ?? null) === $typeId ? $this->record($recordId) : null;
     }

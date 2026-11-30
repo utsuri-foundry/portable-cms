@@ -38,6 +38,17 @@ try {
         return $body;
     })->value;
     $status = isset($headers[0]) && preg_match('/\s(\d{3})\s/', $headers[0], $matches) === 1 ? (int) $matches[1] : 0;
+    if ($status === 500 && is_string($body) && strlen($body) <= 131_072) {
+        // The endpoint's refusal: its code, the step and cause of a refused apply, and the reference it logged.
+        $refusal = json_decode($body, true, 64);
+        if (is_array($refusal) && is_string($refusal['error'] ?? null)) {
+            $failure = is_array($refusal['failure'] ?? null) ? $refusal['failure'] : [];
+            fwrite(STDERR, sprintf("Upgrade refused: %s%s (reference %s)\n", $refusal['error'], is_string($failure['step'] ?? null) ? ' at step ' . $failure['step'] : '', is_string($refusal['reference'] ?? null) ? $refusal['reference'] : 'none'));
+            if ($failure !== []) {
+                fwrite(STDERR, json_encode($failure, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+            }
+        }
+    }
     if (!is_string($body) || strlen($body) > 131_072 || !in_array($status, [200, 422], true)) {
         throw new RuntimeException('Upgrade endpoint failed; inspect the private journal and recover before retrying');
     }
