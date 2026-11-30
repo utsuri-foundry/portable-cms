@@ -379,9 +379,10 @@ The existing bounded worker handles media, previews and publication:
 php tools/conventional-media-worker.php --config=/private/cms.json --max-jobs=3 --max-seconds=240
 ```
 
-A five-minute cron interval suffices for recovery. Qualified FastCGI hosts can
-also wake work after flushing the approval response with `post_response`;
-others use cron. Latency and partial-publication windows depend on host limits
+A five-minute cron interval suffices for recovery. Qualified PHP-FPM and
+LiteSpeed hosts can also wake work after finishing the approval response with
+`post_response` (`scheduler.postResponse` is `fastcgi` or `litespeed`); others
+use cron. Latency and partial-publication windows depend on host limits
 and artifact size. Local proof makes no real-host latency claim.
 
 ## History, retention and deletion

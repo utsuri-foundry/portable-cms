@@ -73,7 +73,8 @@ capture creates a job and seals editing sessions. The tab waits for that build
 or a newer ready build, and displays the same safe failure diagnostics as the
 previews page. Incomplete drafts can therefore prevent this preview from building.
 
-On qualified FastCGI hosts using `post_response`, a pending opening finishes its
+On hosts that can finish a response and keep working (PHP-FPM or LiteSpeed, see
+`scheduler.postResponse`) using `post_response`, a pending opening finishes its
 redirect before waking one job from the preview queue, just like creation from
 the previews list. Reusing a ready capture wakes nothing. The waiting tab names
 queued and building states separately; `cron_only`, and hosts without
@@ -215,8 +216,9 @@ event become durable together. An interrupted worker is recoverable after lease
 expiry through the ordinary cron worker, including installations with a
 five-minute cron floor. Expiry of the final permitted attempt moves both job
 and preview to `needs_attention`, rather than leaving a crashed build running
-forever. A request can wake the worker after FastCGI flush;
-environments without that facility rely on cron. Status pages refresh while
+forever. A request can wake the worker after finishing its response with
+`fastcgi_finish_request()` (PHP-FPM) or `litespeed_finish_request()` (LiteSpeed);
+environments without either rely on cron. Status pages refresh while
 queued/building, and also provide a native Refresh status action.
 
 ## Private serving and portable URLs

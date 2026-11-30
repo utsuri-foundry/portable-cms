@@ -67,8 +67,19 @@ Installations select either `post_response` or `cron_only` as their bounded medi
 
 ### Requests that wake work after the response
 
-With `mediaWakeStrategy: post_response` and `fastcgi_finish_request()` available,
-the web entry point sends and finishes the response before running bounded work:
+With `mediaWakeStrategy: post_response` on a PHP that can finish a response and
+keep working, the web entry point sends and finishes the response before running
+bounded work. One check in the engine (`PostResponse`) decides how, and the
+compatibility report shows its answer as `scheduler.postResponse`:
+
+| `scheduler.postResponse` | PHP | Finishes with |
+| --- | --- | --- |
+| `fastcgi` | PHP-FPM | `fastcgi_finish_request()` |
+| `litespeed` | LiteSpeed (LSAPI, `litespeed` SAPI) | `litespeed_finish_request()` |
+| `none` | CGI, the built-in server, or both functions disabled | nothing; see below |
+
+Where both functions exist, `fastcgi_finish_request()` is used. Requests that run
+work after the response:
 
 - Media upload completion (`POST /api/media-uploads/<id>/complete`), native record
   uploads (`POST /records/<type>/<id>/upload`), `POST /jobs/wake`,
@@ -105,12 +116,36 @@ two budgets never prepare one job twice. Cron never takes the lock: it remains
 the recovery path, and a web request that holds the lock cannot keep it from
 expired leases or queued work.
 
+#### Finishing the response under LiteSpeed
+
+`litespeed_finish_request()` does what `fastcgi_finish_request()` does: it ends
+every PHP output buffer, sends the headers and the rest of the body, and closes
+PHP's connection to the web server, so the browser has its whole answer while
+the script continues. The engine therefore finishes the same way under both, with
+no extra flushing or `Connection` header. The differences that matter:
+
+- Output after finishing is discarded under LiteSpeed and never stops the script;
+  under PHP-FPM it would. The entry point calls `ignore_user_abort(true)` after
+  finishing under both.
+- LiteSpeed kills a PHP process whose browser disconnects before the response is
+  finished, and does not honour `ignore_user_abort()` for that. Work after the
+  response starts only once it is finished. On a host where requests that prepare
+  before answering are cut short, the `noabort` environment variable for the CMS
+  address keeps them running (for example `SetEnv noabort 1` inside
+  `<IfModule Litespeed>` in the host's lines of the CMS `.htaccess`).
+- PHP's `max_execution_time` keeps counting after finishing under both, and the
+  media budget accounts for it as above. In ProcessGroup mode LiteSpeed also ends
+  a request that runs longer than `LSAPI_MAX_PROCESS_TIME` (3600 seconds by
+  default), far beyond any web budget here.
+- A process stopped anyway, by a limit or the host, leaves its job leased; the
+  scheduled worker takes it over when the lease expires, as on any host.
+
 ### Requests that prepare media before answering
 
-Some shared hosts cannot finish a response and keep working: PHP runs as CGI or
-LiteSpeed without `fastcgi_finish_request()`, as does the PHP built-in server of
-the local sandbox. With `post_response` there, media is prepared inside a request,
-before it answers:
+Some shared hosts cannot finish a response and keep working
+(`scheduler.postResponse` is `none`): PHP runs as CGI or the host disables both
+functions. Neither can the PHP built-in server of the local sandbox. With
+`post_response` there, media is prepared inside a request, before it answers:
 
 - After each upload completes, the record page asks with `POST /api/jobs/wake`
   (session cookie and `X-CSRF-Token`, editors only, `keepalive` so it survives the
@@ -131,9 +166,9 @@ ones for ten seconds. Before each job it checks PHP's limits: it needs 64 MiB of
 time is left it asks for 60 seconds with `set_time_limit()`; when the host
 disallows that, the job stays queued. A limit therefore never stops a job halfway
 and leaves its lease to expire. The request ignores a closed connection, so a
-browser that leaves does not interrupt a job. Concurrent requests claim different
-jobs through the atomic lease. Anything left queued is prepared by the next
-request or by Cron.
+browser that leaves does not interrupt a job (LiteSpeed needs `noabort` for that,
+as described above). Concurrent requests claim different jobs through the atomic
+lease. Anything left queued is prepared by the next request or by Cron.
 
 `POST /api/jobs/wake` answers `{"accepted":true,"prepared":4,"remaining":12}`:
 the jobs this request prepared, and the media jobs that remain. The remaining
@@ -153,8 +188,9 @@ scheduled hosts.
 Files being prepared say "Ready in a moment" after the response or while pages
 ask, and the scheduled worker's estimate otherwise. A file that a request has not
 prepared within two minutes of its upload falls back to that estimate, so a failed
-request never keeps promising a moment. Without post-response work, exact
-previews and publication still wait for Cron.
+request never keeps promising a moment. Without post-response work
+(`scheduler.postResponse` is `none`), exact previews and publication still wait
+for Cron.
 
 ### Scheduled only
 

@@ -35,8 +35,8 @@ runs the bounded media worker, and serves the CMS at
 `http://localhost:4181/`. Stop the complete process group with `Ctrl-C`.
 
 The built-in PHP server cannot finish a response and keep working, so the sandbox
-prepares uploads like a shared host without `fastcgi_finish_request()`: before
-answering, when the record page asks. A worker pass every two seconds stands in for
+prepares uploads like a CGI shared host (`scheduler.postResponse` is `none`):
+before answering, when the record page asks. A worker pass every two seconds stands in for
 Cron. To reproduce a host with a five-minute Cron, start it with
 `MEDIA_WORKER_INTERVAL=300`; `MEDIA_WORKER_INTERVAL=0` runs no worker, and
 `MEDIA_WAKE=cron_only` leaves every upload to the worker.
