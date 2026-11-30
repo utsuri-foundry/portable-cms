@@ -11,10 +11,11 @@ use Utsuri\PortableCms\Conventional\Media\MediaWakeBudget;
 use Utsuri\PortableCms\Conventional\Media\MediaWakeLock;
 
 /**
- * The bounded work an answered request wakes, for the web entry points. With `post_response` and
- * fastcgi_finish_request, media, an exact preview or a publication batch runs after the response.
- * Without it, media is prepared before answering, within MediaWakeBudget's limits, for an explicit
- * wake and for a native upload; an upload completion answers at once and its page asks for the wake.
+ * The bounded work an answered request wakes, for the web entry points. With `post_response` where
+ * PHP can finish the response and keep working (PostResponse: PHP-FPM or LiteSpeed), media, an exact
+ * preview or a publication batch runs after the response. Without that, media is prepared before
+ * answering, within MediaWakeBudget's limits, for an explicit wake and for a native upload; an
+ * upload completion answers at once and its page asks for the wake.
  * With `cron_only` nothing runs in web requests. Rejected requests and reads wake nothing.
  *
  * The page's wake (`POST /api/jobs/wake`) answers how much media work remains, so the page asks again
@@ -105,7 +106,7 @@ final readonly class RequestWake
         return json_encode(['accepted' => true, 'prepared' => $prepared, 'remaining' => $backlog['queued'] + $backlog['running']], JSON_THROW_ON_ERROR);
     }
 
-    /** Runs after fastcgi_finish_request(); the response has already been sent. */
+    /** Runs after PostResponse::finish(); the response has already been sent. */
     public function run(RuntimeConfiguration $configuration): void
     {
         try {

@@ -5,6 +5,22 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.15.10
+
+- PHP under LiteSpeed (the `litespeed` SAPI) finishes the response and keeps
+  working with `litespeed_finish_request()`, as PHP-FPM does with
+  `fastcgi_finish_request()`. On such a host uploads are prepared after the
+  response instead of before answering, and exact previews, holding builds and
+  publication batches start right after the request instead of waiting for Cron.
+  One check (`PostResponse`) decides for the compatibility report, the media wake
+  mode, every post-response wake and the web entry point; PHP-FPM behaves as
+  before.
+- The compatibility report names the mechanism as `scheduler.postResponse`:
+  `fastcgi`, `litespeed` or `none`. `scheduler.postResponseFunction` is true for
+  either function, and a report from an older engine that has only that field
+  reads as `fastcgi`. A LiteSpeed host reports `scheduler.mediaWake`
+  `after_response` and no longer warns `media_preparation_waits_for_cron`.
+
 ## 0.15.9
 
 - An upgrade no longer refuses an installation where an archived entry was

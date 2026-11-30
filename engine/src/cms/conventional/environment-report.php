@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Utsuri\PortableCms\Conventional;
 
 require_once __DIR__ . '/media/video-support.php';
+require_once __DIR__ . '/post-response.php';
 require_once __DIR__ . '/media/media-wake.php';
 require_once __DIR__ . '/upgrade/upgrade-files.php';
 require_once __DIR__ . '/upgrade/cms-root-rules.php';
@@ -51,6 +52,7 @@ final class EnvironmentReport
     ): array {
         $now ??= time();
         $server ??= $_SERVER;
+        $postResponse = PostResponse::runtime();
 
         $extensions = [];
         foreach (self::REQUIRED_EXTENSIONS as $extension) {
@@ -85,7 +87,8 @@ final class EnvironmentReport
             'documentRoot' => self::inspectDocumentRoot($paths['documentRoot'] ?? ($server['DOCUMENT_ROOT'] ?? null)),
             'scheduler' => [
                 'heartbeat' => self::inspectHeartbeat($paths['cronHeartbeat'] ?? null, $now),
-                'postResponseFunction' => function_exists('fastcgi_finish_request'),
+                'postResponse' => $postResponse->mechanism,
+                'postResponseFunction' => $postResponse->available(),
                 'timeLimitAdjustable' => function_exists('set_time_limit'),
             ],
             'media' => self::inspectMedia(),
@@ -273,9 +276,17 @@ final class EnvironmentReport
         if (($snapshot['transport']['outboundHttps']['verified'] ?? false) !== true) {
             $blockers[] = 'outbound_https_unverified';
         }
+        // How this PHP finishes a response and keeps working. A report from an engine that knew only
+        // fastcgi_finish_request() says so with postResponseFunction alone.
+        $mechanism = $snapshot['scheduler']['postResponse'] ?? null;
+        if (!in_array($mechanism, [PostResponse::FASTCGI, PostResponse::LITESPEED, PostResponse::NONE], true)) {
+            $mechanism = ($snapshot['scheduler']['postResponseFunction'] ?? false) === true ? PostResponse::FASTCGI : PostResponse::NONE;
+        }
+        $snapshot['scheduler']['postResponse'] = $mechanism;
+        $snapshot['scheduler']['postResponseFunction'] = $mechanism !== PostResponse::NONE;
         // How a post_response installation prepares uploads with this PHP: after the response, before
         // answering when the editor's page asks, or only through the scheduled worker.
-        $snapshot['scheduler']['mediaWake'] = \Utsuri\PortableCms\Conventional\Media\MediaWake::reported(($snapshot['scheduler']['postResponseFunction'] ?? false) === true, $snapshot['limits'] ?? [], ($snapshot['scheduler']['timeLimitAdjustable'] ?? false) === true)->mode('post_response');
+        $snapshot['scheduler']['mediaWake'] = \Utsuri\PortableCms\Conventional\Media\MediaWake::reported($mechanism !== PostResponse::NONE, $snapshot['limits'] ?? [], ($snapshot['scheduler']['timeLimitAdjustable'] ?? false) === true)->mode('post_response');
         if ($snapshot['scheduler']['mediaWake'] === \Utsuri\PortableCms\Conventional\Media\MediaWake::SCHEDULED) {
             $warnings[] = 'media_preparation_waits_for_cron';
         }

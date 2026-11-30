@@ -9,6 +9,7 @@ if (!is_file($composerAutoload)) {
 require_once $composerAutoload;
 
 require_once __DIR__ . '/host-io.php';
+require_once __DIR__ . '/post-response.php';
 require_once __DIR__ . '/media/video-support.php';
 require_once __DIR__ . '/media/video-frame.php';
 require_once __DIR__ . '/media/filesystem-video-frames.php';

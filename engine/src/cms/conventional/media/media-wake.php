@@ -7,12 +7,16 @@ namespace Utsuri\PortableCms\Conventional\Media;
 use Closure;
 use Utsuri\PortableCms\Conventional\EnvironmentReport;
 use Utsuri\PortableCms\Conventional\HostIo;
+use Utsuri\PortableCms\Conventional\PostResponse;
+
+require_once dirname(__DIR__) . '/post-response.php';
 
 /**
  * How uploaded media gets prepared on this host, from the installation's wake strategy and the
  * web PHP's own facts:
  *
- * - after_response: post_response with fastcgi_finish_request; a request answers, then prepares.
+ * - after_response: post_response where PHP can finish the response and keep working (PostResponse:
+ *   fastcgi_finish_request or litespeed_finish_request); a request answers, then prepares.
  * - in_request: post_response without it; a wake request prepares before it answers, within limits.
  * - scheduled: cron_only, or limits that allow neither; the scheduled worker prepares everything.
  *
@@ -41,11 +45,11 @@ final readonly class MediaWake
         public int $memoryLimitBytes,
     ) {}
 
-    public static function runtime(): self
+    public static function runtime(?PostResponse $postResponse = null): self
     {
         $memory = trim((string) ini_get('memory_limit'));
         return new self(
-            function_exists('fastcgi_finish_request'),
+            ($postResponse ?? PostResponse::runtime())->available(),
             max(0, (int) ini_get('max_execution_time')),
             function_exists('set_time_limit'),
             $memory === '-1' ? -1 : (EnvironmentReport::parseIniBytes($memory) ?? 0),

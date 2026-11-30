@@ -9,6 +9,7 @@ use Utsuri\PortableCms\Conventional\Media\MediaRunResult;
 use Utsuri\PortableCms\Conventional\Media\MediaWake;
 use Utsuri\PortableCms\Conventional\Media\MediaWakeBudget;
 use Utsuri\PortableCms\Conventional\Media\MediaWakeLock;
+use Utsuri\PortableCms\Conventional\PostResponse;
 use Utsuri\PortableCms\Conventional\RequestWake;
 use Utsuri\PortableCms\Conventional\RuntimeConfiguration;
 
@@ -139,6 +140,72 @@ $tests['the compatibility report says how uploads will be prepared on this PHP']
     $cron = $report(false, 30, false);
     assertSameValue(MediaWake::SCHEDULED, $cron['scheduler']['mediaWake'], 'a short fixed time limit leaves media to cron');
     assertTrueValue(in_array('media_preparation_waits_for_cron', $cron['warnings'], true), 'and the report warns about it');
+};
+
+$tests['one answer says whether and how PHP finishes the response and keeps working'] = static function (): void {
+    $host = static function (array $functions, array &$called): PostResponse {
+        return PostResponse::detect(
+            static fn(string $function): bool => in_array($function, $functions, true),
+            static function (string $function) use (&$called): bool {
+                $called[] = $function;
+                return true;
+            },
+        );
+    };
+    $called = [];
+    $fpm = $host(['fastcgi_finish_request'], $called);
+    assertSameValue([PostResponse::FASTCGI, true], [$fpm->mechanism, $fpm->available()], 'PHP-FPM finishes with fastcgi_finish_request');
+    assertSameValue(true, $fpm->finish(), 'finishing reports success');
+    assertSameValue(['fastcgi_finish_request'], $called, 'and calls only its own function');
+    $called = [];
+    $litespeed = $host(['litespeed_finish_request'], $called);
+    assertSameValue([PostResponse::LITESPEED, true], [$litespeed->mechanism, $litespeed->available()], 'LiteSpeed finishes with litespeed_finish_request');
+    $litespeed->finish();
+    assertSameValue(['litespeed_finish_request'], $called, 'and calls it to end the response');
+    $called = [];
+    assertSameValue(PostResponse::FASTCGI, $host(['litespeed_finish_request', 'fastcgi_finish_request'], $called)->mechanism, 'fastcgi_finish_request is preferred where both exist');
+    $none = $host([], $called);
+    assertSameValue([PostResponse::NONE, false, false], [$none->mechanism, $none->available(), $none->finish()], 'CGI and the built-in server cannot finish early');
+    assertSameValue([], $called, 'and nothing is called');
+    assertSameValue(PostResponse::NONE, PostResponse::runtime()->mechanism, 'the command line has neither function');
+};
+
+$tests['a LiteSpeed host prepares media and wakes previews and publication after the response'] = static function (): void {
+    $called = [];
+    $litespeed = PostResponse::detect(static fn(string $function): bool => $function === 'litespeed_finish_request', static function (string $function) use (&$called): bool {
+        $called[] = $function;
+        return true;
+    });
+    $host = MediaWake::runtime($litespeed);
+    assertSameValue(true, $host->postResponse, 'the wake mode reads the same answer');
+    $host = new MediaWake($host->postResponse, 30, false, 268_435_456);
+    assertSameValue(MediaWake::AFTER_RESPONSE, $host->mode('post_response'), 'even a short fixed time limit prepares after the response');
+    assertSameValue(MediaWake::SCHEDULED, $host->mode('cron_only'), 'cron_only still keeps web requests free of work');
+    $post = mediaWakeConfiguration('post_response');
+    $accepted = new Response(202);
+    $complete = RequestWake::plan($post, new Request('POST', '/api/media-uploads/' . str_repeat('a', 32) . '/complete'), $accepted, true, $host);
+    assertSameValue([true, false], [$complete->media, $complete->mediaInRequest], 'an upload is prepared after its response, not before');
+    assertSameValue(true, RequestWake::plan($post, new Request('POST', '/previews'), $accepted, false, $host)->preview, 'a new exact preview starts after the response instead of waiting for Cron');
+    $releases = static fn(string $action): Request => new Request('POST', '/releases', [], ['action' => $action]);
+    assertSameValue(true, RequestWake::plan($post, $releases('build_holding'), new Response(303), false, $host)->preview, 'so does a holding build');
+    assertSameValue(true, RequestWake::plan($post, $releases('approve'), new Response(303), false, $host)->publication, 'and a publication batch');
+    assertSameValue(true, $litespeed->finish() && $called === ['litespeed_finish_request'], 'the web entry finishes through the same answer');
+};
+
+$tests['the compatibility report names the post-response mechanism'] = static function (): void {
+    $report = static fn(array $scheduler, int $seconds = 30, bool $adjustable = false): array => EnvironmentReport::fromSnapshot([
+        'limits' => ['maxExecutionSeconds' => $seconds, 'memoryLimitBytes' => 268_435_456],
+        'scheduler' => [...$scheduler, 'timeLimitAdjustable' => $adjustable],
+    ]);
+    $litespeed = $report(['postResponse' => PostResponse::LITESPEED, 'postResponseFunction' => true]);
+    assertSameValue([PostResponse::LITESPEED, true, MediaWake::AFTER_RESPONSE], [$litespeed['scheduler']['postResponse'], $litespeed['scheduler']['postResponseFunction'], $litespeed['scheduler']['mediaWake']], 'LiteSpeed prepares after the response');
+    assertTrueValue(!in_array('media_preparation_waits_for_cron', $litespeed['warnings'], true), 'and does not wait for Cron');
+    $none = $report(['postResponse' => PostResponse::NONE, 'postResponseFunction' => false]);
+    assertSameValue([PostResponse::NONE, MediaWake::SCHEDULED], [$none['scheduler']['postResponse'], $none['scheduler']['mediaWake']], 'without a mechanism and with a short fixed limit, media waits for Cron');
+    assertTrueValue(in_array('media_preparation_waits_for_cron', $none['warnings'], true), 'and the report warns');
+    $older = $report(['postResponseFunction' => true]);
+    assertSameValue([PostResponse::FASTCGI, MediaWake::AFTER_RESPONSE], [$older['scheduler']['postResponse'], $older['scheduler']['mediaWake']], 'an older report that knew only fastcgi_finish_request reads as FastCGI');
+    assertSameValue(PostResponse::NONE, $report(['postResponse' => 'unknown'])['scheduler']['postResponse'], 'an unknown mechanism reads as none');
 };
 
 $tests['one web media budget holds the lock at a time; an upload\'s own wake still starts'] = static function (): void {

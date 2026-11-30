@@ -9,6 +9,8 @@ use Utsuri\PortableCms\Conventional\Http\RequestBodyTooLarge;
 use Utsuri\PortableCms\Conventional\Http\Response;
 use Utsuri\PortableCms\Conventional\Http\SecurityHeaders;
 use Utsuri\PortableCms\Conventional\Media\MediaContract;
+use Utsuri\PortableCms\Conventional\Media\MediaWake;
+use Utsuri\PortableCms\Conventional\PostResponse;
 use Utsuri\PortableCms\Conventional\RequestWake;
 use Utsuri\PortableCms\Conventional\RuntimeConfiguration;
 use Utsuri\PortableCms\Conventional\View\Pages;
@@ -44,13 +46,15 @@ try {
         $correlationId = bin2hex(random_bytes(12));
         $response = SecurityHeaders::apply(new Response(400, Pages::error(400, $correlationId)), $correlationId);
     }
-    $wake = RequestWake::plan($configuration, $request ?? null, $response, isset($request) && $application->queuedMedia());
+    // One answer for this request: whether and how PHP finishes the response and keeps working.
+    $postResponse = PostResponse::runtime();
+    $wake = RequestWake::plan($configuration, $request ?? null, $response, isset($request) && $application->queuedMedia(), MediaWake::runtime($postResponse));
     $response = $wake->beforeResponse($configuration, $response);
     if (!$wake->afterResponse()) {
         $response->emit();
     }
     $response->send();
-    fastcgi_finish_request();
+    $postResponse->finish();
     ignore_user_abort(true);
     $wake->run($configuration);
     exit;

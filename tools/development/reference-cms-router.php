@@ -65,7 +65,7 @@ try {
             insecureLoopback: true,
         );
     }
-    // The built-in server cannot answer first and work after, like hosts without fastcgi_finish_request.
+    // The built-in server cannot answer first and work after (PostResponse finds no mechanism), like CGI hosts.
     $wake = RequestWake::plan($configuration, $request ?? null, $response, isset($request) && $application->queuedMedia());
     $response = $wake->beforeResponse($configuration, $response);
     $response->send();

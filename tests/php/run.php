@@ -566,6 +566,7 @@ $tests['collects filesystem evidence without exposing configured paths'] = stati
         assertSameValue(true, $report['storage']['publication']['operations']['fileReplace'], 'file replacement should be exercised');
         assertSameValue(true, $report['storage']['scratch']['operations']['cleanupComplete'], 'probe files should be removed');
         assertSameValue(true, $report['scheduler']['heartbeat']['fresh'], 'new heartbeat should be fresh');
+        assertSameValue(['none', false], [$report['scheduler']['postResponse'], $report['scheduler']['postResponseFunction']], 'the command line cannot finish a response early');
     } finally {
         @unlink($heartbeat);
         @rmdir($root);
