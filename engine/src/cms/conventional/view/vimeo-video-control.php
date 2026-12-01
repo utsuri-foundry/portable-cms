@@ -17,10 +17,12 @@ use Utsuri\PortableCms\Conventional\Media\MediaLibrary;
 final class VimeoVideoControl
 {
     /**
-     * The address and title as plain inputs, a small link to the video, then the poster as one
-     * row like an image field's. "Choose poster image" ("Change" once chosen) folds the library
-     * search, its paging and the radio list, per language. The engine's own explanation gives
-     * way to the profile's hint when there is one, so a label carries one help control.
+     * The address and title as plain inputs, a small link to the video, then the video's own
+     * still (its poster), named like the other two parts so it never reads as one of the record's
+     * image fields: one row like an image field's, and "Choose from library" ("Change" once
+     * chosen) folding the library search, its paging and the radio list, per language. The
+     * engine's own explanation gives way to the profile's hint when there is one, so a label
+     * carries one help control.
      */
     public static function field(FieldDefinition $field, mixed $value, ?string $error, ProfileManifest $profile, Request $request, ?MediaLibrary $library, Translator $t): string
     {
@@ -62,6 +64,7 @@ final class VimeoVideoControl
                 }
             } catch (\InvalidArgumentException) {
             }
+            $html .= '<div class="admin-vimeo__still" role="group" aria-labelledby="' . Html::attribute($prefix . '__poster-label') . '"><p class="admin-field__label" id="' . Html::attribute($prefix . '__poster-label') . '">' . $t->html('vimeo.poster') . '</p>';
             if ($poster !== null) {
                 $html .= '<ol class="admin-selections"><li class="admin-selection">' . ReferenceControls::thumbnail($poster) . '<span>' . Html::text($poster->name)
                     . '<a class="admin-selection__link" href="' . Html::url('/media/' . $poster->id) . '">' . $t->html('picker.image_details') . '</a></span></li></ol>';
@@ -77,7 +80,7 @@ final class VimeoVideoControl
             }
             $results = $library?->search($query, $page);
             $pageAction = static fn(int $number): string => 'page:' . $field->id . ':' . $number . ($locale === '' ? '' : ':' . $locale);
-            $html .= '<details class="admin-picker__browse"' . ($browsing ? ' open' : '') . '><summary>' . $t->html($poster === null ? 'vimeo.choose_poster' : 'vimeo.change_poster') . '</summary>'
+            $html .= '<details class="admin-picker__browse"' . ($browsing ? ' open' : '') . '><summary>' . $t->html($poster === null ? 'picker.choose_library' : 'vimeo.change_poster') . '</summary>'
                 . '<div class="admin-picker__search"><label for="vimeo-query-' . Html::attribute($prefix) . '">' . $t->html('picker.find') . '</label><input id="vimeo-query-' . Html::attribute($prefix) . '" name="_query_' . Html::attribute($prefix) . '" type="search" maxlength="100" value="' . Html::attribute($query) . '">'
                 . '<input type="hidden" name="_page_' . Html::attribute($prefix) . '" value="' . $page . '">' . ReferenceControls::button('search:' . $field->id . ($locale === '' ? '' : ':' . $locale), $t->text('picker.search')) . '</div>'
                 . '<ul class="admin-picker__results">'
@@ -101,7 +104,7 @@ final class VimeoVideoControl
             }
             $html .= '</ul><div class="admin-picker__pagination"><span>' . $t->html('records.pages.current', ['page' => (string) $page]) . '</span>'
                 . ($page > 1 ? ReferenceControls::button($pageAction($page - 1), $t->text('records.pages.previous')) : '')
-                . ($results?->hasNext === true ? ReferenceControls::button($pageAction($page + 1), $t->text('records.pages.next')) : '') . '</div></details>' . ($definition === null ? '' : '</div>');
+                . ($results?->hasNext === true ? ReferenceControls::button($pageAction($page + 1), $t->text('records.pages.next')) : '') . '</div></details></div>' . ($definition === null ? '' : '</div>');
         }
         return $html . ($error === null ? '' : '<p role="alert" class="admin-field__error" id="' . Html::attribute($id . '-error') . '">' . Html::text($error) . '</p>') . '</fieldset>';
     }

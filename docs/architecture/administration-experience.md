@@ -365,8 +365,12 @@ with the video as the poster image, which the editor can remove and replace.
 The upload rows, the preparation line and the failure line are those of image
 fields. Without scripts the upload opens the native form in place and the
 poster stays a manual choice. A library choice fills the field at once and
-loads no video. A Vimeo field carries one help control, its
-poster as the same row and its search inside **Choose poster image**.
+loads no video. A Vimeo field carries one help control and three named parts:
+its address, its title and its own still (the Opening frame, "Fotograma
+inicial"), which is not one of the record's image fields. The still shows as the
+same row as an image, with its search inside **Choose from library**. An address
+without its still is refused with "Choose this video's opening frame." while the
+rest of the record is kept.
 
 One header switch selects the language for every localized field. It supports
 arrow, Home and End keys. Fields carry the language's name as part of their

@@ -108,6 +108,16 @@ the same normalized contract. Field requirements follow public languages;
 languages in preparation may omit their entry. Supplied entries always require
 their own complete title and poster. Import remaps the owned poster reference only.
 
+The poster is part of the value, not a field of its own, so `requiredOnDraft`
+and `requiredOnPublish` decide only whether the field needs a video at all. A
+draft cannot store an address without its poster: drafts are drawn by the live
+and exact previews, exported and restored under the same contract, and a
+default poster would mean fetching Vimeo's thumbnail. While an address waits
+for its poster, automatic keeping stores the rest of the record and leaves the
+address in the editor with its error. The editor names the poster as the
+field's own part (Opening frame, "Fotograma inicial"), apart from the record's
+image fields.
+
 Read the value from the frozen record and render it with the engine helper:
 
 ```php
