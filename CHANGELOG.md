@@ -5,6 +5,31 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.15.12
+
+- A value automatic keeping refuses no longer stops the rest of the editor.
+  Choosing an image from the library and uploading still add to their fields,
+  the rest of the record is kept and the refused value keeps its place and its
+  error. On a new record, a choice made while its first edits are kept is now
+  answered by the new record's page instead of doing nothing.
+- Mark as ready, Change status, Duplicate and Preview the website wait while a
+  field holds a refused value, and say so beside their button in the interface
+  language, naming each field as a button that leads to it ("To continue, check
+  Reference film."). Discard changes goes ahead, and a link leaves after the
+  browser's own leave-page question. Without scripts, a refused status change
+  names each field as a link to it in the editor.
+- A Vimeo field names its still as its own part, Opening frame ("Fotograma
+  inicial"), beside its address and title, chosen with Choose from library. An
+  address without it is refused with "Choose this video's opening frame." The
+  still stays part of the Vimeo value, so the contract is unchanged: a draft
+  keeps everything else while the address waits for it. English, French and
+  German now say opening frame, image d'ouverture and Startbild instead of
+  poster image, apart from a record's own poster fields.
+- A field error made of a field name and a sentence ends with one full stop.
+- Interface messages: added `client.keep.blocked`, `client.exact.blocked`,
+  `vimeo.poster` and `vimeo.poster_required`; removed `vimeo.choose_poster`. No
+  API, migration or format change.
+
 ## 0.15.11
 
 - The exact website preview opened from the record editor shows the website
