@@ -5,6 +5,14 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.15.11
+
+- The exact website preview opened from the record editor shows the website
+  alone: the bar above it ("The whole saved website, including drafts" and its
+  reload link) is gone, and a note appears only when the record has no page of
+  its own and the home page is shown instead. The waiting page no longer repeats
+  that sentence.
+
 ## 0.15.10
 
 - PHP under LiteSpeed (the `litespeed` SAPI) finishes the response and keeps
