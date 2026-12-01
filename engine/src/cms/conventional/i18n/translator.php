@@ -111,12 +111,16 @@ final class Translator
      */
     public function text(string $key, array $parameters = []): string
     {
+        $pattern = $this->catalog[$key] ?? throw new \LogicException('Unknown interface message: ' . $key);
         foreach ($parameters as $name => $parameter) {
             if ($parameter instanceof Message) {
                 $parameters[$name] = $this->message($parameter);
+                // A sentence set before the pattern's own full stop, as in "{field}: {detail}.", ends once.
+                if (str_contains($pattern, '{' . $name . '}.') && preg_match('/[^.]\.\z/u', $parameters[$name]) === 1) {
+                    $parameters[$name] = substr($parameters[$name], 0, -1);
+                }
             }
         }
-        $pattern = $this->catalog[$key] ?? throw new \LogicException('Unknown interface message: ' . $key);
         if ($parameters === []) {
             if (str_contains($pattern, '{')) {
                 throw new \LogicException('Interface message requires parameters: ' . $key);

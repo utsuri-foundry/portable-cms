@@ -17,4 +17,5 @@ return [
     'exact.unavailable' => 'Esta vista previa exacta no está disponible. Ábrela de nuevo desde el editor del registro.',
     'client.exact.saving' => 'Se están guardando los cambios antes de abrir la vista previa exacta.',
     'client.exact.keep_failed' => 'No se ha abierto la vista previa. Revisa el error de guardado de arriba e intenta guardar de nuevo.',
+    'client.exact.blocked' => 'Para abrir la vista previa, revisa {fields}.',
 ];

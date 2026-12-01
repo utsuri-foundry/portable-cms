@@ -243,7 +243,9 @@ final class RecordPages
             . '<button type="submit" class="admin-button--primary" data-record-save' . ($conflict === null ? ' data-script-fallback="editor"' : '') . '>' . ($conflict === null ? $t->html($record !== null && $record->workflowState !== 'draft' ? 'workflow.save' : 'editor.save') : $t->html('editor.save_over', ['revision' => (string) $conflict->revisionNumber])) . '</button>'
             . '<button type="button" data-keep-retry hidden>' . $t->html('client.keep.retry') . '</button><span class="admin-visually-hidden" role="status" aria-live="polite" data-keep-announcement></span>'
             . $facts . ($record === null || $chrome?->role === 'editor' ? '' : RecordWorkflowPage::controls($record, $t, allowDelete: $type->kind === 'collection'))
-            . ($duplicable ? '<button type="submit" class="admin-rail-action" form="record-duplicate-form">' . $t->html('records.duplicate') . '</button>' : '') . '</div>'
+            . ($duplicable ? '<button type="submit" class="admin-rail-action" form="record-duplicate-form">' . $t->html('records.duplicate') . '</button>' : '')
+            // With scripts, an action that would leave a value keeping refused says here why it waits.
+            . ($record === null ? '' : '<p class="admin-help" role="status" data-action-blocked></p>') . '</div>'
             . ($previewControls === '' ? '' : '<div class="admin-rail-card admin-preview-card">' . $previewControls . '</div>') . $parts['properties']
             . '<nav class="admin-outline admin-rail-card" aria-label="' . $t->html('editor.sections') . '"><h2>' . $t->html('editor.outline') . '</h2><ul>' . $parts['outline'] . '</ul></nav>'
             . ($localized ? self::coverageCard($type, $values, $profile, $t) : '') . '</aside>';

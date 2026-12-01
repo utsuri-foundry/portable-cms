@@ -13,5 +13,6 @@ return [
     'client.keep.retry' => 'Retry',
     'client.keep.network' => 'The connection failed. Your changes are still on this page.',
     'client.keep.sign_in' => 'Sign in again in another tab; your changes are still here.',
+    'client.keep.blocked' => 'To continue, check {fields}.',
     'validation.media_preparing' => '{field} is still preparing uploaded media. Your choices remain here and will be kept when ready.',
 ];

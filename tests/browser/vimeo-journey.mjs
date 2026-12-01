@@ -21,6 +21,8 @@ execFileSync("php", [
 ]);
 const requests = [];
 const failures = [];
+// Leave-page questions the browser asked; the harness answers them.
+const dialogs = [];
 let providerMode = "ready";
 const held = [];
 const playerHtml = (mode) =>
@@ -57,6 +59,7 @@ const browser = await connectLocalBrowser(
 	origin,
 	debug,
 	(method, params, sessionId) => {
+		if (method === "Page.javascriptDialogOpening") dialogs.push(params.type);
 		if (method !== "Fetch.requestPaused") return;
 		const url = new URL(params.request.url);
 		if (["localhost", "127.0.0.1"].includes(url.hostname)) {
@@ -230,6 +233,76 @@ async function play(expression = "document") {
 			`(()=>{const f=${expression}.querySelector('[data-vimeo-video] iframe');const r=f.getBoundingClientRect();return [f.title,f.allow,f.hasAttribute('allowfullscreen'),f.hasAttribute('referrerpolicy'),r.width,r.height]})()`,
 		),
 		[title, "autoplay; fullscreen; picture-in-picture", true, false, ...size],
+	);
+}
+/**
+ * A new entry whose Vimeo address waits for its still: the field keeps its value and its
+ * error while a library image joins another field, and the rest of the entry is kept.
+ */
+async function invalidVimeoKeepsOtherActions() {
+	await navigate("/records/project/new", "[name=film__url]");
+	const filmError = "(document.querySelector('#keep-error-film')?.textContent ?? '')";
+	await evaluate(
+		"(()=>{const t=document.querySelector('[name=title__en]');t.value='Night swim';t.dispatchEvent(new Event('input',{bubbles:true}));const u=document.querySelector('[name=film__url]');u.focus();u.value='https://vimeo.com/123456789';u.dispatchEvent(new Event('input',{bubbles:true}));u.blur()})()",
+	);
+	await ready(
+		`/^\\/records\\/project\\/[a-f0-9]{32}$/.test(location.pathname) && ${filmError}!==''`,
+	);
+	const created = await evaluate("location.pathname");
+	const asked = dialogs.length;
+	await evaluate(
+		"(()=>{const pick=document.querySelector('#field-gallery button[name=_editor_action][value^=\"select:gallery:\"]');pick.closest('details').open=true;pick.click()})()",
+	);
+	await ready(
+		`document.readyState==='complete' && location.pathname===${JSON.stringify(created)} && document.querySelectorAll('#field-gallery input[name="gallery[]"]').length===1 && ${filmError}!==''`,
+	);
+	assert.equal(
+		await evaluate("document.querySelector('[name=film__url]').value"),
+		"https://vimeo.com/123456789",
+		"the address waiting for its still stays on the page",
+	);
+	assert.equal(
+		dialogs.length,
+		asked,
+		"the choice carries the address, so leaving asks nothing",
+	);
+	await ready("document.querySelector('[data-save-status]')?.textContent!=='Saving'");
+	// Every other action that would leave the page says what it waits for and leads there.
+	for (const [press, sentence] of [
+		[
+			"document.querySelector('[form=record-duplicate-form]').click()",
+			"[data-action-blocked]",
+		],
+		[
+			"document.querySelector('[form=record-publish-form]').click()",
+			"[data-action-blocked]",
+		],
+		["document.querySelector('[data-exact-preview]').click()", "[data-exact-status]"],
+	]) {
+		await evaluate(press);
+		await ready(
+			`document.querySelector(${JSON.stringify(sentence)})?.textContent.includes('Reference film')`,
+		);
+		assert.equal(await evaluate("location.pathname"), created);
+		await evaluate(
+			`document.querySelector(${JSON.stringify(sentence)}).querySelector('button').click()`,
+		);
+		await ready(
+			"document.querySelector('#field-film')?.contains(document.activeElement)",
+		);
+	}
+	await navigate(created, "[name=film__url]");
+	assert.equal(
+		await evaluate(
+			"document.querySelectorAll('#field-gallery input[name=\"gallery[]\"]').length",
+		),
+		1,
+		"the library choice was kept with the rest of the entry",
+	);
+	assert.equal(await evaluate("document.querySelector('[name=film__url]').value"), "");
+	assert.equal(
+		await evaluate("document.querySelector('[name=title__en]').value"),
+		"Night swim",
 	);
 }
 try {
@@ -545,6 +618,8 @@ try {
 	await command("Target.closeTarget", { targetId: popup.targetId });
 	providerMode = "ready";
 	await shared.close();
+	await login();
+	await invalidVimeoKeepsOtherActions();
 	assert.deepEqual(failures, []);
 	assert.deepEqual(browser.browserErrors, []);
 	process.stdout.write(

@@ -46,11 +46,20 @@ final class RecordWorkflowPage
     public static function failure(ProfileManifest $profile, RecordTypeDefinition $type, RecordSnapshot $record, string $csrf, string $selected, array $errors, bool $conflict, ?AdminChrome $chrome): string
     {
         $t = AdminShell::translator($chrome);
-        $items = '';
-        foreach ($errors as $message) {
-            $items .= '<li>' . Html::text($t->message($message)) . '</li>';
-        }
         $path = '/records/' . $type->id . '/' . $record->id;
+        $items = '';
+        foreach ($errors as $fieldId => $message) {
+            // Each refusal names its field and leads to it in the editor, as the editor's own summary does.
+            $field = null;
+            foreach ($type->fields as $candidate) {
+                $field = $candidate->id === $fieldId ? $candidate : $field;
+            }
+            if ($field !== null && !isset($message->parameters['field']) && !str_starts_with($message->key, 'validation.detail')) {
+                $message = new Message('validation.detail', ['field' => $field->label, 'detail' => $message]);
+            }
+            $text = Html::text(EditorialRecordLayout::fieldMessage($message, $field, $t));
+            $items .= '<li>' . ($field === null ? $text : '<a href="' . Html::url($path . '#field-' . $field->id) . '">' . $text . '</a>') . '</li>';
+        }
         $body = AdminShell::header($t->text('workflow.failed'))
             . '<section class="admin-notice admin-notice--danger" role="alert"><p>' . $t->html($conflict ? 'workflow.conflict' : 'workflow.invalid') . '</p><ul>' . $items . '</ul></section>'
             . '<p>' . $t->html('workflow.current', ['state' => AdminShell::stateLabel($record->workflowState, $t), 'revision' => (string) $record->revisionNumber]) . '</p>'

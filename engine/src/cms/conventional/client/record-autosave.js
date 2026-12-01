@@ -1,5 +1,6 @@
 import { messages } from "./messages.js";
 import { createRecordKeeper } from "./record-keeper.js";
+import { refusedFields, sayRefused } from "./record-refusals.js";
 
 /** Native values and presence markers; picker searches and unfinished uploads are transient. */
 export function recordValues(entries, SearchParams = URLSearchParams) {
@@ -63,6 +64,11 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 	let allowSubmit = false;
 	let allowUpload = false;
 	let openingExact = false;
+	// A local action waits for keeping; the record this page creates then answers it with its page.
+	let acting = false;
+	// What the last keeping refused, by field: those values remain only on this page.
+	let refused = {};
+	const blocked = document.querySelector("[data-action-blocked]");
 	// The same 24-hour clock as the rest of the administration, whatever the interface language.
 	const clock = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 	let savedAt = form.dataset.savedAt
@@ -132,6 +138,15 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 			const details = field.closest("details");
 			if (details) details.open = true;
 		}
+	};
+	/** Everything is kept but values keeping refused; the page holds them, the record does not. */
+	const onlyRefused = () =>
+		!keeper.unacknowledged() && refusedFields(form, refused).length > 0;
+	/** Says in place why an action waits, naming each refused field as a way to it. */
+	const explain = (node, pattern) => {
+		if (!node) return;
+		sayRefused(node, refusedFields(form, refused), pattern);
+		if (announce) announce.textContent = node.textContent;
 	};
 	const keeper = createRecordKeeper({
 		read,
@@ -231,6 +246,12 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 				clock,
 			);
 			fieldErrors(result.errors);
+			refused = result.errors;
+			if (refusedFields(form, refused).length === 0) {
+				blocked?.replaceChildren();
+				if (!openingExact && exactStatus?.querySelector("button"))
+					exactStatus.textContent = "";
+			}
 			form.dispatchEvent(new window.CustomEvent("record-kept", { detail: result }));
 		},
 		onState: (state, reason) => {
@@ -254,7 +275,7 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 				if (failed && announce)
 					announce.textContent = t("keep.saved", { time: savedAt || "" });
 				failed = false;
-				if (created && !navigating && !openingExact) {
+				if (created && !navigating && !openingExact && !acting) {
 					navigating = true;
 					window.location.replace(path);
 				}
@@ -378,6 +399,10 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 						button.removeAttribute("aria-busy");
 					}
 					if (!clean) {
+						if (onlyRefused()) {
+							explain(exactStatus, t("exact.blocked"));
+							return;
+						}
 						if (exactStatus) exactStatus.textContent = t("exact.keep_failed");
 						status?.focus();
 						return;
@@ -417,17 +442,30 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 			if (!keeper.dirty()) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
+			// Choosing, uploading and the other actions inside the form carry every value on the
+			// page, refused ones included, and come back to it; they go ahead once the rest is kept.
+			const localAction =
+				target === form &&
+				[
+					"_editor_action",
+					"_rich_action",
+					"_composition_action",
+					"_upload_field",
+					"_ai_action",
+				].includes(event.submitter?.name);
+			if (localAction) acting = true;
 			void keeper.flush().then((clean) => {
-				const localAction =
-					target === form &&
-					[
-						"_editor_action",
-						"_rich_action",
-						"_composition_action",
-						"_upload_field",
-						"_ai_action",
-					].includes(event.submitter?.name);
-				if ((!clean && !(localAction && !keeper.unacknowledged())) || created) return;
+				acting = false;
+				const kept = clean || !keeper.unacknowledged();
+				// Duplicate, a status change or Mark as ready would leave the page and its refused
+				// values; they say so instead. Discarding throws them away with every other change.
+				if (!clean && kept && !localAction && target.id !== "record-discard-form") {
+					if (onlyRefused()) explain(blocked, t("keep.blocked"));
+					return;
+				}
+				if (!kept || (created && !localAction)) return;
+				// The page's values go with the action, refused ones too: leaving asks nothing.
+				navigating = !clean || navigating;
 				allowSubmit = true;
 				try {
 					target.requestSubmit(event.submitter);
@@ -458,7 +496,8 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 		void keeper.flush().then((clean) => {
 			if (clean) navigating = true;
 			// With only files still being prepared, the browser asks before leaving them out.
-			if (clean || keeper.waiting()) window.location.assign(url.href);
+			// With only refused values left, the browser asks before leaving them behind too.
+			if (clean || keeper.waiting() || onlyRefused()) window.location.assign(url.href);
 		});
 	});
 	keeper.change();

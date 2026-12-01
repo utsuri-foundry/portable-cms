@@ -17,4 +17,5 @@ return [
     'exact.unavailable' => 'Aquesta previsualització exacta no està disponible. Torna-la a obrir des de l’editor del registre.',
     'client.exact.saving' => 'S’estan desant els canvis abans d’obrir la previsualització exacta.',
     'client.exact.keep_failed' => 'No s’ha obert la previsualització. Revisa l’error de desament de més amunt i torna a desar.',
+    'client.exact.blocked' => 'Per obrir la previsualització, revisa {fields}.',
 ];

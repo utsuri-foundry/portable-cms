@@ -302,6 +302,15 @@ one it would make, and a slug another record of the same type uses in that
 language, naming that record. A slug saved before this rule stays while it
 remains a valid route and is unchanged.
 
+A value automatic keeping refuses stays in its field with its error, and the
+rest of the record is kept. Choosing from the library and uploading still add
+to their fields. An action that would leave the page without that value (Mark
+as ready, Change status, Duplicate, Preview the website) does not happen; a line
+beside it says why in the interface language, "To continue, check Reference
+film.", each name a button that opens the field's section and focuses it, as
+the live preview names the fields it still needs. Without scripts, Save's
+summary and a refused status change name each field as a link to it.
+
 Duplicate saves pending edits first, then creates a new draft of the same type
 with every value copied: the title marked as a copy in its own language
 ("(còpia)", "(copy)"), each slug the original's plus the first free `-2`, `-3`

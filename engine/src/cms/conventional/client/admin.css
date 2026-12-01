@@ -449,7 +449,14 @@ input, textarea, select { scroll-margin-block: 5rem; }
 .admin-save-bar__status { flex-basis: 100%; font-size: var(--admin-text-sm); font-weight: 500; }
 .admin-preview-actions { display: flex; flex-wrap: wrap; gap: var(--admin-space-2); width: 100%; }
 .admin-preview-actions > button { flex: 1 1 8rem; min-width: 0; }
-[data-exact-status]:empty { display: none; }
+[data-exact-status]:empty, [data-action-blocked]:empty { display: none; }
+/* Fields the live preview still needs or an action waits for, and drafts a preview left out, read as links that lead to the field or the record. */
+button.admin-live__field, a.admin-live__field {
+  display: inline; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--admin-text); font: inherit; font-weight: 500;
+  text-align: inherit; text-decoration: underline; text-decoration-color: var(--admin-border-strong); text-decoration-thickness: 0.08em; text-underline-offset: 0.2em; white-space: normal;
+}
+button.admin-live__field:hover, a.admin-live__field:hover { background: none; text-decoration-color: currentColor; }
+.admin-editor__rail .admin-save-bar button.admin-live__field { width: auto; }
 details > summary { cursor: pointer; }
 
 /* ---------- Record editor ---------- */

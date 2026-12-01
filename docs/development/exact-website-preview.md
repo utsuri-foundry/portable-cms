@@ -61,7 +61,9 @@ replace full release-target verification.
 The rail offers **Preview while editing** beside **Preview the website**. Live preview
 draws the page while it is being edited. Exact preview waits for automatic
 keeping, then opens the whole saved website including drafts in a new tab.
-Failed keeping leaves the tab closed and focuses the save error. Without
+Failed keeping leaves the tab closed and focuses the save error. A value that
+keeping refuses also leaves it closed, and the line under the button names its
+field as a way to it ("To open the preview, check Reference film."). Without
 scripts, save first: the separate native form opens saved content and never
 saves fields from the editor.
 

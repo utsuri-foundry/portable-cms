@@ -6,11 +6,14 @@ import { connectLocalBrowser } from "./local-browser.mjs";
 
 const origin = process.env.CMS_BROWSER_ORIGIN;
 let chooserOpened = null;
+// Leave-page questions the browser asked; the harness answers them.
+const dialogs = [];
 const browser = await connectLocalBrowser(
 	origin,
 	process.env.CMS_BROWSER_DEBUG_URL,
 	(method, params) => {
 		if (method === "Page.fileChooserOpened") chooserOpened?.(params);
+		if (method === "Page.javascriptDialogOpening") dialogs.push(params.type);
 	},
 );
 const { command, evaluate, ready, navigate, setFiles, browserErrors } = browser;
@@ -276,7 +279,40 @@ try {
 	await ready(
 		`fetch(location.pathname).then(r=>r.text()).then(h=>new DOMParser().parseFromString(h,'text/html').querySelectorAll('#field-gallery input[name="gallery[]"]').length===${completed.length})`,
 	);
-	original = completed;
+	// A value keeping refuses does not stop an upload into another field: the image joins and
+	// is kept with the rest, and the refused value keeps its place and its error.
+	const titleMaximum = await evaluate(
+		"document.querySelector('#field-title-ca').maxLength",
+	);
+	await evaluate(
+		`(()=>{const t=document.querySelector('#field-title-ca');t.value='x'.repeat(${titleMaximum + 1});t.dispatchEvent(new Event('input',{bubbles:true}));t.dispatchEvent(new FocusEvent('focusout',{bubbles:true}))})()`,
+	);
+	await ready("!!document.querySelector('#keep-error-title')");
+	const asked = dialogs.length;
+	await uploadFiles([
+		resolve(
+			"profiles/reference-studio/fixtures/media/d0000000000000000000000000000003-display_960_webp.webp",
+		),
+	]);
+	await ready(
+		`document.readyState==='complete' && (${idsExpression}).length===${completed.length + 1} && !!document.querySelector('#keep-error-title')`,
+	);
+	assert.equal(
+		await evaluate("document.querySelector('#field-title-ca').value.length"),
+		titleMaximum + 1,
+		"the refused title stays on the page",
+	);
+	assert.equal(
+		dialogs.length,
+		asked,
+		"the upload carries the title, so leaving asks nothing",
+	);
+	worker();
+	await ready(
+		`fetch(location.pathname).then(r=>r.text()).then(h=>new DOMParser().parseFromString(h,'text/html').querySelectorAll('#field-gallery input[name="gallery[]"]').length===${completed.length + 1})`,
+		40000,
+	);
+	original = await ids();
 	revision = await evaluate("document.querySelector('[name=_revision]').value");
 	// The native path submits the entire form, including unrelated unsaved text.
 	await command("Emulation.setScriptExecutionDisabled", { value: true });
