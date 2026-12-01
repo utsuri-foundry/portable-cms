@@ -7,6 +7,9 @@ after 0.1.2; older commits are not assigned invented release versions.
 
 ## 0.15.12
 
+- The record page's side rail stays in its column when a long label (such as
+  the Catalan «Marcar com a «preparat per publicar»») does not fit: its buttons
+  wrap instead of pushing the page into a sideways scroll.
 - A value automatic keeping refuses no longer stops the rest of the editor.
   Choosing an image from the library and uploading still add to their fields,
   the rest of the record is kept and the refused value keeps its place and its
