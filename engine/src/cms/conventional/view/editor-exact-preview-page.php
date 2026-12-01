@@ -20,7 +20,7 @@ final class EditorExactPreviewPage
             'building' => 'exact.building',
             default => throw new \InvalidArgumentException('Unknown exact-preview waiting state'),
         };
-        return self::document('<main><h1>' . $t->html('exact.title') . '</h1><p role="status">' . $t->html($message) . '</p><p>' . $t->html('exact.help') . '</p><a href="' . Html::url($refresh) . '">' . $t->html('preview.refresh') . '</a></main>', $t);
+        return self::document('<main><h1>' . $t->html('exact.title') . '</h1><p role="status">' . $t->html($message) . '</p><a href="' . Html::url($refresh) . '">' . $t->html('preview.refresh') . '</a></main>', $t);
     }
 
     public static function failed(Translator $t, ProfileManifest $profile, ?PreviewDiagnostics $diagnostics, ?PreviewStatus $preview = null): string
@@ -31,7 +31,8 @@ final class EditorExactPreviewPage
 
     public static function viewer(Translator $t, string $files, string $reload, EditorPreviewPage $page, string $previewId): string
     {
-        return self::document('<aside><span>' . $t->html($page->home ? 'exact.home_notice' : 'exact.help') . '</span><a href="' . Html::url($reload) . '">' . $t->html('exact.reload') . '</a></aside>'
+        // The website shows as it is; a note appears only when the record has no page of its own.
+        return self::document(($page->home ? '<aside><span>' . $t->html('exact.home_notice') . '</span></aside>' : '')
             . '<iframe data-editor-exact-frame data-preview-id="' . Html::attribute($previewId) . '" title="' . $t->html('exact.title') . '" src="' . Html::url($files) . '" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>', $t);
     }
 
