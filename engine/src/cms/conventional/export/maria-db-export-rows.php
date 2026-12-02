@@ -6,9 +6,16 @@ namespace Utsuri\PortableCms\Conventional\Export;
 
 use PDO;
 
-/** Eight buffered source rows at a time, inside the caller's repeatable-read snapshot. */
+/**
+ * Bounded pages of source rows inside the caller's repeatable-read snapshot. Each page seeks its
+ * index range from the previous key, so reading a whole collection stays linear. A page of revisions
+ * holds at most 64 rows and 8 MiB of stored bodies (always at least one row); metadata pages are larger.
+ */
 final readonly class MariaDbExportRows
 {
+    private const PAGES = ['records' => 256, 'revisions' => 64, 'relationships' => 64, 'media' => 16];
+    private const REVISION_PAGE_BYTES = 8_388_608;
+
     public function __construct(private PDO $pdo, private ExportBudget $budget = new ExportBudget()) {}
 
     /** @return iterable<array<string, mixed>> */
@@ -40,7 +47,7 @@ final readonly class MariaDbExportRows
                 }
                 yield $row;
             }
-            if ($pageCount < 8) {
+            if ($pageCount === 0 || ($kind !== 'revisions' && $pageCount < self::PAGES[$kind])) {
                 break;
             }
         }
@@ -57,11 +64,11 @@ SELECT r.id, r.type_id, r.workflow_state, r.current_revision_id, r.current_revis
        CASE WHEN a.restored_revision_id = r.current_revision_id THEN a.source_updated_by ELSE r.updated_by END AS updated_by, r.updated_at
 FROM cms_records r
 LEFT JOIN cms_restore_authorship a ON a.entity_kind = 'record' AND a.entity_id = r.id
-WHERE (r.type_id, r.id) > (:type, :id)
+WHERE r.type_id > :type OR (r.type_id = :same_type AND r.id > :id)
 ORDER BY r.type_id ASC, r.id ASC
-LIMIT 8
+LIMIT 256
 SQL);
-        $query->execute($cursor + ['type' => '', 'id' => '']);
+        $query->execute(['type' => $cursor['type'] ?? '', 'same_type' => $cursor['type'] ?? '', 'id' => $cursor['id'] ?? '']);
         $rows = $query->fetchAll(PDO::FETCH_ASSOC);
         return array_map(static fn(array $row): array => [
             'id' => (string) $row['id'],
@@ -82,16 +89,41 @@ SQL);
      */
     private function revisions(array $cursor): iterable
     {
+        $after = ['parent' => $cursor['parent'] ?? '', 'number' => $cursor['number'] ?? 0, 'same_parent' => $cursor['parent'] ?? ''];
+        // Measure the next bodies first, then buffer only as many as fit the page's byte bound.
+        $sizes = $this->pdo->prepare(<<<'SQL'
+SELECT OCTET_LENGTH(r.body_json)
+FROM cms_record_revisions r
+WHERE r.record_id > :parent OR (r.record_id = :same_parent AND r.revision_number > :number)
+ORDER BY r.record_id ASC, r.revision_number ASC
+LIMIT 64
+SQL);
+        $sizes->execute($after);
+        $limit = $bytes = 0;
+        foreach ($sizes->fetchAll(PDO::FETCH_COLUMN) as $size) {
+            if ($limit > 0 && $bytes + (int) $size > self::REVISION_PAGE_BYTES) {
+                break;
+            }
+            $bytes += (int) $size;
+            $limit++;
+        }
+        if ($limit === 0) {
+            return;
+        }
         $query = $this->pdo->prepare(<<<'SQL'
 SELECT r.id, r.record_id, r.revision_number, r.profile_id, r.profile_version, r.site_sequence,
        r.body_json, COALESCE(a.source_created_by, r.created_by) AS created_by, r.created_at
 FROM cms_record_revisions r
 LEFT JOIN cms_restore_authorship a ON a.entity_kind = 'revision' AND a.entity_id = r.id
 WHERE r.record_id > :parent OR (r.record_id = :same_parent AND r.revision_number > :number)
-ORDER BY r.record_id ASC, r.revision_number ASC, r.id ASC
-LIMIT 8
+ORDER BY r.record_id ASC, r.revision_number ASC
+LIMIT :limit
 SQL);
-        $query->execute($cursor + ['parent' => '', 'number' => 0, 'same_parent' => $cursor['parent'] ?? '']);
+        $query->bindValue('limit', $limit, PDO::PARAM_INT);
+        foreach ($after as $name => $value) {
+            $query->bindValue($name, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $query->execute();
         $rows = $query->fetchAll(PDO::FETCH_ASSOC);
         foreach ($rows as $row) {
             $body = json_decode((string) $row['body_json'], true, 32, JSON_THROW_ON_ERROR);
@@ -120,11 +152,13 @@ SQL);
         $query = $this->pdo->prepare(<<<'SQL'
 SELECT record_id, revision_id, field_id, relation_kind, target_record_id, position
 FROM cms_record_relationship_index
-WHERE (record_id, revision_id, field_id, position) > (:parent, :revision, :field, :position)
-ORDER BY record_id ASC, revision_id ASC, field_id ASC, position ASC, target_record_id ASC
-LIMIT 8
+WHERE record_id > :parent OR (record_id = :parent_same AND (revision_id > :revision OR (revision_id = :revision_same
+    AND (field_id > :field OR (field_id = :field_same AND position > :position)))))
+ORDER BY record_id ASC, revision_id ASC, field_id ASC, position ASC
+LIMIT 64
 SQL);
-        $query->execute($cursor + ['parent' => '', 'revision' => '', 'field' => '', 'position' => -1]);
+        $query->execute(['parent' => $cursor['parent'] ?? '', 'parent_same' => $cursor['parent'] ?? '', 'revision' => $cursor['revision'] ?? '', 'revision_same' => $cursor['revision'] ?? '',
+            'field' => $cursor['field'] ?? '', 'field_same' => $cursor['field'] ?? '', 'position' => $cursor['position'] ?? -1]);
         $rows = $query->fetchAll(PDO::FETCH_ASSOC);
         return array_map(static fn(array $row): array => [
             'recordId' => (string) $row['record_id'],
@@ -144,8 +178,8 @@ SQL);
         // NULL sorts before record IDs; preserve that order without losing NULL rows
         // to SQL tuple comparison or changing the legacy record-owned ordering.
         $after = $cursor === [] ? '1 = 1' : (($cursor['owner'] ?? null) === null
-            ? '(m.owner_record_id IS NULL AND (m.created_at, m.id) > (:created, :id)) OR m.owner_record_id IS NOT NULL'
-            : '(m.owner_record_id, m.created_at, m.id) > (:owner, :created, :id)');
+            ? '(m.owner_record_id IS NULL AND (m.created_at > :created OR (m.created_at = :created_same AND m.id > :id))) OR m.owner_record_id IS NOT NULL'
+            : 'm.owner_record_id > :owner OR (m.owner_record_id = :owner_same AND (m.created_at > :created OR (m.created_at = :created_same AND m.id > :id)))');
         $sql = <<<'SQL'
 SELECT m.id, m.owner_record_id, m.status, m.original_name, m.declared_type, m.detected_type,
        m.width, m.height, m.byte_size, m.checksum, m.text_json, m.focal_x, m.focal_y, m.metadata_revision, COALESCE(a.source_created_by, m.created_by) AS created_by, m.created_at, m.updated_at
@@ -153,12 +187,12 @@ FROM cms_media m
 LEFT JOIN cms_restore_authorship a ON a.entity_kind = 'media' AND a.entity_id = m.id
 WHERE %s
 ORDER BY m.owner_record_id ASC, m.created_at ASC, m.id ASC
-LIMIT 8
+LIMIT 16
 SQL;
         $query = $this->pdo->prepare(str_replace('%s', $after, $sql));
-        $parameters = $cursor;
-        if (($parameters['owner'] ?? null) === null) {
-            unset($parameters['owner']);
+        $parameters = $cursor === [] ? [] : ['created' => $cursor['created'], 'created_same' => $cursor['created'], 'id' => $cursor['id']];
+        if (($cursor['owner'] ?? null) !== null) {
+            $parameters += ['owner' => $cursor['owner'], 'owner_same' => $cursor['owner']];
         }
         $query->execute($parameters);
         $rows = $query->fetchAll(PDO::FETCH_ASSOC);

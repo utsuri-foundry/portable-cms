@@ -168,8 +168,8 @@ SQL);
             if ($this->pdo->query("SELECT 1 FROM cms_media WHERE status NOT IN ('ready', 'needs_attention') LIMIT 1")->fetchColumn() !== false) {
                 throw new \Utsuri\PortableCms\Conventional\Restore\RestoreRejected('finish_media_processing_before_export');
             }
-            $size = $this->pdo->query('SELECT COALESCE(MAX(OCTET_LENGTH(body_json)), 0) FROM cms_record_revisions')->fetchColumn();
-            if ((int) $size >= ExportCapacity::ROW_BYTES) {
+            // The snapshot's capacity facts already measured the largest stored body.
+            if ($capacity->largestRevision >= ExportCapacity::ROW_BYTES) {
                 throw new \Utsuri\PortableCms\Conventional\Restore\RestoreRejected('export_revision_body_capacity_exceeded');
             }
             $derivatives = $this->pdo->query('SELECT COALESCE(MAX(bytes), 0) FROM (SELECT SUM(OCTET_LENGTH(parameters_json) + 1024) AS bytes FROM cms_media_derivatives GROUP BY media_id) AS media_recipe_sizes')->fetchColumn();
