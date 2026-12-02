@@ -66,6 +66,8 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 	let openingExact = false;
 	// A local action waits for keeping; the record this page creates then answers it with its page.
 	let acting = false;
+	// An upload is under way: on a new record its round trip answers with the record's page.
+	let uploading = false;
 	// What the last keeping refused, by field: those values remain only on this page.
 	let refused = {};
 	const blocked = document.querySelector("[data-action-blocked]");
@@ -238,8 +240,10 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 				if (stateHelp) node.textContent = stateHelp;
 			for (const node of document.querySelectorAll("[data-record-revision-number]"))
 				node.textContent = String(result.revision);
-			for (const panel of document.querySelectorAll("[data-media-upload]"))
+			for (const panel of document.querySelectorAll("[data-media-upload]")) {
+				panel.dataset.recordId = result.id;
 				panel.dataset.recordRevision = String(result.revision);
+			}
 			form.dataset.pendingInput = "false";
 			savedAt = new window.Date(result.savedAt).toLocaleTimeString(
 				document.documentElement.lang,
@@ -275,7 +279,7 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 				if (failed && announce)
 					announce.textContent = t("keep.saved", { time: savedAt || "" });
 				failed = false;
-				if (created && !navigating && !openingExact && !acting) {
+				if (created && !navigating && !openingExact && !acting && !uploading) {
 					navigating = true;
 					window.location.replace(path);
 				}
@@ -326,7 +330,9 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 		"click",
 		(event) => {
 			const start = event.target.closest?.("[data-media-upload-start]");
-			if (!start || allowUpload || !keeper.dirty()) return;
+			if (!start || allowUpload) return;
+			uploading = true;
+			if (!keeper.dirty()) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			void keeper.flush().then((clean) => {
@@ -337,11 +343,26 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 					} finally {
 						allowUpload = false;
 					}
-				}
+				} else settleUpload();
 			});
 		},
 		true,
 	);
+	/** An upload that ends without its round trip lets a record this page created open its own page. */
+	const settleUpload = () => {
+		uploading = false;
+		if (created && !navigating && !openingExact && !acting && !keeper.dirty()) {
+			navigating = true;
+			window.location.replace(path);
+		}
+	};
+	listen(form, "upload-settled", settleUpload);
+	// A new record's first upload asks for the record: the page's values are kept now, and the
+	// panels learn the record they upload into.
+	listen(form, "record-needed", (event) => {
+		uploading = true;
+		event.detail?.wait?.push(keeper.keepNow());
+	});
 	listen(window, "online", () => {
 		if (keeper.dirty()) void keeper.flush();
 	});

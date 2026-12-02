@@ -464,9 +464,55 @@ try {
 		await evaluate("document.querySelector('#media-upload-files-trailer').disabled"),
 		false,
 	);
+	// A new entry offers the upload from the start. Opening it keeps nothing; the first upload keeps
+	// the entry, then the loop and its first frame join the field of the entry's own page.
+	await navigate("/records/project/new", "#field-trailer");
+	await ready(
+		"document.querySelector('#field-trailer [data-media-upload-choose=video]')?.checkVisibility()",
+	);
+	await new Promise((resolve) => setTimeout(resolve, 2000));
+	assert.deepEqual(
+		await evaluate(
+			"[location.pathname, !!document.querySelector('[name=_revision]'), document.querySelector('#field-trailer [data-media-upload]').dataset.recordId]",
+		),
+		["/records/project/new", false, ""],
+		"opening a new entry keeps nothing",
+	);
+	await command("Page.setInterceptFileChooserDialog", { enabled: true });
+	const newOpened = new Promise((resolve) => {
+		chooserOpened = resolve;
+	});
+	await evaluate(
+		"document.querySelector('#field-trailer [data-media-upload-choose=video]').click()",
+	);
+	const newChooser = await newOpened;
+	chooserOpened = null;
+	await command("DOM.setFileInputFiles", {
+		backendNodeId: newChooser.backendNodeId,
+		files: [resolve("tests/fixtures/video/prepared.webm")],
+	});
+	await command("Page.setInterceptFileChooserDialog", { enabled: false });
+	await ready(
+		"document.readyState==='complete' && /^\\/records\\/project\\/[a-f0-9]{32}$/.test(location.pathname) && document.querySelector('[name=trailer__video]')?.value!=='' && document.querySelector('[name=trailer__poster]')?.value!==''",
+		40000,
+	);
+	assert.deepEqual(
+		await evaluate(
+			"[...document.querySelectorAll('#field-trailer [data-video-row]:not([hidden])')].map(row=>row.querySelector('[data-video-name]').textContent)",
+		),
+		["prepared.webm", "prepared-poster.jpg"],
+		"the new entry's first upload is its loop, with its first frame as the poster",
+	);
+	const created = await evaluate("location.pathname");
+	worker();
+	await ready(
+		"fetch(location.pathname).then(r=>r.text()).then(h=>{const d=new DOMParser().parseFromString(h,'text/html');return d.querySelector('[name=trailer__video]').value!=='' && d.querySelector('[name=trailer__poster]').value!==''})",
+		40000,
+	);
+	assert.match(created, /^\/records\/project\/[a-f0-9]{32}$/);
 	assert.deepEqual(browserErrors, []);
 	console.log(
-		"PASS prepared video: no-script uploads into the field, one-step upload with a first-frame poster, preparation states, MP4/WebM names and separate poster, plainly named rows at desktop and phone widths, saved references, private native playback, validation/conflict recovery, persisted fixture restoration and narrow layout.",
+		"PASS prepared video: no-script uploads into the field, one-step upload with a first-frame poster, preparation states, MP4/WebM names and separate poster, plainly named rows at desktop and phone widths, saved references, private native playback, validation/conflict recovery, persisted fixture restoration, a new entry's first upload as its loop, narrow layout.",
 	);
 } finally {
 	await command("Emulation.setScriptExecutionDisabled", { value: false });

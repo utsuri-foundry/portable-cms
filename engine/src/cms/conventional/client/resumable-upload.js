@@ -443,6 +443,18 @@ export function watchPreparation(
 
 if (globalThis.document) watchPreparation(globalThis.document);
 
+/**
+ * A new record is kept before its first upload, so the files belong to it. The record keeper
+ * keeps the page's values and tells each upload panel the record; false when it could not.
+ */
+export async function recordFor(panel, owner) {
+	if (panel.dataset.recordId) return true;
+	const wait = [];
+	owner.dispatchEvent(new CustomEvent("record-needed", { detail: { wait } }));
+	await Promise.allSettled(wait);
+	return Boolean(panel.dataset.recordId);
+}
+
 /** The poster's file name: the video's own name with the poster's ending. */
 function posterName(name) {
 	return `${name.replace(/\.[a-z0-9]+$/i, "")}-poster.jpg`;
@@ -517,7 +529,10 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 	} else if (button) button.hidden = false;
 	const posterMissing = () =>
 		videoField?.querySelector('[data-video-value="poster"]')?.value === "";
+	// An upload that ends without a round trip lets the page go on as it would have.
+	const settle = () => owner.dispatchEvent(new Event("upload-settled"));
 	const refuse = (message) => {
+		settle();
 		owner.removeAttribute("data-upload-busy");
 		status.classList.remove("admin-visually-hidden");
 		// A refusal is a problem to fix, said where the upload button is.
@@ -575,6 +590,8 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 					}),
 				);
 		}
+		// Only now, with files that fit, does a new record get kept for them.
+		if (!(await recordFor(panel, owner))) return refuse(t("upload.record_failed"));
 		const starts = [
 			...owner.querySelectorAll(
 				"[data-media-upload-start], [data-media-upload-choose]",
@@ -644,8 +661,10 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 				: t.plural("upload.pending", files.length);
 			input.value = "";
 			// Without a round trip to a page that asks, this page asks for what remains.
-			if (!submitUploadSelection(panel, sessions) && panel.dataset.mediaWake)
-				watchPreparation(document);
+			if (!submitUploadSelection(panel, sessions)) {
+				settle();
+				if (panel.dataset.mediaWake) watchPreparation(document);
+			}
 		} catch (error) {
 			// A dropped connection is a TypeError in the browser's own words; the server explains the rest.
 			const reason =
@@ -656,7 +675,7 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 			// Files that did not finish say so in their own row; finished ones still join the field.
 			for (const entry of rows?.slice(sessions.length) ?? [])
 				failUploadRow(entry, `${reason} ${t("upload.again")}`);
-			submitUploadSelection(panel, sessions, true);
+			if (!submitUploadSelection(panel, sessions, true)) settle();
 		} finally {
 			owner.removeAttribute("data-upload-busy");
 			for (const start of starts) start.disabled = false;

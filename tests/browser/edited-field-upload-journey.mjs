@@ -485,6 +485,42 @@ try {
 	await ready(
 		`document.querySelector('[name=_revision]')?.value!==${JSON.stringify(revision)} && document.readyState==='complete'`,
 	);
+	// Without scripts a new entry uploads from the start too: the upload keeps the entry, then its
+	// image joins the field of the entry's own form, and Save keeps both.
+	await navigate("/records/project/new", input);
+	assert.equal(
+		await evaluate(
+			`document.querySelector(${JSON.stringify(`${panel} [data-native-upload-start]`)}).getAttribute('formaction')`,
+		),
+		"/records/project/new/upload",
+	);
+	await chooseNativeFiles([files[1]]);
+	await evaluate(
+		`document.querySelector('[data-editorial-form]').requestSubmit(document.querySelector(${JSON.stringify(`${panel} [data-native-upload-start]`)}))`,
+	);
+	await ready(
+		`location.pathname==='/records/project/new/upload' && document.querySelector('[data-media-upload-result]') && (${idsExpression}).length===1`,
+	);
+	const fresh = await evaluate(
+		"document.querySelector('[data-editorial-form]').getAttribute('action')",
+	);
+	assert.match(
+		fresh,
+		/^\/records\/project\/[a-f0-9]{32}$/,
+		"the form now belongs to the kept entry",
+	);
+	await evaluate(
+		"document.querySelectorAll('[name^=title__]').forEach(t=>{t.value='New entry with an image'});document.querySelector('[data-editorial-form]').requestSubmit(document.querySelector('[data-record-save]'))",
+	);
+	await ready(
+		`location.pathname===${JSON.stringify(fresh)} && document.readyState==='complete'`,
+	);
+	assert.equal(
+		(await ids()).length,
+		1,
+		"Save keeps the uploaded image with the new entry",
+	);
+	worker();
 	// Work still queued, as before Cron passes: three library images, each with its 480 and 1600 pixel
 	// widths. With the upload below and its widths, more than the requests the page makes for its own
 	// row prepare.
@@ -572,8 +608,27 @@ try {
 	} finally {
 		writeFileSync(config, scheduledConfig);
 	}
+	// With scripts, a new entry with a typed title uploads in one step: the title and the entry are
+	// kept first, and the image joins the field of the entry's own page.
+	await navigate("/records/project/new", "#field-title-ca");
+	await evaluate(
+		"const t=document.querySelector('#field-title-ca');t.value='Typed before the upload';t.dispatchEvent(new Event('input',{bubbles:true}))",
+	);
+	await uploadFiles([files[0]]);
+	await ready(
+		`document.readyState==='complete' && /^\\/records\\/project\\/[a-f0-9]{32}$/.test(location.pathname) && (${idsExpression}).length===1`,
+		30000,
+	);
+	assert.equal(
+		await evaluate("document.querySelector('#field-title-ca').value"),
+		"Typed before the upload",
+	);
+	await ready(
+		`fetch(location.pathname).then(r=>r.text()).then(h=>new DOMParser().parseFromString(h,'text/html').querySelector('#field-title-ca').value==='Typed before the upload')`,
+	);
+	assert.deepEqual(browserErrors, [], "a new entry's upload has no browser errors");
 	console.log(
-		"PASS edited-field uploads: interrupted enhanced batch/resume, ordered native additions, preserved unsaved form/revision, one-activation library pick and undo, upload rows, preparation and failure states, preparation on request until nothing remains without the worker, library retention and 360px no-script use.",
+		"PASS edited-field uploads: interrupted enhanced batch/resume, ordered native additions, preserved unsaved form/revision, one-activation library pick and undo, upload rows, preparation and failure states, preparation on request until nothing remains without the worker, library retention, new entries uploading from the start with and without scripts and 360px no-script use.",
 	);
 } catch (error) {
 	process.stderr.write(

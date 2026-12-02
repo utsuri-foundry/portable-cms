@@ -332,6 +332,11 @@ it to a list, and closes the chooser; removing the row is the undo. The field's 
 stay with the upload control and are said in any rejection. Completed uploads append
 in file order up to the field maximum; overflow remains in the library with an
 announced count. Uploads preserve unsaved record input and do not save it.
+A new record's image and video fields offer the same uploads from the start,
+with the same progress, preparation lines, limits and first-frame poster.
+Opening the record keeps nothing; its first upload keeps it first, as automatic
+keeping would, and the files join the field on the record's own page. Without
+scripts the native upload keeps the record the same way, and Save follows.
 Removing a selection keeps the library image.
 
 After an upload, Describe images under the field has a card per new image, in the

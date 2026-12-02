@@ -97,7 +97,7 @@ final readonly class Request
             && in_array($_POST['_website_upload'] ?? null, ['iconMediaId', 'adminLogoMediaId', 'darkAdminLogoMediaId'], true);
         $uploadField = $websiteUpload ? ($_POST['_website_upload'] ?? null) : ($_POST['_upload_field'] ?? null);
         $nativeUpload = $method === 'POST' && (parse_url($uri, PHP_URL_PATH) === '/media/upload'
-            || $websiteUpload || preg_match('#\A/records/[a-z][a-z0-9_-]*/[a-f0-9]{32}/upload(?:\?.*)?\z#', $uri) === 1);
+            || $websiteUpload || preg_match('#\A/records/[a-z][a-z0-9_-]*/(?:[a-f0-9]{32}|new)/upload(?:\?.*)?\z#', $uri) === 1);
         $designUpload = $method === 'POST' && parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) === '/settings/design';
         $descriptions = $method === 'POST' && parse_url($uri, PHP_URL_PATH) === '/media/descriptions';
         $videoFrame = $method === 'POST' && preg_match('#\A/media/[a-f0-9]{32}/video-frame\z#', (string) parse_url($uri, PHP_URL_PATH)) === 1;

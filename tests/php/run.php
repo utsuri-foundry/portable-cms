@@ -663,6 +663,7 @@ require dirname(__DIR__) . '/php/site-language-publication-test.php';
 require dirname(__DIR__) . '/php/added-languages-test.php';
 require dirname(__DIR__) . '/php/language-text-deletion-test.php';
 require dirname(__DIR__) . '/php/quiet-record-editor-test.php';
+require dirname(__DIR__) . '/php/new-record-uploads-test.php';
 require dirname(__DIR__) . '/php/editor-exact-preview-test.php';
 require dirname(__DIR__) . '/php/action-refusals-test.php';
 require dirname(__DIR__) . '/php/record-history-test.php';

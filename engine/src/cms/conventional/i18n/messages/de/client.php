@@ -70,6 +70,7 @@ return [
     'client.upload.limit' => 'Wählen Sie bis zu acht Dateien aus.',
     'client.upload.too_large' => '{name} überschreitet die Upload-Grenze von {limit} MiB.',
     'client.upload.again' => 'Laden Sie die Datei erneut hoch.',
+    'client.upload.record_failed' => 'Es wurde nichts hochgeladen, weil diese Seite vorher nicht gespeichert werden konnte. Versuchen Sie es erneut.',
     'client.live.updating' => 'Wird aktualisiert…',
     'client.live.ready' => 'Deine Änderungen werden auf der Website im Aufbau gezeigt. Es wurde nichts veröffentlicht.',
     'client.live.rich_editing' => 'Wörter von {field} auf der Seite bearbeiten. Außerhalb klicken zum Beenden, Esc zum Rückgängigmachen. Formatierung und Blöcke im Formular ändern. Nichts wurde veröffentlicht.',

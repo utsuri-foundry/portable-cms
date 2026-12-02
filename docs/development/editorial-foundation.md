@@ -23,8 +23,9 @@ No browser content cache is created. Keep the page open until saved: browser
 termination cannot guarantee delivery, and keepalive delivery has browser byte
 limits. The pending warning remains authoritative.
 
-A first edit creates a Draft and moves to its normal record page after all input
-has been kept. A choice made while the first edits are kept, such as a library
+A first edit, or a first upload into one of its fields, creates a Draft and
+moves to its normal record page after all input has been kept. Opening a new
+record keeps nothing. A choice made while the first edits are kept, such as a library
 image, is answered by the new record's page instead. Subsequent changes share an editing revision for the same page
 and person, including reloads in the same tab. Only its opaque session key is kept
 in session storage; denial starts a fresh editing session. Ten minutes without

@@ -123,7 +123,7 @@ final class IdentityApplication
         $editorPreviewRoute = $this->editorExact === null ? null : Preview\EditorExactPreviewHttp::route($request);
         $nativeMatch = [];
         $nativeUploadRoute = $request->method === 'POST' && $this->mediaUploads !== null && $this->profile !== null
-            && preg_match('#\A/records/([a-z][a-z0-9_-]*)/([a-f0-9]{32})/upload\z#', $request->path, $nativeMatch) === 1;
+            && preg_match('#\A/records/([a-z][a-z0-9_-]*)/([a-f0-9]{32}|new)/upload\z#', $request->path, $nativeMatch) === 1;
         $libraryUploadRoute = $request->method === 'POST' && $this->mediaUploads !== null && $this->profile !== null && $request->path === '/media/upload';
         if ($libraryUploadRoute) {
             $nativeUploadRoute = true;
@@ -131,7 +131,10 @@ final class IdentityApplication
             $nativeMatch = $request->formValue('owner') === 'website' ? [null, null, null] : [null, $ownerMatch[1] ?? '', $ownerMatch[2] ?? ''];
         }
         if ($nativeUploadRoute && !$libraryUploadRoute && $request->formValue('_upload_field') !== '') {
-            $recordRoute = ['kind' => 'record', 'typeId' => $nativeMatch[1], 'recordId' => $nativeMatch[2]];
+            // A new record's field upload keeps the record first; the editor handles both.
+            $recordRoute = $nativeMatch[2] === 'new' ? ['kind' => 'new', 'typeId' => $nativeMatch[1], 'recordId' => null] : ['kind' => 'record', 'typeId' => $nativeMatch[1], 'recordId' => $nativeMatch[2]];
+            $nativeUploadRoute = false;
+        } elseif ($nativeUploadRoute && !$libraryUploadRoute && $nativeMatch[2] === 'new') {
             $nativeUploadRoute = false;
         }
         $jobId = $request->method === 'GET'
