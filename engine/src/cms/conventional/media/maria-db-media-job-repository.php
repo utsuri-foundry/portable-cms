@@ -347,22 +347,28 @@ SQL);
     /**
      * Media work not yet done: jobs a claim may take now, widths a later claim would queue, and jobs
      * a live lease holds. Jobs waiting for a retry later or out of attempts are not counted.
+     *
+     * One statement reads the jobs and the missing widths together. Read apart, another worker's claim
+     * could queue an image's widths between the two reads, so they counted in neither and a page's
+     * wake answered that nothing remained while those widths waited for the scheduled worker.
      * @return array{queued: int, running: int}
      */
     public function backlog(\DateTimeImmutable $now): array
     {
-        $statement = $this->pdo->prepare(<<<'SQL'
+        $widths = $this->prepareWidths ? '(' . MariaDbRasterWidthQueue::MISSING_COUNT . ')' : '0';
+        $statement = $this->pdo->prepare(<<<SQL
 SELECT
     COALESCE(SUM((status IN ('queued', 'retry') AND available_at <= :available_at)
         OR (status = 'running' AND lease_expires_at IS NOT NULL AND lease_expires_at <= :expired_at)), 0) AS queued,
-    COALESCE(SUM(status = 'running' AND lease_expires_at > :live_at), 0) AS running
+    COALESCE(SUM(status = 'running' AND lease_expires_at > :live_at), 0) AS running,
+    {$widths} AS widths
 FROM cms_jobs
 WHERE job_type IN ('media_derivatives', 'media_image_width') AND attempts < max_attempts
 SQL);
         $time = self::databaseTime($now);
         $statement->execute(['available_at' => $time, 'expired_at' => $time, 'live_at' => $time]);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
-        $widths = $this->prepareWidths ? (new MariaDbRasterWidthQueue($this->pdo))->missing() : 0;
+        $widths = (int) ($row['widths'] ?? 0);
         return [
             'queued' => (int) ($row['queued'] ?? 0) + $widths,
             'running' => (int) ($row['running'] ?? 0),

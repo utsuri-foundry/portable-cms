@@ -8,6 +8,8 @@ use Utsuri\PortableCms\Conventional\Identity\AdministratorBootstrap;
 use Utsuri\PortableCms\Conventional\Identity\SystemClock;
 use Utsuri\PortableCms\Conventional\Identity\SystemRandomSource;
 use Utsuri\PortableCms\Conventional\Media\FilesystemUploadStorage;
+use Utsuri\PortableCms\Conventional\Media\MariaDbMediaJobRepository;
+use Utsuri\PortableCms\Conventional\Media\MariaDbRasterWidthQueue;
 use Utsuri\PortableCms\Conventional\Media\MariaDbUploadRepository;
 use Utsuri\PortableCms\Conventional\Media\MediaUploadService;
 use Utsuri\PortableCms\Conventional\RuntimeConfiguration;
@@ -16,6 +18,26 @@ require_once dirname(__DIR__, 2) . '/engine/src/cms/conventional/bootstrap.php';
 require_once __DIR__ . '/assertions.php';
 require_once __DIR__ . '/restore-fixture.php';
 require_once __DIR__ . '/fastcgi-preview-fixture.php';
+
+/** Runs another worker's claim once, right after the first statement it executes has read. */
+final class ClaimWhileCounting extends PDOStatement
+{
+    private static bool $claimed = false;
+
+    /** @param Closure(): void $claim */
+    protected function __construct(private readonly Closure $claim) {}
+
+    /** @param array<int|string, mixed>|null $params */
+    public function execute(?array $params = null): bool
+    {
+        $result = parent::execute($params);
+        if (!self::$claimed) {
+            self::$claimed = true;
+            ($this->claim)();
+        }
+        return $result;
+    }
+}
 
 /**
  * Real PHP-FPM hosts wake media work: after the response where fastcgi_finish_request exists, before
@@ -119,6 +141,14 @@ foreach ($hosts as $name => [$strategy, $ini, $prefix, $uploadCount]) {
             // The response itself proves the work: the host could not answer first.
             assertTrueValue($ready(), 'the images are ready when the wake answers');
             assertSameValue([4, 9], [$jobs('completed'), $jobs('queued')], 'one wake prepares four jobs and leaves the widths it queued');
+            // Another worker queues the last three widths while this answer is being counted: the
+            // answer still counts all twelve, so the page keeps asking for them.
+            $probe = $configuration->connect();
+            $probe->setAttribute(PDO::ATTR_STATEMENT_CLASS, [ClaimWhileCounting::class, [static function () use ($pdo, $clock): void {
+                (new MariaDbRasterWidthQueue($pdo))->enqueue($clock->now());
+            }]]);
+            assertSameValue(['queued' => 12, 'running' => 0], (new MariaDbMediaJobRepository($probe, prepareWidths: true))->backlog($clock->now()), 'what remains is counted at one moment, whatever another claim queues meanwhile');
+            assertSameValue(12, $jobs('queued'), 'the other claim queued the last widths during the count');
         }
         if ($name === 'in-request' || $name === 'after-response') {
             // The page asks again while work remains: at once after a wake that prepared, otherwise after a

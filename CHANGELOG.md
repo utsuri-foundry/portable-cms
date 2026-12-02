@@ -29,6 +29,11 @@ after 0.1.2; older commits are not assigned invented release versions.
   German now say opening frame, image d'ouverture and Startbild instead of
   poster image, apart from a record's own poster fields.
 - A field error made of a field name and a sentence ends with one full stop.
+- A page that asks for media preparation after an upload no longer stops while
+  extra image widths wait. The answer counted queued jobs and widths still to
+  queue in two reads; another worker queuing widths between them made both
+  miss them and the page stopped asking, leaving them to the scheduled worker.
+  One statement now counts both at one moment.
 - Interface messages: added `client.keep.blocked`, `client.exact.blocked`,
   `vimeo.poster` and `vimeo.poster_required`; removed `vimeo.choose_poster`. No
   API, migration or format change.

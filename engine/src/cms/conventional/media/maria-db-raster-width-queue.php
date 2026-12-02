@@ -21,6 +21,12 @@ WHERE m.status = 'ready' AND m.detected_type IN ('image/jpeg', 'image/png', 'ima
       WHERE j.id = CAST(MD5(CONCAT('raster-width-v1:', m.id, ':', w.maximum_width)) AS BINARY))
 SQL;
 
+    /**
+     * The widths a later claim would queue (prepared images still missing one, beyond the batch
+     * limit), as a query a larger statement reads in its own snapshot.
+     */
+    public const MISSING_COUNT = 'SELECT COUNT(*) ' . self::MISSING;
+
     public function __construct(private \PDO $pdo) {}
 
     public function enqueue(\DateTimeImmutable $now): void
@@ -45,11 +51,5 @@ SQL);
                 'available' => $time, 'created' => $time, 'updated' => $time,
             ]);
         }
-    }
-
-    /** The widths a later claim would queue: prepared images still missing one, beyond the batch limit. */
-    public function missing(): int
-    {
-        return (int) $this->pdo->query('SELECT COUNT(*) ' . self::MISSING)->fetchColumn();
     }
 }
