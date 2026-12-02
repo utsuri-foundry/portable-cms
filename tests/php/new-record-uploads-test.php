@@ -3,6 +3,13 @@
 declare(strict_types=1);
 
 use Utsuri\PortableCms\Conventional\Http\Request;
+use Utsuri\PortableCms\Conventional\Http\RequestBody;
+use Utsuri\PortableCms\Conventional\Http\UploadedFile;
+use Utsuri\PortableCms\Conventional\I18n\Translator;
+use Utsuri\PortableCms\Conventional\Media\MediaContract;
+use Utsuri\PortableCms\Conventional\Media\MediaPage;
+use Utsuri\PortableCms\Conventional\View\AdminChrome;
+use Utsuri\PortableCms\Conventional\View\MediaLibraryPage;
 use Utsuri\PortableCms\Conventional\View\Pages;
 use Utsuri\PortableCms\Conventional\View\ReferenceControls;
 
@@ -29,3 +36,32 @@ $tests['a new record offers its fields\' uploads from the start and keeps nothin
     }
 };
 
+$tests['the Mediateca says in place where a video is uploaded when it is chosen for the website'] = static function (): void {
+    $f = editedFieldFixture();
+    try {
+        $empty = new MediaPage([], false, 1, '');
+        $quiet = MediaLibraryPage::listing($empty, $f['profile'], adminTestChrome(), $f['service'], 'csrf');
+        assertTrueValue(!str_contains($quiet, 'media-upload-refused') && str_contains($quiet, '<details class="admin-media-upload" id="media-upload"><summary'), 'the upload waits folded and says nothing');
+        $refused = quietEditorDom(MediaLibraryPage::listing($empty, $f['profile'], adminTestChrome(), $f['service'], 'csrf', refusedVideo: true));
+        assertTrueValue(quietEditorElement($refused, '//details[@id="media-upload"]')->hasAttribute('open'), 'the upload form is open again');
+        $line = quietEditorElement($refused, '//details[@id="media-upload"]//form//*[@id="media-upload-refused"]');
+        assertSameValue('alert', $line->getAttribute('role'), 'the refusal is announced where the files are chosen');
+        assertSameValue('A video belongs to its page: choose that page under “Belongs to”, or upload the video from its video field (Project). The website itself takes only JPEG, PNG and WebP images.', $line->textContent, 'it names the label and the pages that take videos');
+        foreach (['ca' => '«Pertany a»', 'es' => '«Pertenece a»', 'fr' => '« Appartient à »', 'de' => '„Gehört zu“'] as $language => $owner) {
+            $translated = MediaLibraryPage::listing($empty, $f['profile'], new AdminChrome('csrf', 'Editor', translator: Translator::load($language)), $f['service'], 'csrf', refusedVideo: true);
+            assertTrueValue(str_contains($translated, htmlspecialchars($owner, ENT_QUOTES)) && str_contains($translated, '(Project)'), 'the refusal is translated: ' . $language);
+        }
+        $listing = $f['app']->handle(new Request('GET', '/media', cookies: $f['cookies'], query: ['refused' => 'video']));
+        assertTrueValue(str_contains($listing->body, 'id="media-upload-refused"'), 'the page the upload returns to says it');
+        $video = new UploadedFile('clip.mp4', 'video/mp4', 4, RequestBody::fromString('clip'));
+        $upload = $f['app']->handle(new Request('POST', '/media/upload', contentMutationHeaders(), ['_csrf' => $f['form']['_csrf'], 'owner' => 'website'], $f['cookies'], files: [$video]));
+        if (MediaContract::profileVideoEnabled($f['profile'])) {
+            assertSameValue([303, '/media?refused=video#media-upload'], [$upload->status, $upload->headers()['location'][0] ?? null], 'a video for the website goes back to the open form');
+            assertSameValue([], $f['uploadRepository']->sessions, 'and nothing is received');
+        } else {
+            assertTrueValue($upload->status !== 303, 'without video support the ordinary refusal stands');
+        }
+    } finally {
+        editedFieldCleanup($f);
+    }
+};

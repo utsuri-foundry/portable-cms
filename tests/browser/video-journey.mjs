@@ -510,9 +510,40 @@ try {
 		40000,
 	);
 	assert.match(created, /^\/records\/project\/[a-f0-9]{32}$/);
+	// The Mediateca keeps the website's own files to images. A video chosen for the website comes
+	// back to the open upload form, which says where videos are uploaded; its page takes it.
+	async function libraryUpload(owner) {
+		await navigate("/media", "#media-files");
+		const { root } = await command("DOM.getDocument");
+		const { nodeId } = await command("DOM.querySelector", {
+			nodeId: root.nodeId,
+			selector: "#media-files",
+		});
+		await command("DOM.setFileInputFiles", {
+			nodeId,
+			files: [resolve("tests/fixtures/video/prepared.mp4")],
+		});
+		await evaluate(
+			`(()=>{const select=document.querySelector('#media-owner');select.value=${owner};select.form.requestSubmit()})()`,
+		);
+	}
+	await libraryUpload("'website'");
+	await ready(
+		"location.pathname==='/media' && location.search==='?refused=video' && document.querySelector('#media-upload').open && !!document.querySelector('#media-upload-refused')",
+	);
+	assert.equal(
+		await evaluate("document.querySelector('#media-upload-refused').textContent"),
+		"A video belongs to its page: choose that page under “Belongs to”, or upload the video from its video field (Project). The website itself takes only JPEG, PNG and WebP images.",
+	);
+	await libraryUpload(
+		"[...document.querySelectorAll('#media-owner option')].find(o=>o.value.startsWith('project/')).value",
+	);
+	await ready(
+		"document.readyState==='complete' && /1 file accepted/.test(document.querySelector('main').textContent)",
+	);
 	assert.deepEqual(browserErrors, []);
 	console.log(
-		"PASS prepared video: no-script uploads into the field, one-step upload with a first-frame poster, preparation states, MP4/WebM names and separate poster, plainly named rows at desktop and phone widths, saved references, private native playback, validation/conflict recovery, persisted fixture restoration, a new entry's first upload as its loop, narrow layout.",
+		"PASS prepared video: no-script uploads into the field, one-step upload with a first-frame poster, preparation states, MP4/WebM names and separate poster, plainly named rows at desktop and phone widths, saved references, private native playback, validation/conflict recovery, persisted fixture restoration, a new entry's first upload as its loop, the Mediateca's video refusal in place and narrow layout.",
 	);
 } finally {
 	await command("Emulation.setScriptExecutionDisabled", { value: false });

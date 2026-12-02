@@ -20,6 +20,7 @@ return [
     'media.upload.website' => 'La web',
     'media.upload.files' => 'Fitxers',
     'media.upload.submit' => 'Pujar els fitxers',
+    'media.upload.video_elsewhere' => 'Un vídeo pertany a la seva pàgina: tria aquesta pàgina a «{owner}», o puja el vídeo des del seu camp de vídeo ({types}). La web només admet imatges JPEG, PNG i WebP.',
     'preflight.issue.media_text' => 'La pàgina {route} mostra la imatge {id} sense el text alternatiu escrit ni la marca decorativa en {locale}.',
     'workflow.media_text' => '{field} necessita un text alternatiu escrit o la marca decorativa en {locale}.',
 ];

@@ -453,6 +453,15 @@ final class IdentityApplication
             if (!$session->editorial() || $session->userId === null || $this->mutationRejection($request, $session) !== null) {
                 return $this->withSessionCookies(new Response(403, Pages::error(403, $correlationId, $t)), $session);
             }
+            // The website's own files are images. A video chosen for it goes back to the Mediateca's
+            // upload form, which says where videos are uploaded; nothing is received.
+            if ($libraryUploadRoute && $nativeMatch[2] === null && \Utsuri\PortableCms\Conventional\Media\MediaContract::profileVideoEnabled($profile)) {
+                foreach ($request->files as $file) {
+                    if (str_starts_with($file->mime, 'video/')) {
+                        return $this->withSessionCookies(Response::redirect('/media?refused=video#media-upload'), $session);
+                    }
+                }
+            }
             try {
                 $response = \Utsuri\PortableCms\Conventional\Media\NativeUploadHttp::handle(
                     $request,

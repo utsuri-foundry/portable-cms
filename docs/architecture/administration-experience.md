@@ -689,7 +689,10 @@ the downloaded file before its action.
 
 The Media page lists thumbnails and names. Upload is the primary action, a
 disclosure that opens the native upload form in place with the size rule in
-one line. A search box and the filters All, Images, Videos and "Need a
+one line. The website's own files are images: a video chosen for it brings the
+form back open with one line saying that a video belongs to its page, chosen
+under Belongs to, or uploaded from that page's video field, naming the kinds
+of pages that have one. A search box and the filters All, Images, Videos and "Need a
 description" (with its count, shown only while it is above zero) narrow the
 grid; the Videos filter exists only when the profile accepts video. A card
 carries a line only where the editor has something to do or to wait for: a
