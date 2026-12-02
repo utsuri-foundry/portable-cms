@@ -14,6 +14,9 @@ use Utsuri\PortableCms\Conventional\Restore\RestoreInput;
 
 final class ContentImportService
 {
+    /** Originals transferred by one invocation, which also stops at its time budget. */
+    public const MAXIMUM_MEDIA = 1024;
+
     private readonly ImportPlanner $planner;
     public function __construct(private readonly ImportRepository $repository, private readonly ProfilePackage $package, private readonly ImportMediaTransfer $transfer, private readonly Clock $clock, private readonly RandomSource $random, bool $mediaAvailable)
     {
@@ -28,7 +31,7 @@ final class ContentImportService
      */
     public function apply(RestoreInput $input, FilesystemRestoreStore $inventory, string $source, string $actorId, string $confirmation, ?string $conflictConfirmation = null, int $maximumMedia = 2): array
     {
-        if ($maximumMedia < 1 || $maximumMedia > 8) {
+        if ($maximumMedia < 1 || $maximumMedia > self::MAXIMUM_MEDIA) {
             throw new ImportRejected('invalid_media_batch_limit');
         }
         $before = $this->dryRun($input, $inventory, $source, $actorId);

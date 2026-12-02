@@ -283,14 +283,20 @@ final class FilesystemRestoreStore
         return $path;
     }
 
-    /** Verified raster facts enter import planning through this filesystem/image boundary.
+    /** Raster facts enter import planning through this filesystem/image boundary: presence, exact size,
+     * detected type and header geometry. Reading headers keeps planning a large library bounded; the
+     * checksum is verified again whenever the bytes are copied.
      * @return array{width: int, height: int}
      */
     public function imageGeometry(string $key, RestoreFile $file): array
     {
-        $path = $this->verify($key, $file);
         if (!str_starts_with($file->mime, 'image/')) {
             throw new RestoreRejected('raster_original_required');
+        }
+        $this->present($key, $file);
+        $path = $this->path($key);
+        if ((self::$types ??= new \finfo(FILEINFO_MIME_TYPE))->file($path) !== $file->mime) {
+            throw new RestoreRejected('blob_mime_mismatch');
         }
         $geometry = \Utsuri\PortableCms\Conventional\HostIo::attempt(fn() => getimagesize($path))->value;
         if (!is_array($geometry)) {

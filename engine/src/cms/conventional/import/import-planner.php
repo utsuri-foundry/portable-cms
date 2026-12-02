@@ -49,6 +49,15 @@ final class ImportPlanner
         $mappings = $this->repository->recordMappings($source, array_column($document['records'], 'id'));
         $mediaMappings = $this->repository->mediaMappings($source, array_map(static fn(array $media): array => ['id' => $media['id'], 'sha256' => $media['original']['sha256']], $document['media']));
         $revisions = array_column($document['revisions'], null, 'id');
+        // One pass indexes each record's current relationship projection.
+        $currentRevisions = array_column($document['records'], 'currentRevisionId', 'id');
+        $currentRelations = [];
+        foreach ($document['relationships'] as $relation) {
+            if (($currentRevisions[$relation['recordId']] ?? null) === $relation['revisionId']) {
+                $currentRelations[$relation['recordId']][] = array_intersect_key($relation, array_flip(['fieldId', 'kind', 'targetRecordId', 'position']));
+            }
+        }
+        unset($currentRevisions);
         $recordIds = $sourceCounts = $destinationCounts = [];
         foreach ($document['records'] as $record) {
             $this->budget($deadline);
@@ -149,12 +158,7 @@ final class ImportPlanner
                     );
                     $validated = $sourceValidator->validateCanonical($type->id, $body, $design);
                     $expected = array_map(static fn($relation): array => ['fieldId' => $relation->fieldId, 'kind' => $relation->kind, 'targetRecordId' => $relation->targetRecordId, 'position' => $relation->position], $validated->relationships);
-                    $actual = [];
-                    foreach ($document['relationships'] as $relation) {
-                        if ($relation['recordId'] === $record['id'] && $relation['revisionId'] === $record['currentRevisionId']) {
-                            $actual[] = array_intersect_key($relation, array_flip(['fieldId', 'kind', 'targetRecordId', 'position']));
-                        }
-                    }
+                    $actual = $currentRelations[$record['id']] ?? [];
                     sort($expected);
                     sort($actual);
                     if ($expected != $actual) {

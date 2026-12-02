@@ -95,7 +95,11 @@ An existing singleton maps to its destination identity instead of creating a
 second singleton. That identity change is visible and a differing singleton is
 a conflict on first association. Record UUID/type collisions, incompatible
 identity associations and unavailable media or graph targets are blocked.
-Missing or changed originals are reported per item. Invalid records can block
+Missing originals and originals of a different size, type or geometry are
+reported per item. Planning reads each original's header, not all its bytes, so
+a library of thousands of images plans within one invocation; the checksum of
+every original is verified again when its bytes are transferred, and a changed
+original then rejects that invocation without importing it. Invalid records can block
 dependent new graph nodes; valid independent records can still be imported.
 
 Append `--apply --confirm=<planSha256>` to the exact command. Source bytes,
@@ -122,8 +126,8 @@ deleted mapped destination as blocked; it cannot silently recreate it.
 ## Media and interruption
 
 The record transaction reserves private media identities, then the ordinary
-`MediaUploadService` transfers at most two originals per invocation by default
-(`--maximum-media=1..8`). It verifies the assembled checksum before handing off
+`MediaUploadService` transfers at most 64 originals per invocation by default
+(`--maximum-media=1..1024`), and stops earlier at the invocation's time budget. It verifies the assembled checksum before handing off
 one normal processing job. Original names are metadata only. Source derivatives,
 processor facts and geometry are rebuilt by the normal destination worker,
 never installed as trusted ready images. A missing qualified Imagick/WebP
