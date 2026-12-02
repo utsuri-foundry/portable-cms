@@ -5,6 +5,23 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.15.13
+
+- A new record's image and video fields offer their uploads from the start, as
+  a saved record's do: one-step upload, progress, the preparation line, limits
+  refused before anything is sent, and a first-frame poster for a video. Opening
+  a new record keeps nothing; the first upload keeps the record first, as
+  automatic keeping would, and the files join the field on the record's own
+  page. If the record cannot be kept, the field says nothing was uploaded.
+  Without scripts, the native upload of a new record does the same
+  (`/records/<type>/new/upload`), and Save follows as usual.
+- In the Mediateca, a video chosen for the website itself (whose files stay
+  images) brings the upload form back open with one line saying that a video
+  belongs to its page, chosen under "Belongs to", or uploaded from that page's
+  video field, naming the kinds of pages that have one. Nothing is received.
+- Interface messages: added `client.upload.record_failed` and
+  `media.upload.video_elsewhere`. No API, migration or format change.
+
 ## 0.15.12
 
 - The record page's side rail stays in its column when a long label (such as
