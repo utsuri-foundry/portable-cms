@@ -49,6 +49,25 @@ async function rowsReadPlainly(width, names) {
 		assert.equal(row.covered, false, `nothing covers ${row.text} at ${width}px`);
 	}
 }
+/**
+ * The fixture poster is the library's oldest image; when other journeys have filled the first page of
+ * the poster choices, the field's own search finds it by name.
+ */
+async function revealPoster() {
+	const poster = "d0000000000000000000000000000003";
+	if (
+		await evaluate(
+			`!!document.querySelector('[value="select-poster:trailer:${poster}"]')`,
+		)
+	)
+		return;
+	const name = await evaluate(
+		`fetch('/media/${poster}').then(r=>r.text()).then(h=>new DOMParser().parseFromString(h,'text/html').querySelector('[name=name]').value)`,
+	);
+	await submitNative(
+		`document.querySelector('[name=_query_trailer__poster]').value=${JSON.stringify(name)};document.querySelector('[value="search:trailer:poster"]').click()`,
+	);
+}
 function worker() {
 	execFileSync(
 		"php",
@@ -160,6 +179,7 @@ try {
 		"the chosen clip is named in its row",
 	);
 	const poster = "d0000000000000000000000000000003";
+	await revealPoster();
 	await submitNative(
 		`document.querySelector('[value="select-poster:trailer:${poster}"]').click()`,
 	);
@@ -322,6 +342,7 @@ try {
 		[true, false, false],
 		"choosing closes the library and offers what is still missing, the poster",
 	);
+	await revealPoster();
 	await evaluate(
 		`document.querySelector('#field-trailer [data-video-browse=poster]').open=true;document.querySelector('[value="select-poster:trailer:${poster}"]').click()`,
 	);
