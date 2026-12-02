@@ -113,8 +113,11 @@ final class RestoreService
 
     private function verifyCompletedFiles(RestorePlan $plan): void
     {
+        // A chunked library verified every byte before its commit; a replay checks presence and size
+        // so it stays within one invocation.
+        $chunked = $plan->export instanceof \Utsuri\PortableCms\Conventional\Export\ChunkedExport;
         foreach ($plan->files as $file) {
-            $this->destination->verify($file->key, $file);
+            $chunked ? $this->destination->present($file->key, $file) : $this->destination->verify($file->key, $file);
         }
     }
 }

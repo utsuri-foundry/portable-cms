@@ -20,6 +20,11 @@ final class ChunkedExport implements ExportDataset
     private array $current = [];
     /** @var array<string, true> */
     private array $wanted = [];
+    /** @var array<string, array{array<string, mixed>, int}> Recently read current revisions and their line bytes. */
+    private array $recent = [];
+    private int $recentBytes = 0;
+    // Validation reads the same reference targets many times; keep up to 1 MiB of their lines decoded.
+    private const RECENT_BYTES = 1_048_576;
 
     /** @param array<string, mixed> $manifest */
     public function __construct(private readonly FilesystemRestoreStore $store, array $manifest, private readonly ExportBudget $budget = new ExportBudget())
@@ -126,6 +131,9 @@ final class ChunkedExport implements ExportDataset
 
     public function revision(string $id): array
     {
+        if (isset($this->recent[$id])) {
+            return $this->recent[$id][0];
+        }
         [$key, $offset, $length, $hash] = $this->current[$id] ?? throw new RestoreRejected('missing_current_revision');
         $stream = \Utsuri\PortableCms\Conventional\HostIo::attempt(fn() => fopen($this->store->path($key), 'rb'))->value;
         if (!is_resource($stream)) {
@@ -140,10 +148,20 @@ final class ChunkedExport implements ExportDataset
             if (!is_string($line) || strlen($line) !== $length || !hash_equals($hash, hash('sha256', $line))) {
                 throw new RestoreRejected('changed_export_chunk');
             }
-            return self::decode($line);
+            $row = self::decode($line);
         } finally {
             \Utsuri\PortableCms\Conventional\HostIo::cleanup(static fn(): bool => fclose($stream));
         }
+        if ($length <= self::RECENT_BYTES / 16) {
+            while ($this->recent !== [] && $this->recentBytes + $length > self::RECENT_BYTES) {
+                $oldest = array_key_first($this->recent);
+                $this->recentBytes -= $this->recent[$oldest][1];
+                unset($this->recent[$oldest]);
+            }
+            $this->recent[$id] = [$row, $length];
+            $this->recentBytes += $length;
+        }
+        return $row;
     }
 
     /** @return array<string, mixed> */
