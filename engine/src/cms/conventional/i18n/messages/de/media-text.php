@@ -20,6 +20,7 @@ return [
     'media.upload.website' => 'Die Website',
     'media.upload.files' => 'Dateien',
     'media.upload.submit' => 'Dateien hochladen',
+    'media.upload.video_elsewhere' => 'Ein Video gehört zu seiner Seite: Wählen Sie diese Seite unter „{owner}“ oder laden Sie das Video in ihrem Videofeld hoch ({types}). Die Website selbst nimmt nur JPEG-, PNG- und WebP-Bilder an.',
     'preflight.issue.media_text' => 'Die Seite {route} zeigt Bild {id} ohne seine verfasste Textalternative oder dekorative Kennzeichnung in {locale}.',
     'workflow.media_text' => '{field} benötigt eine verfasste Bildalternative oder die dekorative Kennzeichnung in {locale}.',
 ];

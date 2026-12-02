@@ -43,7 +43,7 @@ final class MediaLibraryHttp
         if ($request->path === '/media' && $request->method === 'GET') {
             $page = filter_var($request->queryValue('page'), FILTER_VALIDATE_INT);
             $listing = $this->library->browse($request->queryValue('q'), is_int($page) ? $page : 1, $request->queryValue('show'), $this->profile->locales, $this->profile->defaultLocale);
-            return new Response(200, MediaLibraryPage::listing($listing, $this->profile, $this->chrome, $this->uploadsAvailable ? $this->content : null, $session->csrfToken, $this->library->videoUploads, $this->cronOnly, $this->library->preparation, ['deleted' => max(0, min(20, (int) $request->queryValue('deleted'))), 'kept' => max(0, min(20, (int) $request->queryValue('kept')))]));
+            return new Response(200, MediaLibraryPage::listing($listing, $this->profile, $this->chrome, $this->uploadsAvailable ? $this->content : null, $session->csrfToken, $this->library->videoUploads, $this->cronOnly, $this->library->preparation, ['deleted' => max(0, min(20, (int) $request->queryValue('deleted'))), 'kept' => max(0, min(20, (int) $request->queryValue('kept')))], $request->queryValue('refused') === 'video'));
         }
         $id = explode('/', $request->path)[2] ?? '';
         $media = $this->library->find($id);

@@ -95,7 +95,7 @@ $tests['vimeo profile and value schemas are additive and localized titles retain
     }
     foreach (['en', 'ca', 'es', 'fr', 'de'] as $locale) {
         $t = Translator::load($locale);
-        foreach (['url', 'title', 'open', 'choose_poster', 'change_poster', 'no_poster', 'help', 'hash', 'scheme', 'value_invalid'] as $key) {
+        foreach (['url', 'title', 'poster', 'change_poster', 'no_poster', 'open', 'help', 'hash', 'scheme', 'poster_required', 'value_invalid'] as $key) {
             assertTrueValue($t->text('vimeo.' . $key) !== '', 'every new administration message is translated');
         }
     }
@@ -121,6 +121,15 @@ $tests['vimeo native editor keeps invalid addresses visible and saves a prepared
         assertTrueValue(str_contains($html, '/media/' . $id . '/thumbnail') && str_contains($html, 'Evening poster.webp'), 'the chosen poster and its name are visible');
         assertTrueValue(str_contains($html, 'Evening study &lt;film&gt;') && str_contains($html, 'https://vimeo.com/123456789/abcdef1234'), 'title and normalized address are escaped and linked');
         assertTrueValue(!str_contains($html, '<iframe') && !str_contains($html, 'player.vimeo.com'), 'administration never embeds the player');
+        $still = quietEditorDom($html);
+        assertSameValue('Opening frame', quietEditorElement($still, '//*[@id="film__poster-label"]')->textContent, 'the video\'s own still is named like its address and title');
+        assertSameValue('film__poster-label', quietEditorElement($still, '//*[@role="group" and .//details]')->getAttribute('aria-labelledby'), 'the still\'s row and chooser are one named part of the field');
+        assertSameValue('Change opening frame', quietEditorElement($still, '//*[@id="film__poster-label"]/following-sibling::details/summary')->textContent, 'a chosen still offers to change it');
+        $empty = quietEditorDom(VimeoVideoControl::field($field, null, null, $profile, $request, $media['library'], Translator::english()));
+        assertSameValue('Choose from library', quietEditorElement($empty, '//*[@id="film__poster-label"]/following-sibling::details/summary')->textContent, 'an empty still is chosen from the library like any image');
+        $waiting = $service->create('project', [...$input, 'film' => ['url' => 'https://vimeo.com/123456789', 'poster' => '', 'title' => '']], str_repeat('a', 32));
+        assertTrueValue($waiting instanceof ValidationFailure, 'an address without its still is not saved');
+        assertSameValue('Reference film: Choose this video’s opening frame.', Translator::english()->message($waiting->errors['film']), 'the refusal names the video\'s own still, with one full stop');
         $badInput = [...$input, 'film' => json_encode(['url' => 'https://evil.test/123', 'poster' => $id, 'title' => 'Unsaved title'], JSON_THROW_ON_ERROR)];
         $invalid = $service->create('project', $badInput, str_repeat('a', 32));
         assertTrueValue($invalid instanceof ValidationFailure && isset($invalid->errors['film']), 'unsafe addresses fail as field validation');

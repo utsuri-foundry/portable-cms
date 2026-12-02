@@ -70,6 +70,7 @@ return [
     'client.upload.limit' => 'Select up to eight files.',
     'client.upload.too_large' => '{name} exceeds the {limit} MiB upload limit.',
     'client.upload.again' => 'Upload it again.',
+    'client.upload.record_failed' => 'Nothing was uploaded because this page could not be saved first. Try again.',
     'client.live.updating' => 'Updating…',
     'client.live.ready' => 'Showing your edits on the website as it is being built. Nothing has been published.',
     'client.live.rich_editing' => 'Editing the words of {field} in the page. Click outside to finish or Escape to undo. Use the form for formatting and blocks. Nothing has been published.',

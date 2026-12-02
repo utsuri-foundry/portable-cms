@@ -302,6 +302,15 @@ one it would make, and a slug another record of the same type uses in that
 language, naming that record. A slug saved before this rule stays while it
 remains a valid route and is unchanged.
 
+A value automatic keeping refuses stays in its field with its error, and the
+rest of the record is kept. Choosing from the library and uploading still add
+to their fields. An action that would leave the page without that value (Mark
+as ready, Change status, Duplicate, Preview the website) does not happen; a line
+beside it says why in the interface language, "To continue, check Reference
+film.", each name a button that opens the field's section and focuses it, as
+the live preview names the fields it still needs. Without scripts, Save's
+summary and a refused status change name each field as a link to it.
+
 Duplicate saves pending edits first, then creates a new draft of the same type
 with every value copied: the title marked as a copy in its own language
 ("(còpia)", "(copy)"), each slug the original's plus the first free `-2`, `-3`
@@ -323,6 +332,11 @@ it to a list, and closes the chooser; removing the row is the undo. The field's 
 stay with the upload control and are said in any rejection. Completed uploads append
 in file order up to the field maximum; overflow remains in the library with an
 announced count. Uploads preserve unsaved record input and do not save it.
+A new record's image and video fields offer the same uploads from the start,
+with the same progress, preparation lines, limits and first-frame poster.
+Opening the record keeps nothing; its first upload keeps it first, as automatic
+keeping would, and the files join the field on the record's own page. Without
+scripts the native upload keeps the record the same way, and Save follows.
 Removing a selection keeps the library image.
 
 After an upload, Describe images under the field has a card per new image, in the
@@ -356,8 +370,12 @@ with the video as the poster image, which the editor can remove and replace.
 The upload rows, the preparation line and the failure line are those of image
 fields. Without scripts the upload opens the native form in place and the
 poster stays a manual choice. A library choice fills the field at once and
-loads no video. A Vimeo field carries one help control, its
-poster as the same row and its search inside **Choose poster image**.
+loads no video. A Vimeo field carries one help control and three named parts:
+its address, its title and its own still (the Opening frame, "Fotograma
+inicial"), which is not one of the record's image fields. The still shows as the
+same row as an image, with its search inside **Choose from library**. An address
+without its still is refused with "Choose this video's opening frame." while the
+rest of the record is kept.
 
 One header switch selects the language for every localized field. It supports
 arrow, Home and End keys. Fields carry the language's name as part of their
@@ -671,7 +689,10 @@ the downloaded file before its action.
 
 The Media page lists thumbnails and names. Upload is the primary action, a
 disclosure that opens the native upload form in place with the size rule in
-one line. A search box and the filters All, Images, Videos and "Need a
+one line. The website's own files are images: a video chosen for it brings the
+form back open with one line saying that a video belongs to its page, chosen
+under Belongs to, or uploaded from that page's video field, naming the kinds
+of pages that have one. A search box and the filters All, Images, Videos and "Need a
 description" (with its count, shown only while it is above zero) narrow the
 grid; the Videos filter exists only when the profile accepts video. A card
 carries a line only where the editor has something to do or to wait for: a

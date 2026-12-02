@@ -13,5 +13,6 @@ return [
     'client.keep.retry' => 'Reintentar',
     'client.keep.network' => 'La conexión ha fallado. Los cambios siguen en esta página.',
     'client.keep.sign_in' => 'Vuelve a iniciar sesión en otra pestaña; los cambios siguen aquí.',
+    'client.keep.blocked' => 'Para continuar, revisa {fields}.',
     'validation.media_preparing' => '{field} está preparando los archivos subidos. Las selecciones siguen aquí y se guardarán cuando estén listas.',
 ];

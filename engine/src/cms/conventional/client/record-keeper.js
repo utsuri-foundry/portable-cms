@@ -118,6 +118,11 @@ export function createRecordKeeper({
 			invalid = false;
 			return flush();
 		},
+		/** Keeps the page's values now, changed or not: a new record's first upload needs the record. */
+		keepNow() {
+			forced = true;
+			return flush();
+		},
 		stop() {
 			stopped = true;
 			cancel(timer);

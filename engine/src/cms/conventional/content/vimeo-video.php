@@ -32,7 +32,11 @@ final readonly class VimeoVideo
             || !array_key_exists('privacyHash', $value) || ($value['privacyHash'] !== null && (!is_string($value['privacyHash']) || preg_match('/\A[A-Za-z0-9]{10}\z/', $value['privacyHash']) !== 1))) {
             throw new InvalidInput('vimeo.value_invalid');
         }
-        if (!is_string($value['poster'] ?? null) || preg_match('/\A[a-f0-9]{32}\z/', $value['poster']) !== 1) {
+        if (($value['poster'] ?? null) === null || $value['poster'] === '') {
+            // An address waiting for its still says which image it waits for: its own, not one of the page's.
+            throw new InvalidInput('vimeo.poster_required');
+        }
+        if (!is_string($value['poster']) || preg_match('/\A[a-f0-9]{32}\z/', $value['poster']) !== 1) {
             throw new InvalidInput('vimeo.poster_invalid');
         }
         if (!is_string($value['title'] ?? null) || trim($value['title']) === '') {

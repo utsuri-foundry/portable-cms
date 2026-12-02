@@ -17,4 +17,5 @@ return [
     'exact.unavailable' => 'Diese exakte Vorschau ist nicht verfügbar. Öffnen Sie sie erneut im Datensatzeditor.',
     'client.exact.saving' => 'Änderungen werden vor dem Öffnen der exakten Vorschau gespeichert.',
     'client.exact.keep_failed' => 'Die Vorschau wurde nicht geöffnet. Prüfen Sie den Speicherfehler oben und versuchen Sie es erneut.',
+    'client.exact.blocked' => 'Prüfen Sie zuerst {fields}, um die Vorschau zu öffnen.',
 ];

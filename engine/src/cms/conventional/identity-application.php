@@ -123,7 +123,7 @@ final class IdentityApplication
         $editorPreviewRoute = $this->editorExact === null ? null : Preview\EditorExactPreviewHttp::route($request);
         $nativeMatch = [];
         $nativeUploadRoute = $request->method === 'POST' && $this->mediaUploads !== null && $this->profile !== null
-            && preg_match('#\A/records/([a-z][a-z0-9_-]*)/([a-f0-9]{32})/upload\z#', $request->path, $nativeMatch) === 1;
+            && preg_match('#\A/records/([a-z][a-z0-9_-]*)/([a-f0-9]{32}|new)/upload\z#', $request->path, $nativeMatch) === 1;
         $libraryUploadRoute = $request->method === 'POST' && $this->mediaUploads !== null && $this->profile !== null && $request->path === '/media/upload';
         if ($libraryUploadRoute) {
             $nativeUploadRoute = true;
@@ -131,7 +131,10 @@ final class IdentityApplication
             $nativeMatch = $request->formValue('owner') === 'website' ? [null, null, null] : [null, $ownerMatch[1] ?? '', $ownerMatch[2] ?? ''];
         }
         if ($nativeUploadRoute && !$libraryUploadRoute && $request->formValue('_upload_field') !== '') {
-            $recordRoute = ['kind' => 'record', 'typeId' => $nativeMatch[1], 'recordId' => $nativeMatch[2]];
+            // A new record's field upload keeps the record first; the editor handles both.
+            $recordRoute = $nativeMatch[2] === 'new' ? ['kind' => 'new', 'typeId' => $nativeMatch[1], 'recordId' => null] : ['kind' => 'record', 'typeId' => $nativeMatch[1], 'recordId' => $nativeMatch[2]];
+            $nativeUploadRoute = false;
+        } elseif ($nativeUploadRoute && !$libraryUploadRoute && $nativeMatch[2] === 'new') {
             $nativeUploadRoute = false;
         }
         $jobId = $request->method === 'GET'
@@ -449,6 +452,15 @@ final class IdentityApplication
         if ($nativeUploadRoute && $this->mediaUploads !== null && $profile !== null) {
             if (!$session->editorial() || $session->userId === null || $this->mutationRejection($request, $session) !== null) {
                 return $this->withSessionCookies(new Response(403, Pages::error(403, $correlationId, $t)), $session);
+            }
+            // The website's own files are images. A video chosen for it goes back to the Mediateca's
+            // upload form, which says where videos are uploaded; nothing is received.
+            if ($libraryUploadRoute && $nativeMatch[2] === null && \Utsuri\PortableCms\Conventional\Media\MediaContract::profileVideoEnabled($profile)) {
+                foreach ($request->files as $file) {
+                    if (str_starts_with($file->mime, 'video/')) {
+                        return $this->withSessionCookies(Response::redirect('/media?refused=video#media-upload'), $session);
+                    }
+                }
             }
             try {
                 $response = \Utsuri\PortableCms\Conventional\Media\NativeUploadHttp::handle(

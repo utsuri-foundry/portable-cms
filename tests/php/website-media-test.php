@@ -59,7 +59,10 @@ $tests['website library uploads have no record dependency and retain normal acce
             assertSameValue(422, $f['app']->handle(new Request('POST', '/media/upload', contentMutationHeaders(), [...$form, 'owner' => $owner], $f['cookies'], files: [editedFieldImage('Bad owner.png')]))->status, 'an invalid owner cannot silently become website ownership');
         }
         $video = new UploadedFile('film.mp4', 'video/mp4', 8, RequestBody::fromString('notvideo'));
-        assertSameValue(422, $f['app']->handle(new Request('POST', '/media/upload', contentMutationHeaders(), $form, $f['cookies'], files: [$video]))->status, 'website ownership admits images only');
+        $refused = $f['app']->handle(new Request('POST', '/media/upload', contentMutationHeaders(), $form, $f['cookies'], files: [$video]));
+        // A video goes back to the Mediateca's open upload form, which says where videos are uploaded.
+        assertSameValue(\Utsuri\PortableCms\Conventional\Media\MediaContract::profileVideoEnabled($f['profile']) ? 303 : 422, $refused->status, 'website ownership admits images only');
+        assertSameValue(1, count($f['uploadRepository']->sessions), 'a refused video is not received');
         assertSameValue(1, count($f['uploadRepository']->media), 'refused requests leave no media or jobs');
     } finally {
         editedFieldCleanup($f);

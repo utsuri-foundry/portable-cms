@@ -6,11 +6,14 @@ import { connectLocalBrowser } from "./local-browser.mjs";
 
 const origin = process.env.CMS_BROWSER_ORIGIN;
 let chooserOpened = null;
+// Leave-page questions the browser asked; the harness answers them.
+const dialogs = [];
 const browser = await connectLocalBrowser(
 	origin,
 	process.env.CMS_BROWSER_DEBUG_URL,
 	(method, params) => {
 		if (method === "Page.fileChooserOpened") chooserOpened?.(params);
+		if (method === "Page.javascriptDialogOpening") dialogs.push(params.type);
 	},
 );
 const { command, evaluate, ready, navigate, setFiles, browserErrors } = browser;
@@ -276,7 +279,40 @@ try {
 	await ready(
 		`fetch(location.pathname).then(r=>r.text()).then(h=>new DOMParser().parseFromString(h,'text/html').querySelectorAll('#field-gallery input[name="gallery[]"]').length===${completed.length})`,
 	);
-	original = completed;
+	// A value keeping refuses does not stop an upload into another field: the image joins and
+	// is kept with the rest, and the refused value keeps its place and its error.
+	const titleMaximum = await evaluate(
+		"document.querySelector('#field-title-ca').maxLength",
+	);
+	await evaluate(
+		`(()=>{const t=document.querySelector('#field-title-ca');t.value='x'.repeat(${titleMaximum + 1});t.dispatchEvent(new Event('input',{bubbles:true}));t.dispatchEvent(new FocusEvent('focusout',{bubbles:true}))})()`,
+	);
+	await ready("!!document.querySelector('#keep-error-title')");
+	const asked = dialogs.length;
+	await uploadFiles([
+		resolve(
+			"profiles/reference-studio/fixtures/media/d0000000000000000000000000000003-display_960_webp.webp",
+		),
+	]);
+	await ready(
+		`document.readyState==='complete' && (${idsExpression}).length===${completed.length + 1} && !!document.querySelector('#keep-error-title')`,
+	);
+	assert.equal(
+		await evaluate("document.querySelector('#field-title-ca').value.length"),
+		titleMaximum + 1,
+		"the refused title stays on the page",
+	);
+	assert.equal(
+		dialogs.length,
+		asked,
+		"the upload carries the title, so leaving asks nothing",
+	);
+	worker();
+	await ready(
+		`fetch(location.pathname).then(r=>r.text()).then(h=>new DOMParser().parseFromString(h,'text/html').querySelectorAll('#field-gallery input[name="gallery[]"]').length===${completed.length + 1})`,
+		40000,
+	);
+	original = await ids();
 	revision = await evaluate("document.querySelector('[name=_revision]').value");
 	// The native path submits the entire form, including unrelated unsaved text.
 	await command("Emulation.setScriptExecutionDisabled", { value: true });
@@ -449,6 +485,42 @@ try {
 	await ready(
 		`document.querySelector('[name=_revision]')?.value!==${JSON.stringify(revision)} && document.readyState==='complete'`,
 	);
+	// Without scripts a new entry uploads from the start too: the upload keeps the entry, then its
+	// image joins the field of the entry's own form, and Save keeps both.
+	await navigate("/records/project/new", input);
+	assert.equal(
+		await evaluate(
+			`document.querySelector(${JSON.stringify(`${panel} [data-native-upload-start]`)}).getAttribute('formaction')`,
+		),
+		"/records/project/new/upload",
+	);
+	await chooseNativeFiles([files[1]]);
+	await evaluate(
+		`document.querySelector('[data-editorial-form]').requestSubmit(document.querySelector(${JSON.stringify(`${panel} [data-native-upload-start]`)}))`,
+	);
+	await ready(
+		`location.pathname==='/records/project/new/upload' && document.querySelector('[data-media-upload-result]') && (${idsExpression}).length===1`,
+	);
+	const fresh = await evaluate(
+		"document.querySelector('[data-editorial-form]').getAttribute('action')",
+	);
+	assert.match(
+		fresh,
+		/^\/records\/project\/[a-f0-9]{32}$/,
+		"the form now belongs to the kept entry",
+	);
+	await evaluate(
+		"document.querySelectorAll('[name^=title__]').forEach(t=>{t.value='New entry with an image'});document.querySelector('[data-editorial-form]').requestSubmit(document.querySelector('[data-record-save]'))",
+	);
+	await ready(
+		`location.pathname===${JSON.stringify(fresh)} && document.readyState==='complete'`,
+	);
+	assert.equal(
+		(await ids()).length,
+		1,
+		"Save keeps the uploaded image with the new entry",
+	);
+	worker();
 	// Work still queued, as before Cron passes: three library images, each with its 480 and 1600 pixel
 	// widths. With the upload below and its widths, more than the requests the page makes for its own
 	// row prepare.
@@ -536,8 +608,27 @@ try {
 	} finally {
 		writeFileSync(config, scheduledConfig);
 	}
+	// With scripts, a new entry with a typed title uploads in one step: the title and the entry are
+	// kept first, and the image joins the field of the entry's own page.
+	await navigate("/records/project/new", "#field-title-ca");
+	await evaluate(
+		"const t=document.querySelector('#field-title-ca');t.value='Typed before the upload';t.dispatchEvent(new Event('input',{bubbles:true}))",
+	);
+	await uploadFiles([files[0]]);
+	await ready(
+		`document.readyState==='complete' && /^\\/records\\/project\\/[a-f0-9]{32}$/.test(location.pathname) && (${idsExpression}).length===1`,
+		30000,
+	);
+	assert.equal(
+		await evaluate("document.querySelector('#field-title-ca').value"),
+		"Typed before the upload",
+	);
+	await ready(
+		`fetch(location.pathname).then(r=>r.text()).then(h=>new DOMParser().parseFromString(h,'text/html').querySelector('#field-title-ca').value==='Typed before the upload')`,
+	);
+	assert.deepEqual(browserErrors, [], "a new entry's upload has no browser errors");
 	console.log(
-		"PASS edited-field uploads: interrupted enhanced batch/resume, ordered native additions, preserved unsaved form/revision, one-activation library pick and undo, upload rows, preparation and failure states, preparation on request until nothing remains without the worker, library retention and 360px no-script use.",
+		"PASS edited-field uploads: interrupted enhanced batch/resume, ordered native additions, preserved unsaved form/revision, one-activation library pick and undo, upload rows, preparation and failure states, preparation on request until nothing remains without the worker, library retention, new entries uploading from the start with and without scripts and 360px no-script use.",
 	);
 } catch (error) {
 	process.stderr.write(

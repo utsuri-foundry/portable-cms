@@ -20,6 +20,7 @@ return [
     'media.upload.website' => 'Le site web',
     'media.upload.files' => 'Fichiers',
     'media.upload.submit' => 'Importer les fichiers',
+    'media.upload.video_elsewhere' => 'Une vidéo appartient à sa page : choisissez cette page dans « {owner} », ou importez la vidéo depuis son champ vidéo ({types}). Le site web lui-même n’accepte que des images JPEG, PNG et WebP.',
     'preflight.issue.media_text' => 'La page {route} affiche l’image {id} sans son texte alternatif rédigé ni le choix décoratif en {locale}.',
     'workflow.media_text' => '{field} nécessite un texte alternatif rédigé ou le choix décoratif en {locale}.',
 ];

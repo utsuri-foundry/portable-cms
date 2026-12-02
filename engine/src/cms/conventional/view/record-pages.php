@@ -163,7 +163,8 @@ final class RecordPages
         }
         $conflictMarkup = $conflict === null ? '' : self::conflict($profile, $type, $record, $conflict, $submittedRevision, $referenceControls, $t);
         $compositionEditor ??= new CompositionEditor($profile, $type, new Request('GET', $action), null, $profile->designRegistries, translator: $t);
-        $uploads = $editing && $mediaUploadEnabled;
+        // A new record's fields upload as a saved record's do: the first upload keeps the record first.
+        $uploads = $mediaUploadEnabled;
         // Each image and video field owns its upload; the library panel appears only when no field does.
         $tileFields = [];
         $videoTiles = false;
@@ -173,7 +174,7 @@ final class RecordPages
             }
             $videoTiles = $videoTiles || $candidate->type === 'video_reference';
         }
-        $unbound = $uploads && $tileFields === [] && !$videoTiles;
+        $unbound = $editing && $uploads && $tileFields === [] && !$videoTiles;
         // The slug is edited inside the address it makes; a draft's slug follows its title until the editor writes one.
         $slugField = \Utsuri\PortableCms\Conventional\Content\RecordSlugs::field($type);
         $titleField = \Utsuri\PortableCms\Conventional\Content\RecordSlugs::titleField($type);
@@ -184,8 +185,8 @@ final class RecordPages
             $values,
             $errors,
             static fn(FieldDefinition $field, mixed $value, ?string $error): string => match (true) {
-                $uploads && $field->type === 'video_reference' && $referenceControls !== null && $record !== null => FieldHint::render($referenceControls->field($field, $value, $error, self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls->videoUploads(), $field->id, $submittedRevision, wake: $referenceControls->pageWake())), $field, $t),
-                in_array($field->id, $tileFields, true) && $referenceControls !== null && $record !== null => FieldHint::render($referenceControls->field($field, $value, $error, self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls->videoUploads(), $field->id, $submittedRevision, $uploadDescriptions[$field->id] ?? [], $referenceControls->pageWake())), $field, $t),
+                $uploads && $field->type === 'video_reference' && $referenceControls !== null => FieldHint::render($referenceControls->field($field, $value, $error, self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls->videoUploads(), $field->id, $submittedRevision, wake: $referenceControls->pageWake())), $field, $t),
+                in_array($field->id, $tileFields, true) && $referenceControls !== null => FieldHint::render($referenceControls->field($field, $value, $error, self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls->videoUploads(), $field->id, $submittedRevision, $uploadDescriptions[$field->id] ?? [], $referenceControls->pageWake())), $field, $t),
                 $field->type === 'group' && isset($field->settings['searchSharing']) && $referenceControls !== null => FieldHint::render($referenceControls->searchSharing($type, $field, $values, $error, static fn(FieldDefinition $child, mixed $childValue): string => self::field($child, $childValue, null, $profile, [], $referenceControls, null, $t)), $field, $t),
                 default => self::field($field, $value, $error, $profile, $choices[$field->id] ?? [], $referenceControls, $compositionEditor, $t, $field === $slugField ? $addressPrefix : '', $errors, $field === $slugField ? $slugFrom : ''),
             },
@@ -243,7 +244,9 @@ final class RecordPages
             . '<button type="submit" class="admin-button--primary" data-record-save' . ($conflict === null ? ' data-script-fallback="editor"' : '') . '>' . ($conflict === null ? $t->html($record !== null && $record->workflowState !== 'draft' ? 'workflow.save' : 'editor.save') : $t->html('editor.save_over', ['revision' => (string) $conflict->revisionNumber])) . '</button>'
             . '<button type="button" data-keep-retry hidden>' . $t->html('client.keep.retry') . '</button><span class="admin-visually-hidden" role="status" aria-live="polite" data-keep-announcement></span>'
             . $facts . ($record === null || $chrome?->role === 'editor' ? '' : RecordWorkflowPage::controls($record, $t, allowDelete: $type->kind === 'collection'))
-            . ($duplicable ? '<button type="submit" class="admin-rail-action" form="record-duplicate-form">' . $t->html('records.duplicate') . '</button>' : '') . '</div>'
+            . ($duplicable ? '<button type="submit" class="admin-rail-action" form="record-duplicate-form">' . $t->html('records.duplicate') . '</button>' : '')
+            // With scripts, an action that would leave a value keeping refused says here why it waits.
+            . ($record === null ? '' : '<p class="admin-help" role="status" data-action-blocked></p>') . '</div>'
             . ($previewControls === '' ? '' : '<div class="admin-rail-card admin-preview-card">' . $previewControls . '</div>') . $parts['properties']
             . '<nav class="admin-outline admin-rail-card" aria-label="' . $t->html('editor.sections') . '"><h2>' . $t->html('editor.outline') . '</h2><ul>' . $parts['outline'] . '</ul></nav>'
             . ($localized ? self::coverageCard($type, $values, $profile, $t) : '') . '</aside>';
@@ -586,7 +589,7 @@ final class RecordPages
     }
 
     /** @param list<array{media: \Utsuri\PortableCms\Conventional\Media\LibraryMedia, jobId: ?string}> $descriptions */
-    private static function uploadPanel(string $csrfToken, RecordTypeDefinition $type, RecordSnapshot $record, Translator $t, ProfileManifest $profile, ?\Utsuri\PortableCms\Conventional\Media\VideoUploadPolicy $policy = null, ?string $field = null, ?int $revision = null, array $descriptions = [], ?string $wake = null): string
+    private static function uploadPanel(string $csrfToken, RecordTypeDefinition $type, ?RecordSnapshot $record, Translator $t, ProfileManifest $profile, ?\Utsuri\PortableCms\Conventional\Media\VideoUploadPolicy $policy = null, ?string $field = null, ?int $revision = null, array $descriptions = [], ?string $wake = null): string
     {
         $policy ??= new \Utsuri\PortableCms\Conventional\Media\VideoUploadPolicy();
         $maximum = min($policy->maximumBytes, \Utsuri\PortableCms\Conventional\Media\MediaContract::videoFieldMaximum($type->fields));
@@ -625,10 +628,10 @@ final class RecordPages
         $video = ($field === null || $videoField !== null) && \Utsuri\PortableCms\Conventional\Media\MediaContract::profileVideoEnabled($profile) && $maximum > 0;
         $suffix = $field === null ? '' : '-' . $field;
         $form = $field === null ? ' form="media-upload-form"' : '';
-        $native = $field === null ? $form : ' name="_upload_field" value="' . Html::attribute($field) . '" formaction="' . Html::url('/records/' . $type->id . '/' . $record->id . '/upload') . '" formenctype="multipart/form-data" formnovalidate';
+        $native = $field === null ? $form : ' name="_upload_field" value="' . Html::attribute($field) . '" formaction="' . Html::url('/records/' . $type->id . '/' . ($record->id ?? 'new') . '/upload') . '" formenctype="multipart/form-data" formnovalidate';
         $types = implode(',', \Utsuri\PortableCms\Conventional\Media\MediaContract::uploadTypes($video));
-        return ($field === null ? '<details class="admin-library-upload"><summary>' . $t->html('editor.upload.section') . '</summary>' : '') . '<div class="admin-upload" data-media-upload data-upload-field="' . Html::attribute($field ?? '') . '"' . ($direct ? ' data-upload-direct' : '') . $videoData . ' data-messages="' . $messages . '" data-record-type="' . Html::attribute($type->id) . '" data-record-id="' . Html::attribute($record->id) . '"'
-            . ' data-image-max-bytes="41943040" data-video-max-bytes="' . $maximum . '" data-record-revision="' . Html::attribute((string) ($revision ?? $record->revisionNumber)) . '" data-csrf-token="' . Html::attribute($csrfToken) . '"' . ($wake === null ? '' : ' data-media-wake="' . Html::attribute($wake) . '"') . '>'
+        return ($field === null ? '<details class="admin-library-upload"><summary>' . $t->html('editor.upload.section') . '</summary>' : '') . '<div class="admin-upload" data-media-upload data-upload-field="' . Html::attribute($field ?? '') . '"' . ($direct ? ' data-upload-direct' : '') . $videoData . ' data-messages="' . $messages . '" data-record-type="' . Html::attribute($type->id) . '" data-record-id="' . Html::attribute($record->id ?? '') . '"'
+            . ' data-image-max-bytes="41943040" data-video-max-bytes="' . $maximum . '" data-record-revision="' . Html::attribute((string) ($revision ?? $record->revisionNumber ?? '')) . '" data-csrf-token="' . Html::attribute($csrfToken) . '"' . ($wake === null ? '' : ' data-media-wake="' . Html::attribute($wake) . '"') . '>'
             . '<label class="admin-upload__label' . ($field !== null ? ' admin-visually-hidden' : '') . '" for="media-upload-files' . Html::attribute($suffix) . '">' . $t->html($video ? 'video.upload_label' : 'editor.upload.label') . '</label>'
             . '<div class="admin-upload__controls"><input id="media-upload-files' . Html::attribute($suffix) . '" name="' . Html::attribute($field === null ? 'images' : 'images_' . $field) . '[]" type="file" accept="' . Html::attribute($types) . '"' . ($single ? '' : ' multiple') . $form . ' data-media-upload-files aria-describedby="media-upload-help' . Html::attribute($suffix) . '">'
             . $choose

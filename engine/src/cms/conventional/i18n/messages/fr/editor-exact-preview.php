@@ -17,4 +17,5 @@ return [
     'exact.unavailable' => 'Cet aperçu exact est indisponible. Ouvrez-le à nouveau depuis l’éditeur de la fiche.',
     'client.exact.saving' => 'Enregistrement des modifications avant l’ouverture de l’aperçu exact.',
     'client.exact.keep_failed' => 'L’aperçu n’a pas été ouvert. Consultez l’erreur d’enregistrement ci-dessus et réessayez.',
+    'client.exact.blocked' => 'Pour ouvrir l’aperçu, vérifiez {fields}.',
 ];

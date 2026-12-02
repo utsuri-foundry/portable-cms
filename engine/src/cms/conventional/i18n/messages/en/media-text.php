@@ -20,6 +20,7 @@ return [
     'media.upload.website' => 'The website',
     'media.upload.files' => 'Files',
     'media.upload.submit' => 'Upload files',
+    'media.upload.video_elsewhere' => 'A video belongs to its page: choose that page under “{owner}”, or upload the video from its video field ({types}). The website itself takes only JPEG, PNG and WebP images.',
     'preflight.issue.media_text' => 'Page {route} shows image {id} without its authored text alternative or decorative flag in {locale}.',
     'workflow.media_text' => '{field} needs an authored image alternative or the decorative flag in {locale}.',
 ];

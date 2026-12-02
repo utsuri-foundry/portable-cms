@@ -49,6 +49,7 @@ final class AdminAssets
         'preview-vimeo.js' => 'text/javascript; charset=utf-8',
         'record-autosave.js' => 'text/javascript; charset=utf-8',
         'record-keeper.js' => 'text/javascript; charset=utf-8',
+        'record-refusals.js' => 'text/javascript; charset=utf-8',
         'resumable-upload.js' => 'text/javascript; charset=utf-8',
         'rich-text-clipboard.js' => 'text/javascript; charset=utf-8',
         'rich-text-editor.js' => 'text/javascript; charset=utf-8',

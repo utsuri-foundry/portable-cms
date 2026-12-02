@@ -17,4 +17,5 @@ return [
     'exact.unavailable' => 'This exact preview is not available. Open it again from the record editor.',
     'client.exact.saving' => 'Saving changes before opening the exact preview.',
     'client.exact.keep_failed' => 'The preview was not opened. Check the save error above and retry saving.',
+    'client.exact.blocked' => 'To open the preview, check {fields}.',
 ];

@@ -49,6 +49,25 @@ async function rowsReadPlainly(width, names) {
 		assert.equal(row.covered, false, `nothing covers ${row.text} at ${width}px`);
 	}
 }
+/**
+ * The fixture poster is the library's oldest image; when other journeys have filled the first page of
+ * the poster choices, the field's own search finds it by name.
+ */
+async function revealPoster() {
+	const poster = "d0000000000000000000000000000003";
+	if (
+		await evaluate(
+			`!!document.querySelector('[value="select-poster:trailer:${poster}"]')`,
+		)
+	)
+		return;
+	const name = await evaluate(
+		`fetch('/media/${poster}').then(r=>r.text()).then(h=>new DOMParser().parseFromString(h,'text/html').querySelector('[name=name]').value)`,
+	);
+	await submitNative(
+		`document.querySelector('[name=_query_trailer__poster]').value=${JSON.stringify(name)};document.querySelector('[value="search:trailer:poster"]').click()`,
+	);
+}
 function worker() {
 	execFileSync(
 		"php",
@@ -160,6 +179,7 @@ try {
 		"the chosen clip is named in its row",
 	);
 	const poster = "d0000000000000000000000000000003";
+	await revealPoster();
 	await submitNative(
 		`document.querySelector('[value="select-poster:trailer:${poster}"]').click()`,
 	);
@@ -322,6 +342,7 @@ try {
 		[true, false, false],
 		"choosing closes the library and offers what is still missing, the poster",
 	);
+	await revealPoster();
 	await evaluate(
 		`document.querySelector('#field-trailer [data-video-browse=poster]').open=true;document.querySelector('[value="select-poster:trailer:${poster}"]').click()`,
 	);
@@ -464,9 +485,86 @@ try {
 		await evaluate("document.querySelector('#media-upload-files-trailer').disabled"),
 		false,
 	);
+	// A new entry offers the upload from the start. Opening it keeps nothing; the first upload keeps
+	// the entry, then the loop and its first frame join the field of the entry's own page.
+	await navigate("/records/project/new", "#field-trailer");
+	await ready(
+		"document.querySelector('#field-trailer [data-media-upload-choose=video]')?.checkVisibility()",
+	);
+	await new Promise((resolve) => setTimeout(resolve, 2000));
+	assert.deepEqual(
+		await evaluate(
+			"[location.pathname, !!document.querySelector('[name=_revision]'), document.querySelector('#field-trailer [data-media-upload]').dataset.recordId]",
+		),
+		["/records/project/new", false, ""],
+		"opening a new entry keeps nothing",
+	);
+	await command("Page.setInterceptFileChooserDialog", { enabled: true });
+	const newOpened = new Promise((resolve) => {
+		chooserOpened = resolve;
+	});
+	await evaluate(
+		"document.querySelector('#field-trailer [data-media-upload-choose=video]').click()",
+	);
+	const newChooser = await newOpened;
+	chooserOpened = null;
+	await command("DOM.setFileInputFiles", {
+		backendNodeId: newChooser.backendNodeId,
+		files: [resolve("tests/fixtures/video/prepared.webm")],
+	});
+	await command("Page.setInterceptFileChooserDialog", { enabled: false });
+	await ready(
+		"document.readyState==='complete' && /^\\/records\\/project\\/[a-f0-9]{32}$/.test(location.pathname) && document.querySelector('[name=trailer__video]')?.value!=='' && document.querySelector('[name=trailer__poster]')?.value!==''",
+		40000,
+	);
+	assert.deepEqual(
+		await evaluate(
+			"[...document.querySelectorAll('#field-trailer [data-video-row]:not([hidden])')].map(row=>row.querySelector('[data-video-name]').textContent)",
+		),
+		["prepared.webm", "prepared-poster.jpg"],
+		"the new entry's first upload is its loop, with its first frame as the poster",
+	);
+	const created = await evaluate("location.pathname");
+	worker();
+	await ready(
+		"fetch(location.pathname).then(r=>r.text()).then(h=>{const d=new DOMParser().parseFromString(h,'text/html');return d.querySelector('[name=trailer__video]').value!=='' && d.querySelector('[name=trailer__poster]').value!==''})",
+		40000,
+	);
+	assert.match(created, /^\/records\/project\/[a-f0-9]{32}$/);
+	// The Mediateca keeps the website's own files to images. A video chosen for the website comes
+	// back to the open upload form, which says where videos are uploaded; its page takes it.
+	async function libraryUpload(owner) {
+		await navigate("/media", "#media-files");
+		const { root } = await command("DOM.getDocument");
+		const { nodeId } = await command("DOM.querySelector", {
+			nodeId: root.nodeId,
+			selector: "#media-files",
+		});
+		await command("DOM.setFileInputFiles", {
+			nodeId,
+			files: [resolve("tests/fixtures/video/prepared.mp4")],
+		});
+		await evaluate(
+			`(()=>{const select=document.querySelector('#media-owner');select.value=${owner};select.form.requestSubmit()})()`,
+		);
+	}
+	await libraryUpload("'website'");
+	await ready(
+		"location.pathname==='/media' && location.search==='?refused=video' && document.querySelector('#media-upload').open && !!document.querySelector('#media-upload-refused')",
+	);
+	assert.equal(
+		await evaluate("document.querySelector('#media-upload-refused').textContent"),
+		"A video belongs to its page: choose that page under “Belongs to”, or upload the video from its video field (Project). The website itself takes only JPEG, PNG and WebP images.",
+	);
+	await libraryUpload(
+		"[...document.querySelectorAll('#media-owner option')].find(o=>o.value.startsWith('project/')).value",
+	);
+	await ready(
+		"document.readyState==='complete' && /1 file accepted/.test(document.querySelector('main').textContent)",
+	);
 	assert.deepEqual(browserErrors, []);
 	console.log(
-		"PASS prepared video: no-script uploads into the field, one-step upload with a first-frame poster, preparation states, MP4/WebM names and separate poster, plainly named rows at desktop and phone widths, saved references, private native playback, validation/conflict recovery, persisted fixture restoration and narrow layout.",
+		"PASS prepared video: no-script uploads into the field, one-step upload with a first-frame poster, preparation states, MP4/WebM names and separate poster, plainly named rows at desktop and phone widths, saved references, private native playback, validation/conflict recovery, persisted fixture restoration, a new entry's first upload as its loop, the Mediateca's video refusal in place and narrow layout.",
 	);
 } finally {
 	await command("Emulation.setScriptExecutionDisabled", { value: false });

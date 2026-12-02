@@ -5,6 +5,56 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.15.13
+
+- A new record's image and video fields offer their uploads from the start, as
+  a saved record's do: one-step upload, progress, the preparation line, limits
+  refused before anything is sent, and a first-frame poster for a video. Opening
+  a new record keeps nothing; the first upload keeps the record first, as
+  automatic keeping would, and the files join the field on the record's own
+  page. If the record cannot be kept, the field says nothing was uploaded.
+  Without scripts, the native upload of a new record does the same
+  (`/records/<type>/new/upload`), and Save follows as usual.
+- In the Mediateca, a video chosen for the website itself (whose files stay
+  images) brings the upload form back open with one line saying that a video
+  belongs to its page, chosen under "Belongs to", or uploaded from that page's
+  video field, naming the kinds of pages that have one. Nothing is received.
+- Interface messages: added `client.upload.record_failed` and
+  `media.upload.video_elsewhere`. No API, migration or format change.
+
+## 0.15.12
+
+- The record page's side rail stays in its column when a long label (such as
+  the Catalan «Marcar com a «preparat per publicar»») does not fit: its buttons
+  wrap instead of pushing the page into a sideways scroll.
+- A value automatic keeping refuses no longer stops the rest of the editor.
+  Choosing an image from the library and uploading still add to their fields,
+  the rest of the record is kept and the refused value keeps its place and its
+  error. On a new record, a choice made while its first edits are kept is now
+  answered by the new record's page instead of doing nothing.
+- Mark as ready, Change status, Duplicate and Preview the website wait while a
+  field holds a refused value, and say so beside their button in the interface
+  language, naming each field as a button that leads to it ("To continue, check
+  Reference film."). Discard changes goes ahead, and a link leaves after the
+  browser's own leave-page question. Without scripts, a refused status change
+  names each field as a link to it in the editor.
+- A Vimeo field names its still as its own part, Opening frame ("Fotograma
+  inicial"), beside its address and title, chosen with Choose from library. An
+  address without it is refused with "Choose this video's opening frame." The
+  still stays part of the Vimeo value, so the contract is unchanged: a draft
+  keeps everything else while the address waits for it. English, French and
+  German now say opening frame, image d'ouverture and Startbild instead of
+  poster image, apart from a record's own poster fields.
+- A field error made of a field name and a sentence ends with one full stop.
+- A page that asks for media preparation after an upload no longer stops while
+  extra image widths wait. The answer counted queued jobs and widths still to
+  queue in two reads; another worker queuing widths between them made both
+  miss them and the page stopped asking, leaving them to the scheduled worker.
+  One statement now counts both at one moment.
+- Interface messages: added `client.keep.blocked`, `client.exact.blocked`,
+  `vimeo.poster` and `vimeo.poster_required`; removed `vimeo.choose_poster`. No
+  API, migration or format change.
+
 ## 0.15.11
 
 - The exact website preview opened from the record editor shows the website

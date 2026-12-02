@@ -23,8 +23,10 @@ No browser content cache is created. Keep the page open until saved: browser
 termination cannot guarantee delivery, and keepalive delivery has browser byte
 limits. The pending warning remains authoritative.
 
-A first edit creates a Draft and moves to its normal record page after all input
-has been kept. Subsequent changes share an editing revision for the same page
+A first edit, or a first upload into one of its fields, creates a Draft and
+moves to its normal record page after all input has been kept. Opening a new
+record keeps nothing. A choice made while the first edits are kept, such as a library
+image, is answered by the new record's page instead. Subsequent changes share an editing revision for the same page
 and person, including reloads in the same tab. Only its opaque session key is kept
 in session storage; denial starts a fresh editing session. Ten minutes without
 changes, another person's or page's save, a
@@ -37,9 +39,16 @@ Incomplete required fields and translations can be kept; Mark as ready retains i
 full requirements. Unstorable values stay visible with field errors while other
 fields are committed and the invalid field's previous server value is retained.
 Uploaded selections waiting for media preparation remain in the page and retry
-automatically; ordinary invalid values wait for correction or Retry. Further
-uploads can continue after the other fields have been acknowledged.
-Mark as ready and preview actions wait for pending values and stop on saving errors.
+automatically; ordinary invalid values wait for correction or Retry. Choosing
+from the library, uploading and the other actions inside the form go ahead once
+the other fields have been acknowledged: they carry every value on the page,
+refused ones included, and come back to it, where keeping shows the refusal
+again. Mark as ready, Change status, Duplicate and the exact preview wait for
+pending values. They would leave the page, or show the record without the
+refused value, so they stop and say so beside their button, naming each refused
+field as a button that leads to it ("To continue, check Reference film.").
+Discard changes goes ahead, since it throws refused values away with the rest,
+and a link leaves only after the browser's own leave-page question.
 
 Migration 0031 adds private editing-session metadata to records. It travels with
 full database backups but is deliberately absent from normalized exports. Restore

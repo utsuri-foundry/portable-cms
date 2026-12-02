@@ -70,6 +70,7 @@ return [
     'client.upload.limit' => 'Selecciona hasta ocho archivos.',
     'client.upload.too_large' => '{name} supera el límite de subida de {limit} MiB.',
     'client.upload.again' => 'Súbelo de nuevo.',
+    'client.upload.record_failed' => 'No se ha subido nada porque antes no se ha podido guardar esta página. Vuelve a intentarlo.',
     'client.live.updating' => 'Actualizando…',
     'client.live.ready' => 'Se muestran tus cambios en la web tal como se está construyendo. No se ha publicado nada.',
     'client.live.rich_editing' => 'Se editan las palabras de {field} en la página. Haz clic fuera para terminar o Esc para deshacer. Usa el formulario para el formato y los bloques. No se ha publicado nada.',

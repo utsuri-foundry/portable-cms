@@ -70,6 +70,7 @@ return [
     'client.upload.limit' => 'Selecciona fins a vuit fitxers.',
     'client.upload.too_large' => '{name} supera el límit de pujada de {limit} MiB.',
     'client.upload.again' => 'Torna a pujar-lo.',
+    'client.upload.record_failed' => 'No s’ha pujat res perquè abans no s’ha pogut desar aquesta pàgina. Torna-ho a provar.',
     'client.live.updating' => 'S’està actualitzant…',
     'client.live.ready' => 'Es mostren els teus canvis a la web tal com s’està construint. No s’ha publicat res.',
     'client.live.rich_editing' => 'S’editen les paraules de {field} a la pàgina. Clica fora per acabar o Esc per desfer. Fes servir el formulari per al format i els blocs. No s’ha publicat res.',

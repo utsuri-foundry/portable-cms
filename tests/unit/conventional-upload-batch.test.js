@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+	recordFor,
 	uploadFileMaximum,
 	uploadThenProcessBatch,
 	wakePreparation,
@@ -478,4 +479,32 @@ test("the page stops asking after an upload when a request fails or two minutes 
 		},
 	);
 	assert.equal(unmarked.length, 0, "a page whose host prepares on schedule never asks");
+});
+
+test("a new record is kept once before its first upload, and an existing one is not asked", async () => {
+	const owner = new EventTarget();
+	const panel = { dataset: { recordId: "" } };
+	let asked = 0;
+	owner.addEventListener("record-needed", (event) => {
+		asked++;
+		event.detail.wait.push(
+			Promise.resolve().then(() => {
+				panel.dataset.recordId = "a".repeat(32);
+			}),
+		);
+	});
+	assert.equal(await recordFor(panel, owner), true);
+	assert.equal(await recordFor(panel, owner), true);
+	assert.equal(asked, 1, "the record is asked for once");
+	const lost = { dataset: { recordId: "" } };
+	const failing = new EventTarget();
+	failing.addEventListener("record-needed", (event) =>
+		event.detail.wait.push(Promise.reject(new Error("offline"))),
+	);
+	assert.equal(await recordFor(lost, failing), false, "no record, no upload");
+	assert.equal(
+		await recordFor(lost, new EventTarget()),
+		false,
+		"nobody keeps it: no upload",
+	);
 });

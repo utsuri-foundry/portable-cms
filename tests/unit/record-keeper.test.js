@@ -290,3 +290,27 @@ test("network retry backoff is bounded and hiding the page requests keepalive", 
 	assert.equal(new Set(f.calls.map((call) => call[1])).size, 1);
 	f.keeper.stop();
 });
+
+test("keeping now writes unchanged values once, as a new record's first upload needs its record", async () => {
+	const f = fixture(async () => ({ errors: {}, revision: 1 }));
+	assert.equal(await f.keeper.flush(), true);
+	assert.equal(f.calls.length, 0, "a clean page writes nothing by itself");
+	assert.equal(await f.keeper.keepNow(), true);
+	assert.deepEqual(
+		f.calls.map(([values]) => values),
+		["initial"],
+		"the page's values are kept although nothing changed",
+	);
+	assert.equal(f.saved.length, 1);
+	assert.equal(await f.keeper.flush(), true);
+	assert.equal(f.calls.length, 1, "and only once");
+});
+
+test("keeping now keeps a refusal it meets", async () => {
+	const f = fixture(async () => ({
+		errors: { film: "Choose this video's opening frame." },
+	}));
+	assert.equal(await f.keeper.keepNow(), false);
+	assert.equal(f.calls.length, 1, "the record exists although a value was refused");
+	assert.deepEqual(f.states.at(-1), ["error", "Choose this video's opening frame."]);
+});

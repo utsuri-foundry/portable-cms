@@ -70,6 +70,7 @@ return [
     'client.upload.limit' => 'Sélectionnez jusqu’à huit fichiers.',
     'client.upload.too_large' => '{name} dépasse la limite d’envoi de {limit} MiB.',
     'client.upload.again' => 'Importez-le à nouveau.',
+    'client.upload.record_failed' => 'Rien n’a été importé, car cette page n’a pas pu être enregistrée avant. Réessayez.',
     'client.live.updating' => 'Mise à jour…',
     'client.live.ready' => 'Vos modifications sont affichées sur le site en construction. Rien n’a été publié.',
     'client.live.rich_editing' => 'Modification des mots de {field} dans la page. Cliquez ailleurs pour terminer ou sur Échap pour annuler. Utilisez le formulaire pour le format et les blocs. Rien n’a été publié.',

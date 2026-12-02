@@ -22,8 +22,9 @@ final class MediaLibraryPage
      * @param bool $cronOnly Uploads wait for the scheduled worker, so a pending card says minutes rather than a moment.
      * @param ?MediaPreparation $preparation When known, a pending card says when its file will be ready.
      * @param array{deleted: int, kept: int} $done What a deletion just did, said once above the grid.
+     * @param bool $refusedVideo A video was chosen for the website, whose own files are images: the form says where videos go.
      */
-    public static function listing(MediaPage $page, ProfileManifest $profile, ?AdminChrome $chrome = null, ?ContentService $content = null, string $csrf = '', ?VideoUploadPolicy $policy = null, bool $cronOnly = false, ?MediaPreparation $preparation = null, array $done = ['deleted' => 0, 'kept' => 0]): string
+    public static function listing(MediaPage $page, ProfileManifest $profile, ?AdminChrome $chrome = null, ?ContentService $content = null, string $csrf = '', ?VideoUploadPolicy $policy = null, bool $cronOnly = false, ?MediaPreparation $preparation = null, array $done = ['deleted' => 0, 'kept' => 0], bool $refusedVideo = false): string
     {
         $policy ??= new VideoUploadPolicy();
         $t = AdminShell::translator($chrome);
@@ -31,7 +32,7 @@ final class MediaLibraryPage
         $markup = AdminShell::breadcrumbs([[$t->text('shell.group.content'), null], [$t->text('media.title'), null]], $t)
             . AdminShell::header($t->text('media.title'), '<p class="admin-lede">' . $t->html('media.lede') . '</p>')
             . '<div class="admin-toolbar admin-media-toolbar">'
-            . ($content === null ? '' : self::upload($profile, $content, $csrf, $policy, $video, $t))
+            . ($content === null ? '' : self::upload($profile, $content, $csrf, $policy, $video, $t, $refusedVideo))
             . '<form class="admin-media-toolbar__search" method="get" action="/media" role="search">'
             . ($page->filter === 'all' ? '' : '<input type="hidden" name="show" value="' . Html::attribute($page->filter) . '">')
             . '<label class="admin-visually-hidden" for="media-query">' . $t->html('media.find') . '</label>'
@@ -61,8 +62,21 @@ final class MediaLibraryPage
     }
 
     /** The primary action: a disclosure that opens the native upload form in place, with the rule in one line. */
-    private static function upload(ProfileManifest $profile, ContentService $content, string $csrf, VideoUploadPolicy $policy, bool $video, Translator $t): string
+    private static function upload(ProfileManifest $profile, ContentService $content, string $csrf, VideoUploadPolicy $policy, bool $video, Translator $t, bool $refusedVideo = false): string
     {
+        // A video chosen for the website is refused in place, saying which pages upload videos.
+        $refusal = '';
+        if ($refusedVideo) {
+            $types = [];
+            foreach ($profile->types as $type) {
+                foreach ($type->kind === 'collection' ? $type->fields : [] as $field) {
+                    if ($field->type === 'video_reference') {
+                        $types[$type->id] = $type->singularLabel;
+                    }
+                }
+            }
+            $refusal = $types === [] ? '' : '<p class="admin-field__error" role="alert" id="media-upload-refused">' . $t->html('media.upload.video_elsewhere', ['owner' => $t->text('media.upload.owner'), 'types' => implode(', ', $types)]) . '</p>';
+        }
         $options = '<option value="website">' . $t->html('media.upload.website') . '</option>';
         foreach ($profile->types as $type) {
             if ($type->kind !== 'collection') {
@@ -73,9 +87,9 @@ final class MediaLibraryPage
             }
         }
         $limit = (string) (int) round(($video ? min($policy->maximumBytes, MediaContract::MAX_BYTES) : MediaContract::MAX_BYTES) / 1_048_576);
-        return '<details class="admin-media-upload" id="media-upload"><summary class="admin-button admin-button--primary">' . $t->html('media.upload.title') . '</summary>'
+        return '<details class="admin-media-upload" id="media-upload"' . ($refusal === '' ? '' : ' open') . '><summary class="admin-button admin-button--primary">' . $t->html('media.upload.title') . '</summary>'
             . '<form class="admin-form admin-upload" method="post" action="/media/upload" enctype="multipart/form-data"><input type="hidden" name="_csrf" value="' . Html::attribute($csrf) . '">'
-            . '<p class="admin-meta">' . $t->html($video ? 'media.upload.rule_video' : 'media.upload.rule', ['limit' => $limit]) . '</p>'
+            . '<p class="admin-meta">' . $t->html($video ? 'media.upload.rule_video' : 'media.upload.rule', ['limit' => $limit]) . '</p>' . $refusal
             . '<div class="admin-field"><label for="media-files">' . $t->html('media.upload.files') . '</label><input id="media-files" type="file" name="images[]" accept="' . Html::attribute(implode(',', MediaContract::uploadTypes($video))) . '" multiple required></div>'
             . '<div class="admin-field"><div class="admin-help-row"><label for="media-owner">' . $t->html('media.upload.owner') . '</label>' . FieldHelp::toggle('media-owner-help', $t->text('media.upload.owner'), $t) . '</div>' . FieldHelp::text('media-owner-help', $t->html('media.upload.owner_help'))
             . '<select id="media-owner" name="owner" required>' . $options . '</select></div>'

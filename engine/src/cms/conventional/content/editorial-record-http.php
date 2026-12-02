@@ -264,7 +264,21 @@ final class EditorialRecordHttp
                 $revision = $baseRevision;
             }
             if (str_starts_with($action, 'add-media:') || str_starts_with($action, 'uploaded-media:') || str_starts_with($action, 'upload-media:')) {
-                $outcome = (new EditorialMediaFields($this->profile, $this->media, $this->uploads, $this->random))->apply($request, $type, $saved, $editingConflict && str_starts_with($action, 'upload-media:') ? 0 : (int) $revision, $session->userId, $values, $action);
+                if ($saved === null && str_starts_with($action, 'upload-media:') && $this->uploadsEnabled && $type->kind === 'collection' && $request->files !== []) {
+                    // A new record's first upload keeps the record first, as automatic keeping would, so the
+                    // files belong to it; values keeping refuses stay in the page for Save to report.
+                    $kept = $this->content->keep($type->id, bin2hex($this->random->bytes(16)), $values, $session->userId, new RecordEditIntent(0));
+                    if ($kept instanceof RecordConflict) {
+                        throw new \InvalidArgumentException('A new record cannot conflict');
+                    }
+                    $saved = $kept->record;
+                    $revision = $saved->revisionNumber;
+                    $submittedEditSequence = $saved->editSequence;
+                }
+                // Without a file nothing is kept, and the field says what to choose.
+                $outcome = $saved === null && str_starts_with($action, 'upload-media:')
+                    ? ['values' => $values, 'errors' => [explode(':', $action, 2)[1] => new \Utsuri\PortableCms\Conventional\I18n\Message('upload.error.select_up_to_eight_valid_images_from')], 'notice' => null, 'descriptions' => []]
+                    : (new EditorialMediaFields($this->profile, $this->media, $this->uploads, $this->random))->apply($request, $type, $saved, $editingConflict && str_starts_with($action, 'upload-media:') ? 0 : (int) $revision, $session->userId, $values, $action);
                 $values = $outcome['values'];
                 $errors = $outcome['errors'];
                 $mediaNotice = $outcome['notice'];
