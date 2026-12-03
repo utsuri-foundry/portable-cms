@@ -15,6 +15,9 @@ use Utsuri\PortableCms\Conventional\Preview\PreviewBuild;
 /** Checked producer/target contract. No paths or delivery rules are editor input. */
 final readonly class ReleaseArtifact
 {
+    /** Every public file of one release, images and video included: publication verifies them all at once. */
+    public const MAX_BYTES = 8 * 1024 * 1024 * 1024;
+
     public RouteDiscovery $routes;
 
     /** @var list<string> Canonical routes plus identity-less utility aliases such as the entry page. */
@@ -70,7 +73,6 @@ final readonly class ReleaseArtifact
         $declared = [];
         $routePaths = [];
         $totalBytes = 0;
-        $videoBytes = 0;
         $speculationRulesPath = null;
         foreach ($this->files as $file) {
             if (isset($declared[$file['path']]) || $file['path'] === 'artifact.json') {
@@ -97,13 +99,12 @@ final readonly class ReleaseArtifact
                     || $file['byteSize'] > \Utsuri\PortableCms\Conventional\Media\VideoSupport::MAX_BYTES) {
                     throw new PublicationFailure('unsafe_public_video');
                 }
-                $videoBytes += $file['byteSize'];
             }
             if (str_ends_with($file['path'], 'index.html')) {
                 $routePaths[] = '/' . substr($file['path'], 0, -strlen('index.html'));
             }
         }
-        if ($totalBytes - $videoBytes > 200 * 1024 * 1024 || $totalBytes > 8 * 1024 * 1024 * 1024) {
+        if ($totalBytes > self::MAX_BYTES) {
             throw new PublicationFailure('release_size_limit');
         }
         $declared['artifact.json'] = [strlen($json), $this->checksum];

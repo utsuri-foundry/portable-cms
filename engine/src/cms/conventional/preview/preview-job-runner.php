@@ -16,12 +16,17 @@ final readonly class PreviewRunResult
         public ?string $previewId,
         public ?string $errorCode,
         public int $elapsedMilliseconds,
+        /** Its preparation continues in a later invocation: neither completed nor failed. */
+        public bool $pending = false,
     ) {}
 }
 
 final class PreviewJobRunner
 {
-    /** @param (callable(array<string, int|string|null>): void)|null $observe */
+    /**
+     * @param (callable(array<string, int|string|null>): void)|null $observe
+     * @param int $preparationSeconds How long one claim may prepare before it builds or hands the job back.
+     */
     public function __construct(
         private readonly PreviewRepository $repository,
         private readonly FilesystemPreviewStore $storage,
@@ -29,6 +34,7 @@ final class PreviewJobRunner
         private readonly Clock $clock,
         private readonly RandomSource $random,
         private readonly mixed $observe = null,
+        private readonly int $preparationSeconds = 60,
     ) {}
 
     public function runOne(string $workerId): PreviewRunResult
@@ -47,9 +53,18 @@ final class PreviewJobRunner
         $this->record(['event' => 'preview_job_claimed', 'jobId' => $job->id, 'previewId' => $job->previewId]);
         $workingPath = null;
         try {
-            $snapshot = $this->repository->snapshot($job);
+            if ($this->compiler instanceof PreparedPreviewCompiler
+                && !$this->compiler->prepare($this->repository->snapshot($job), fn(): bool => (hrtime(true) - $started) / 1_000_000_000 < $this->preparationSeconds)) {
+                $this->repository->release($job, [], $this->clock->now());
+                $elapsed = self::elapsed($started);
+                $this->record(['event' => 'preview_job_prepared', 'jobId' => $job->id, 'previewId' => $job->previewId, 'elapsedMilliseconds' => $elapsed]);
+                return new PreviewRunResult(true, false, $job->id, $job->previewId, null, $elapsed, true);
+            }
             $workingPath = $this->storage->workingPath($job);
-            $build = $this->compiler->compile($snapshot, $workingPath);
+            // Preparation's memory goes back before the build. Only the compiler holds the saved
+            // content, so it can let go of what it no longer needs.
+            gc_mem_caches();
+            $build = $this->compiler->compile($this->repository->snapshot($job), $workingPath);
             $this->storage->commit($job, $workingPath, $build);
             $this->repository->complete(
                 $job,

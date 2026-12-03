@@ -93,7 +93,7 @@ final class ApplicationFactory
         $mediaLibrary = new Media\MediaLibrary(new Media\MariaDbMediaLibrary($pdo), $mediaStore, $clock, $random, $videoUploads, $preparation);
         $mediaJobs = new MariaDbMediaJobRepository($pdo);
         $reporter = $package === null ? null : new Preview\PreviewErrorReporter($clock, $random, $configuration->errorLog, $package->root);
-        $compiler = $package === null ? null : new Preview\ProfilePreviewCompiler($package, $configuration->mediaRoot, dirname(__DIR__, 4) . '/schemas', $reporter === null ? null : $reporter->report(...));
+        $compiler = $package === null ? null : new Preview\ProfilePreviewCompiler($package, $configuration->mediaRoot, dirname(__DIR__, 4) . '/schemas', $reporter === null ? null : $reporter->report(...), $configuration->mediaRoot . '/previews/prepared');
         $previewRepository = new MariaDbPreviewRepository($pdo, $profile->designRegistries, $package?->checksum, $compiler === null ? null : $compiler->preflight(...), $configuration->publicUrlContext);
         $previewStore = new FilesystemPreviewStore($configuration->mediaRoot . '/previews');
         $siteLanguages = self::siteLanguages($profile, $pdo);
@@ -327,7 +327,7 @@ final class ApplicationFactory
         };
         $package = $configuration->profileRoot === null ? null : Content\ProfilePackage::load($configuration->profileRoot);
         $reporter = $package === null ? null : new Preview\PreviewErrorReporter($clock, $random, $configuration->errorLog, $package->root);
-        $compiler = $package === null ? new GateZeroPreviewCompiler($configuration->mediaRoot) : new Preview\ProfilePreviewCompiler($package, $configuration->mediaRoot, dirname(__DIR__, 4) . '/schemas', $reporter === null ? null : $reporter->report(...));
+        $compiler = $package === null ? new GateZeroPreviewCompiler($configuration->mediaRoot) : new Preview\ProfilePreviewCompiler($package, $configuration->mediaRoot, dirname(__DIR__, 4) . '/schemas', $reporter === null ? null : $reporter->report(...), $configuration->mediaRoot . '/previews/prepared');
         return new PreviewJobRunner(
             new MariaDbPreviewRepository($configuration->connect(), $package?->manifest->designRegistries, $package?->checksum),
             new FilesystemPreviewStore($configuration->mediaRoot . '/previews'),

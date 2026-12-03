@@ -98,6 +98,11 @@ final class CleanupTestRepository implements PreviewCleanupRepository
     {
         throw new LogicException('Not used');
     }
+
+    public function release(PreviewJob $job, array $progress, DateTimeImmutable $now): void
+    {
+        throw new LogicException('Not used');
+    }
 }
 
 function cleanupTestItem(int $number, string $status = 'ready', bool $release = false, string $kind = 'website'): PreviewCleanupItem

@@ -81,6 +81,13 @@ interface PreviewRepository
         ?PreviewDiagnostics $diagnostics = null,
     ): void;
 
+    /**
+     * Returns a job whose preparation continues in a later invocation to the queue, without
+     * spending one of its attempts. Only the current lease may.
+     * @param array<string, int|string> $progress
+     */
+    public function release(PreviewJob $job, array $progress, \DateTimeImmutable $now): void;
+
     public function delete(
         string $previewId,
         string $actorUserId,
@@ -175,6 +182,16 @@ final class PreviewService
         }
         $status = $this->repository->find($previewId);
         return $status?->buildKind === $this->buildKind ? $status : null;
+    }
+
+    /** A ready preview's files with its inventory read once, for work that reads many of them. */
+    public function files(string $previewId): ?PreviewFiles
+    {
+        $preview = $this->find($previewId);
+        if ($preview === null || $preview->status !== 'ready' || $preview->manifest === null || $this->storage === null) {
+            return null;
+        }
+        return new PreviewFiles($previewId, PreviewBuild::fromManifest($preview->manifest), $this->storage);
     }
 
     public function artifact(string $previewId, string $path): ?PreviewArtifactBody

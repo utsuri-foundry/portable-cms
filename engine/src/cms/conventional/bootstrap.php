@@ -145,6 +145,7 @@ require_once __DIR__ . '/compiler/sharing-selections.php';
 require_once __DIR__ . '/compiler/asset-site-builder.php';
 require_once __DIR__ . '/compiler/document-head.php';
 require_once __DIR__ . '/compiler/search-index-builder.php';
+require_once __DIR__ . '/compiler/prepared-media.php';
 require_once __DIR__ . '/compiler/filesystem-media-source.php';
 require_once __DIR__ . '/compiler/media-publication-validation.php';
 require_once __DIR__ . '/compiler/artifact-styles.php';

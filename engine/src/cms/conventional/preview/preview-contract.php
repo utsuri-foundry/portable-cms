@@ -5,8 +5,33 @@ declare(strict_types=1);
 namespace Utsuri\PortableCms\Conventional\Preview;
 
 const PREVIEW_ARTIFACT_MAX_BYTES = 40 * 1024 * 1024;
-// The compiler schema allows 20,000 entries; the preview also retains artifact.json itself.
-const PREVIEW_ARTIFACT_MAX_FILES = 20_001;
+// The compiler schema's file entries; the preview also retains artifact.json itself.
+const PREVIEW_ARTIFACT_MAX_FILES = PreviewCapacity::ARTIFACT_FILES + 1;
+
+/**
+ * The website preview's measured bounds, checked before a build is queued: what one 256 MiB
+ * process holds when it freezes, checks and builds a whole site. Export packages have their
+ * own, larger ones (ExportCapacity).
+ */
+final class PreviewCapacity
+{
+    /** Selected records: published, or also drafts for review, with terms and singletons. */
+    public const RECORDS = 2_200;
+    public const MEDIA = 7_000;
+    /** Four raster widths for every media record. */
+    public const DERIVATIVES = 28_000;
+    public const RELATIONSHIPS = 32_000;
+    /** Raw selected bodies plus ready-media text, checked before any of it is loaded. */
+    public const SELECTED_BYTES = 6_291_456;
+    /** The serialized frozen compiler snapshot and the nodes its validation reads. */
+    public const SNAPSHOT_BYTES = 16_777_216;
+    public const SNAPSHOT_NODES = 1_000_000;
+    /** Files one static artifact lists, besides artifact.json itself. */
+    public const ARTIFACT_FILES = 40_000;
+    /** The artifact manifest (artifact.json) and the nodes its validation reads. */
+    public const ARTIFACT_JSON_BYTES = 33_554_432;
+    public const ARTIFACT_JSON_NODES = 750_000;
+}
 
 final readonly class PreviewMedia
 {
@@ -280,8 +305,15 @@ final readonly class PreviewArtifact
 
 final readonly class PreviewBuild
 {
-    /** @param list<PreviewArtifact> $artifacts */
-    public function __construct(public array $artifacts)
+    /** @var array<string, PreviewArtifact> */
+    private array $paths;
+
+    /**
+     * @param list<PreviewArtifact> $artifacts
+     * @param array<string, array{int, int, int, int}> $placed Media this build linked to verified bytes:
+     *        device, inode, size and modification time. Not part of the stored manifest.
+     */
+    public function __construct(public array $artifacts, public array $placed = [])
     {
         if ($artifacts === [] || count($artifacts) > PREVIEW_ARTIFACT_MAX_FILES) {
             throw new \InvalidArgumentException('Preview artifact manifest is invalid');
@@ -291,11 +323,17 @@ final readonly class PreviewBuild
             if (!$artifact instanceof PreviewArtifact || isset($paths[$artifact->path])) {
                 throw new \InvalidArgumentException('Preview artifact manifest contains duplicate paths');
             }
-            $paths[$artifact->path] = true;
+            $paths[$artifact->path] = $artifact;
         }
         if (!isset($paths['index.html'])) {
             throw new \InvalidArgumentException('Preview artifact manifest has no root document');
         }
+        $this->paths = $paths;
+    }
+
+    public function artifact(string $path): ?PreviewArtifact
+    {
+        return $this->paths[$path] ?? null;
     }
 
     /** @return array{formatVersion: int, artifacts: list<array{path: string, mime: string, byteSize: int, checksum: string}>} */

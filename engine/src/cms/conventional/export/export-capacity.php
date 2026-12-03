@@ -21,7 +21,6 @@ final class ExportCapacity
     public const PACKAGE_BYTES = 536_870_912;
     public const MANIFEST_BYTES = 1_048_576;
     public const MAX_CHUNKS = 4096;
-    public const SNAPSHOT_BYTES = 4_194_304;
 
     public static function limit(string $collection): int
     {

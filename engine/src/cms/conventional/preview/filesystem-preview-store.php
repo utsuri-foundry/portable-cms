@@ -31,6 +31,17 @@ final readonly class PreviewArtifactBody
     }
 }
 
+/** One ready preview's files, each verified against the inventory as it is read. */
+final readonly class PreviewFiles
+{
+    public function __construct(public string $previewId, public PreviewBuild $build, private FilesystemPreviewStore $storage) {}
+
+    public function read(string $path): ?PreviewArtifactBody
+    {
+        return $this->storage->artifact($this->previewId, $path, $this->build);
+    }
+}
+
 final class FilesystemPreviewStore
 {
     private string $root;
@@ -115,13 +126,7 @@ final class FilesystemPreviewStore
     {
         self::assertId($previewId);
         PreviewArtifact::assertPath($path);
-        $metadata = null;
-        foreach ($build->artifacts as $artifact) {
-            if ($artifact->path === $path) {
-                $metadata = $artifact;
-                break;
-            }
-        }
+        $metadata = $build->artifact($path);
         if ($metadata === null) {
             return null;
         }
@@ -220,12 +225,25 @@ final class FilesystemPreviewStore
         }
     }
 
+    /**
+     * Every file must be present at its size and checksum. Media the build linked to bytes it had
+     * verified are checked as the same unchanged files (device, inode, size and modification
+     * time; their other names keep the inode from reuse), so thousands of images are not read again.
+     */
     private function verifyBuild(string $root, PreviewBuild $build): void
     {
         foreach ($build->artifacts as $artifact) {
             $candidate = $root . '/' . $artifact->path;
             if (!is_file($candidate) || is_link($candidate)) {
                 throw new \RuntimeException('Preview artifact is missing or unsafe');
+            }
+            if (isset($build->placed[$artifact->path])) {
+                clearstatcache(true, $candidate);
+                $stat = HostIo::attempt(fn() => stat($candidate))->value;
+                if (!is_array($stat) || [$stat['dev'], $stat['ino'], $stat['size'], $stat['mtime']] !== $build->placed[$artifact->path] || $stat['size'] !== $artifact->byteSize) {
+                    throw new \RuntimeException('Preview artifact bytes do not match the manifest');
+                }
+                continue;
             }
             $size = HostIo::attempt(fn() => filesize($candidate))->value;
             $checksum = HostIo::attempt(fn() => hash_file('sha256', $candidate))->value;

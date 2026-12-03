@@ -3,11 +3,9 @@
 declare(strict_types=1);
 
 use Utsuri\PortableCms\Conventional\Content\ProfilePackage;
-use Utsuri\PortableCms\Conventional\Database\MigrationRunner;
 use Utsuri\PortableCms\Conventional\Export\ExportCapacity;
 use Utsuri\PortableCms\Conventional\Export\MariaDbExportRepository;
 use Utsuri\PortableCms\Conventional\Export\MariaDbExportRows;
-use Utsuri\PortableCms\Conventional\Identity\AdministratorBootstrap;
 use Utsuri\PortableCms\Conventional\Identity\SystemClock;
 use Utsuri\PortableCms\Conventional\Identity\SystemRandomSource;
 use Utsuri\PortableCms\Conventional\Restore\FilesystemRestoreStore;
@@ -18,92 +16,14 @@ require_once dirname(__DIR__, 2) . '/engine/src/cms/conventional/bootstrap.php';
 require_once __DIR__ . '/assertions.php';
 require_once __DIR__ . '/restore-fixture.php';
 require_once __DIR__ . '/site-capacity-fixture.php';
+require_once __DIR__ . '/site-capacity-run.php';
 
-/**
+/*
  * Export, restore and content import of a whole installation at the chunked package limits
  * (or, with CMS_TEST_CAPACITY_SHAPE=site, a site with about 6,000 images of typical sizes).
  * Each operator invocation runs in its own PHP process with 256 MiB and a 120-second budget,
  * as the CLI tools do, and is resumed until the operation completes.
  */
-final class CapacityRun
-{
-    /** @var array<string, array{invocations: int, milliseconds: float, slowest: float, peakPhp: int, peakResident: int}> */
-    public static array $totals = [];
-
-    /** @param array<string, string> $environment
-     * @return array<string, mixed>
-     */
-    public static function step(string $phase, array $environment): array
-    {
-        $process = proc_open([PHP_BINARY, '-d', 'memory_limit=256M', __DIR__ . '/site-capacity-step.php', $phase], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $environment + getenv());
-        if (!is_resource($process)) {
-            throw new RuntimeException('Capacity step did not start');
-        }
-        $output = (string) stream_get_contents($pipes[1]);
-        $errors = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($process);
-        $report = json_decode(trim($output), true);
-        if ($exit !== 0 || !is_array($report)) {
-            throw new RuntimeException('Capacity step ' . $phase . ' failed: ' . substr($output . $errors, 0, 4000));
-        }
-        $total = self::$totals[$phase] ?? ['invocations' => 0, 'milliseconds' => 0.0, 'slowest' => 0.0, 'peakPhp' => 0, 'peakResident' => 0];
-        self::$totals[$phase] = ['invocations' => $total['invocations'] + 1, 'milliseconds' => $total['milliseconds'] + $report['milliseconds'],
-            'slowest' => max($total['slowest'], $report['milliseconds']), 'peakPhp' => max($total['peakPhp'], $report['peakPhpBytes']), 'peakResident' => max($total['peakResident'], $report['peakResidentBytes'])];
-        if (getenv('CMS_TEST_CAPACITY_VERBOSE') === '1') {
-            self::report($phase . '_invocation', $report);
-        }
-        assertTrueValue($report['peakPhpBytes'] <= 256 * 1024 * 1024, 'the 256 MiB PHP budget bounds one invocation of ' . $phase);
-        // Capture and a restore commit are single bounded transactions that may finish past the budget.
-        $transaction = ($phase === 'export' && (CapacityRun::$totals[$phase]['invocations'] ?? 0) === 1) || ($phase === 'restore' && $report['status'] === 'restored');
-        assertTrueValue($report['milliseconds'] < ($transaction ? 600_000 : 135_000), 'one invocation of ' . $phase . ' stays within its budget');
-        return $report;
-    }
-
-    /** @param array<string, string> $environment
-     * @return array<string, mixed>
-     */
-    public static function until(string $phase, array $environment, string $incomplete, int $maximum): array
-    {
-        for ($attempt = 0; $attempt < $maximum; $attempt++) {
-            $report = self::step($phase, $environment);
-            if (!in_array($report['status'], [$incomplete, 'incomplete'], true)) {
-                return $report;
-            }
-        }
-        throw new RuntimeException($phase . ' did not finish in ' . $maximum . ' invocations');
-    }
-
-    /** @param array<string, mixed> $facts */
-    public static function report(string $name, array $facts): void
-    {
-        fwrite(STDOUT, json_encode(['measurement' => $name] + $facts, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
-    }
-
-    public static function summary(): void
-    {
-        foreach (self::$totals as $phase => $total) {
-            self::report($phase, ['invocations' => $total['invocations'], 'seconds' => round($total['milliseconds'] / 1000, 2), 'slowestSeconds' => round($total['slowest'] / 1000, 2),
-                'peakPhpMiB' => round($total['peakPhp'] / 1_048_576, 1), 'peakResidentMiB' => round($total['peakResident'] / 1_048_576, 1)]);
-        }
-    }
-}
-
-/** @param list<string> $migrations
- * @return array{PDO, string}
- */
-function capacityDatabase(string $name, array $migrations): array
-{
-    $dsn = getenv($name);
-    if (!is_string($dsn) || $dsn === '') {
-        throw new RuntimeException('Isolated capacity database required');
-    }
-    $pdo = new PDO($dsn, 'portable', 'integration-secret', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]);
-    (new MigrationRunner($pdo))->apply($migrations);
-    $actor = (new AdministratorBootstrap($pdo, new SystemClock(), new SystemRandomSource()))->create(strtolower($name) . '@example.test', 'Capacity acceptance', 'isolated capacity acceptance password');
-    return [$pdo, $actor];
-}
 
 /** @param iterable<array<string, mixed>> $rows */
 function capacityDigest(iterable $rows): string
@@ -159,7 +79,7 @@ try {
     CapacityRun::report('fixture_database', ['counts' => $capacity->counts, 'derivatives' => $capacity->derivativeCount, 'retainedBodyBytes' => $capacity->revisionBytes, 'currentBodyBytes' => $capacity->currentBytes, 'seconds' => round((hrtime(true) - $start) / 1e9, 2)]);
 
     // Export: capture once, then resume byte packaging until the completion manifest exists.
-    $packaged = CapacityRun::until('export', $environment, 'packaging', 2_000);
+    $packaged = CapacityRun::until('export', $environment, 'packaging', 2_000, static fn(): bool => CapacityRun::$totals['export']['invocations'] === 1);
     assertSameValue('packaged', $packaged['status'], 'the package completes');
     $chunkBytes = 0;
     foreach (new FilesystemIterator($state . '/package/chunks') as $chunk) {
@@ -176,7 +96,7 @@ try {
 
     // Isolated restore into an empty installation: one dry run, then resumed bounded apply.
     assertSameValue('compatible', CapacityRun::step('restore-dry-run', $environment)['status'], 'the complete package is compatible');
-    assertSameValue('restored', CapacityRun::until('restore', $environment, 'preparing', 2_000)['status'], 'restore completes');
+    assertSameValue('restored', CapacityRun::until('restore', $environment, 'preparing', 2_000, static fn(array $report): bool => $report['status'] === 'restored')['status'], 'restore completes');
     assertSameValue('already_restored', CapacityRun::step('restore', $environment)['status'], 'a replay is idempotent and bounded');
     $input = (new FilesystemRestoreStore($state . '/package', $clock, 600))->load($root . '/schemas/portable-cms-export-v1.schema.json');
     foreach (ExportCapacity::COLLECTIONS as $kind) {

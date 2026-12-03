@@ -113,8 +113,8 @@ final readonly class RequestWake
             if ($this->publication) {
                 $publication = ApplicationFactory::publicationRunner($configuration);
                 $deadline = microtime(true) + 40;
-                for ($batch = 0; $batch < 32 && microtime(true) < $deadline && $publication?->runnable() === true; ++$batch) {
-                    $publication->runBatch(8);
+                for ($batch = 0; $batch < 256 && microtime(true) < $deadline && $publication?->runnable() === true; ++$batch) {
+                    $publication->runBatch(Publication\PublicationService::BATCH_FILES);
                 }
             } elseif ($this->preview) {
                 ApplicationFactory::previewRunner($configuration)->runOne(self::workerId());

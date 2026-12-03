@@ -14,6 +14,8 @@ final class SiteCapacityFixture implements ExportDataset
 {
     private const TIME = '2026-10-04T09:00:00.000000Z';
     private const RATIO = [480 => 320, 960 => 640, 1600 => 1067, 2400 => 1600];
+    /** The singletons a website preview of the profile needs, published with one revision each. */
+    private const SINGLETONS = ['home', 'about'];
 
     /** @var array<int, array{string, int, int}> Original checksum, size and geometry class by media index. */
     private array $originals = [];
@@ -38,6 +40,9 @@ final class SiteCapacityFixture implements ExportDataset
         private readonly bool $boundary = false,
         private readonly array $classes = [[2400, 1600]],
         private readonly array $weights = [1],
+        private readonly bool $website = false,
+        private readonly int $publishedEvery = 0,
+        private readonly int $relatedProjects = 0,
     ) {
         $this->actor = str_repeat('a', 32);
         for ($project = 0; $project < $projects; $project++) {
@@ -46,6 +51,26 @@ final class SiteCapacityFixture implements ExportDataset
         for ($term = 0; $term < $terms; $term++) {
             $this->current[self::id('term-revision', $term, $termRevisions)] = ['term', $term, $termRevisions];
         }
+        foreach ($this->singletons() as $index => $type) {
+            $this->current[self::id('singleton-revision', $index, 1)] = ['singleton', $index, 1];
+        }
+    }
+
+    /** The same site with the home and about pages its website preview needs. */
+    public function withWebsite(): self
+    {
+        return new self($this->package, $this->projects, $this->terms, $this->media, $this->projectRevisions, $this->termRevisions, $this->photographic, $this->boundary, $this->classes, $this->weights, true, $this->publishedEvery, $this->relatedProjects);
+    }
+
+    /**
+     * The site's shape grown to the website preview's count bounds: 2,200 records (900 projects,
+     * 1,298 tags and the two singletons) and 7,000 media records, each in all four widths: 28,000
+     * derivatives. Plain generated images keep the fixture fast; the content, galleries, tags,
+     * drafts and history follow the site.
+     */
+    public static function previewLimits(ProfilePackage $package): self
+    {
+        return new self($package, 900, 1_298, 7_000, 6, 2, false, false, website: true);
     }
 
     /** The exact v2 count boundary: 10,000 records, 100,000 revisions, 100,000 relationships, 20,000 media. */
@@ -111,8 +136,8 @@ final class SiteCapacityFixture implements ExportDataset
     public function count(string $collection): int
     {
         return match ($collection) {
-            'records' => $this->projects + $this->terms,
-            'revisions' => $this->projects * $this->projectRevisions + $this->terms * $this->termRevisions,
+            'records' => $this->projects + $this->terms + count($this->singletons()),
+            'revisions' => $this->projects * $this->projectRevisions + $this->terms * $this->termRevisions + count($this->singletons()),
             'relationships' => array_sum(array_map(fn(int $project): int => count($this->heads($project)) * (count($this->disciplines($project)) + count($this->related($project))), range(0, max(0, $this->projects - 1)))),
             'media' => $this->media,
             default => throw new InvalidArgumentException('Unknown export collection'),
@@ -133,7 +158,11 @@ final class SiteCapacityFixture implements ExportDataset
     public function revision(string $id): array
     {
         [$kind, $index, $number] = $this->current[$id] ?? throw new InvalidArgumentException('Fixture revision unavailable');
-        return $kind === 'project' ? $this->projectRevision($index, $number) : $this->termRevision($index, $number);
+        return match ($kind) {
+            'project' => $this->projectRevision($index, $number),
+            'term' => $this->termRevision($index, $number),
+            default => $this->singletonRevision($index),
+        };
     }
 
     /** @return iterable<array<string, mixed>> */
@@ -150,6 +179,11 @@ final class SiteCapacityFixture implements ExportDataset
                 'currentRevisionId' => self::id('term-revision', $term, $this->termRevisions), 'publishedRevisionId' => self::id('term-revision', $term, $this->termRevisions),
                 'currentRevisionNumber' => $this->termRevisions, 'createdBy' => $this->actor, 'createdAt' => self::TIME, 'updatedBy' => $this->actor, 'updatedAt' => self::TIME];
         }
+        foreach ($this->singletons() as $index => $type) {
+            yield ['id' => self::id('singleton', $index), 'typeId' => $type, 'workflowState' => 'published',
+                'currentRevisionId' => self::id('singleton-revision', $index, 1), 'publishedRevisionId' => self::id('singleton-revision', $index, 1),
+                'currentRevisionNumber' => 1, 'createdBy' => $this->actor, 'createdAt' => self::TIME, 'updatedBy' => $this->actor, 'updatedAt' => self::TIME];
+        }
     }
 
     /** @return iterable<array<string, mixed>> */
@@ -165,6 +199,28 @@ final class SiteCapacityFixture implements ExportDataset
                 yield $this->termRevision($term, $number);
             }
         }
+        foreach (array_keys($this->singletons()) as $index) {
+            yield $this->singletonRevision($index);
+        }
+    }
+
+    /** @return list<string> */
+    private function singletons(): array
+    {
+        return $this->website ? self::SINGLETONS : [];
+    }
+
+    /** @return array<string, mixed> */
+    private function singletonRevision(int $index): array
+    {
+        $words = ['ca' => 'Un estudi fictici de fotografia i arquitectura.', 'es' => 'Un estudio ficticio de fotografía y arquitectura.', 'en' => 'A fictional studio of photography and architecture.'];
+        $body = [];
+        foreach ($this->package->manifest->locales as $locale) {
+            $body[$locale] = self::SINGLETONS[$index] === 'home' ? $words[$locale] : ['formatVersion' => 1, 'nodes' => [['type' => 'paragraph', 'children' => [['text' => $words[$locale], 'marks' => []]]]]];
+        }
+        return ['id' => self::id('singleton-revision', $index, 1), 'recordId' => self::id('singleton', $index), 'revisionNumber' => 1,
+            'siteSequence' => $this->projects * $this->projectRevisions + $this->terms * $this->termRevisions + $index + 1, 'profileId' => $this->package->manifest->id, 'profileVersion' => $this->package->manifest->version,
+            'body' => [self::SINGLETONS[$index] === 'home' ? 'introduction' : 'body' => $body], 'createdBy' => $this->actor, 'createdAt' => self::TIME];
     }
 
     /** @return iterable<array<string, mixed>> */
@@ -255,7 +311,7 @@ final class SiteCapacityFixture implements ExportDataset
 
     private function draft(int $project): bool
     {
-        return !$this->boundary && $project % 10 === 9;
+        return $this->publishedEvery > 0 ? $project % $this->publishedEvery !== 0 : !$this->boundary && $project % 10 === 9;
     }
 
     /** @return list<string> */
@@ -268,7 +324,7 @@ final class SiteCapacityFixture implements ExportDataset
     /** @return list<string> */
     private function related(int $project): array
     {
-        $count = $this->boundary ? 4 + $project % 2 : $project % 3;
+        $count = $this->relatedProjects > 0 ? $this->relatedProjects : ($this->boundary ? 4 + $project % 2 : $project % 3);
         return array_map(fn(int $offset): string => self::id('project', ($project + 1 + $offset) % $this->projects), range(0, $count - 1));
     }
 
