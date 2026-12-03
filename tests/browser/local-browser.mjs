@@ -104,8 +104,10 @@ export async function connectLocalBrowser(origin, debug, onEvent = null) {
 		);
 	}
 	async function navigate(path, selector) {
-		await evaluate(
-			"document.documentElement.setAttribute('data-browser-reloading', '')",
+		// The current page may be between documents (a form round trip or the worker's wake):
+		// mark it once a document exists, so the next one is told apart.
+		await readyDuringLoad(
+			"document.documentElement !== null && (document.documentElement.setAttribute('data-browser-reloading', ''), true)",
 		);
 		await command("Page.navigate", { url: origin + path });
 		await ready(
