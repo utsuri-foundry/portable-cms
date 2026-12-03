@@ -92,8 +92,8 @@ final class UpgradePlan
         $changes = $classified->manifestKeys;
         $records = [];
         if ($classified->affecting !== []) {
-            $rows = $pdo->query('SELECT id, type_id FROM cms_records ORDER BY type_id, id LIMIT 501')->fetchAll(PDO::FETCH_ASSOC);
-            if (count($rows) > 500) {
+            $rows = $pdo->query('SELECT id, type_id FROM cms_records ORDER BY type_id, id LIMIT ' . (UpgradeChecks::MAX_RECORDS + 1))->fetchAll(PDO::FETCH_ASSOC);
+            if (count($rows) > UpgradeChecks::MAX_RECORDS) {
                 throw new UpgradeFailure('profile_upgrade_record_limit');
             }
             foreach ($rows as $row) {
