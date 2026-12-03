@@ -5,6 +5,50 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.16.0
+
+- The private chunked package (export v2) holds a site with about 6,000 images
+  and room to grow: up to 10,000 records, 100,000 retained revisions, 100,000
+  current relationships and 20,000 media records (was 2,000, 20,000, 32,000
+  and 5,000), with four image widths for each media record, so 80,000
+  derivatives and 100,032 private files in up to 64 GiB (was 20,000, 25,032
+  and 8 GiB). Export, isolated restore and content import admit the same
+  counts. The legacy v1 download and its reader keep their limits and meaning.
+- Export, restore and import of such a library stay bounded and resumable at
+  256 MiB and 120 seconds per invocation:
+  - the export reader seeks each page from the previous key instead of
+    scanning and sorting the whole collection for every page;
+  - packaging and restore verify the whole library a second time in resumable
+    steps, and the completing invocation checks that every file is still
+    present at its size; a v2 dry run and a completed replay check presence
+    and size, and every blob is verified before it is copied;
+  - restore writes collections in multi-row statements and keeps recently read
+    reference targets decoded during validation; an invocation that finishes
+    preparing commits only with half its budget left, otherwise the next
+    invocation commits from the start of its budget;
+  - capture and a restore commit, each one transaction bounded by the package
+    limits, run to completion within ten minutes of their own instead of
+    rolling back at the invocation's deadline and failing again on retry;
+  - content import reads originals' headers to plan, indexes relationships
+    once, transfers up to 1,024 originals per invocation (64 by default from
+    the CLI, still stopping at its time budget) and admits 32 MiB of current
+    content while PHP has 16 MiB plus ten bytes per serialized byte available
+    (about 20 MiB at 256 MiB).
+  The measured budget, and how long the media worker takes to prepare an
+  import's images, are in `docs/development/export-capacity.md`.
+- The website preview keeps its measured bounds (2,000 selected records, 5,000
+  media records, 20,000 derivatives, 32,000 selected relationships); they no
+  longer follow the package limits.
+- Settings measures retained history against 100,000 revisions.
+- Formats: `schemas/portable-cms-export-v2.schema.json` admits up to 4,096
+  record chunks (was 2,000); `formatVersion` stays 2. A package beyond the old
+  counts is refused by an older engine, which fails closed. `ExportCapacity`
+  gains `DERIVATIVES`, `FILES` and `FILE_BYTES`; the legacy file inventory is
+  `EXPORT_MAX_FILES` and `EXPORT_MAX_FILE_BYTES`. `ExportGraph::validate()`
+  takes the derivative bound. No migration.
+- Interface messages: `export.capacity.scope` names the two derivative bounds
+  (`legacy` and `chunked`) instead of one.
+
 ## 0.15.13
 
 - A new record's image and video fields offer their uploads from the start, as
