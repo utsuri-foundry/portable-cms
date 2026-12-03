@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Utsuri\PortableCms\Conventional\Upgrade\MediaBackup;
 use Utsuri\PortableCms\Conventional\Upgrade\ProfileManifestChanges;
 use Utsuri\PortableCms\Conventional\Upgrade\RuntimeLease;
+use Utsuri\PortableCms\Conventional\Upgrade\UpgradeBudget;
 use Utsuri\PortableCms\Conventional\Upgrade\UpgradeBundle;
 use Utsuri\PortableCms\Conventional\Upgrade\UpgradeFailure;
 use Utsuri\PortableCms\Conventional\Upgrade\UpgradeFailureCause;
@@ -326,5 +328,105 @@ $tests['a refused upgrade records its step, a stable code, the exception and whe
     assertSameValue('json_invalid', UpgradeFailureCause::from(new JsonException('Syntax error'), 'stage_bundle', $root)->code, 'invalid JSON has its own code');
     foreach (['Reference target is unavailable' => true, "Duplicate 'title'" => false, 'Cannot open /usr/home/account/private' => false, 'owner@example.test' => false, str_repeat('word ', 40) => false, '' => false] as $message => $kept) {
         assertSameValue($kept ? $message : null, UpgradeFailureCause::plainMessage($message), 'only short plain words pass: ' . substr($message, 0, 30));
+    }
+};
+
+$tests['upgrade backups reference write-once media, copy the rest, resume and restore exactly'] = static function (): void {
+    $referenced = ['originals/' . str_repeat('a', 32) . '/source', 'derivatives/' . str_repeat('a', 32) . '/' . str_repeat('a', 32) . '-960-webp.webp',
+        'fonts/' . str_repeat('b', 64) . '.woff2', 'derivatives/' . str_repeat('c', 32) . '/' . str_repeat('c', 32) . '-480-webp.webp',
+        'originals/' . str_repeat('d', 32) . '/source', 'derivatives/' . str_repeat('d', 32) . '/' . str_repeat('d', 32) . '-prepared-video.mp4'];
+    $excluded = ['previews/artifacts/' . str_repeat('c', 32) . '/en/index.html', 'previews/prepared/' . str_repeat('e', 64) . '.webp',
+        'video-frames/' . str_repeat('e', 32) . '-' . str_repeat('f', 64) . '.webp', 'worker-heartbeat.json'];
+    foreach ($referenced as $path) {
+        assertTrueValue(MediaBackup::referenced($path), 'write-once media is referenced: ' . $path);
+    }
+    foreach (['originals/' . str_repeat('a', 32) . '/source.part', 'originals/short/source', 'uploads/' . str_repeat('a', 32) . '/part-000001', 'fonts/pending-' . str_repeat('a', 32),
+        'previews/work/' . str_repeat('c', 32) . '-0000000000000000/index.html', 'publication/' . str_repeat('a', 32) . '.json', 'work/job/output.webp', 'derivatives/' . str_repeat('a', 32)] as $path) {
+        assertTrueValue(!MediaBackup::referenced($path), 'everything else is copied: ' . $path);
+    }
+    foreach ($excluded as $path) {
+        assertTrueValue(MediaBackup::excluded($path) && !MediaBackup::referenced($path), 'rebuildable caches and content-free files are left out: ' . $path);
+    }
+    assertTrueValue(!MediaBackup::excluded('publication/journal.json') && !MediaBackup::excluded('previewsx/file'), 'nothing else is left out');
+    foreach ([0, 601] as $seconds) {
+        try {
+            new UpgradeBudget($seconds);
+            throw new RuntimeException('Invalid budget accepted');
+        } catch (UpgradeFailure $error) {
+            assertSameValue('upgrade_budget_invalid', $error->codeName, 'a budget is between one and 600 seconds');
+        }
+    }
+    $root = upgradeFilesFixture();
+    try {
+        $media = $root . '/media';
+        foreach ([...$referenced, 'uploads/' . str_repeat('a', 32) . '/part-000001', 'publication/journal.json', ...$excluded] as $index => $path) {
+            if (!is_dir(dirname($media . '/' . $path))) {
+                mkdir(dirname($media . '/' . $path), 0700, true);
+            }
+            file_put_contents($media . '/' . $path, str_repeat((string) $index, 100 + $index));
+        }
+        mkdir($root . '/backup', 0700);
+        $invocations = 0;
+        do {
+            $elapsed = 0.0;
+            // Spent after every file: one file per invocation.
+            $budget = new UpgradeBudget(10, static function () use (&$elapsed): float {
+                return $elapsed += 11.0;
+            });
+            $step = MediaBackup::capture($media, $root . '/backup', $budget);
+            ++$invocations;
+        } while (!$step['complete'] && $invocations < 50);
+        assertSameValue([true, 8, 9], [$step['complete'], $step['files'], $invocations], 'the inventory resumes one file per spent invocation, then finds none left; previews, frames and the heartbeat are not listed');
+        $totals = MediaBackup::verifyCopies($root . '/backup');
+        assertSameValue([8, 6, 2], [$totals['files'], $totals['referencedFiles'], $totals['copiedFiles']], 'two files are copied, six referenced');
+        assertSameValue(['journal.json'], array_values(array_diff(scandir($root . '/backup/media/publication') ?: [], ['.', '..'])), 'copies keep their media paths');
+        assertTrueValue(MediaBackup::unchanged($media, $root . '/backup'), 'the unchanged tree matches its inventory');
+        file_put_contents($media . '/worker-heartbeat.json', 'a later worker run');
+        file_put_contents($media . '/' . $excluded[0], 'a rebuilt preview');
+        assertTrueValue(MediaBackup::unchanged($media, $root . '/backup'), 'a heartbeat written by a worker or a rebuilt preview is not a change');
+        file_put_contents($media . '/publication/journal.json', str_repeat('x', 107));
+        assertTrueValue(!MediaBackup::unchanged($media, $root . '/backup'), 'a copied file with other bytes of the same size is a change');
+        file_put_contents($media . '/new-file', 'added');
+        assertTrueValue(!MediaBackup::unchanged($media, $root . '/backup'), 'an added file is a change');
+        MediaBackup::restore($media, $root . '/backup');
+        assertSameValue(str_repeat('7', 107), file_get_contents($media . '/publication/journal.json'), 'restore puts a copied file back byte for byte');
+        assertSameValue('added', file_get_contents($media . '/new-file'), 'restore leaves files added since in place');
+        unlink($media . '/new-file');
+        assertTrueValue(MediaBackup::unchanged($media, $root . '/backup'), 'the restored tree matches again');
+        rename($media . '/' . $referenced[0], $media . '/' . $referenced[0] . '.away');
+        file_put_contents($media . '/publication/journal.json', 'changed again');
+        try {
+            MediaBackup::restore($media, $root . '/backup');
+            throw new RuntimeException('Missing referenced media restored');
+        } catch (UpgradeFailure $error) {
+            assertSameValue(['backup_media_reference_missing', ['files' => 1]], [$error->codeName, $error->context], 'a missing referenced file refuses the restore');
+        }
+        assertSameValue('changed again', file_get_contents($media . '/publication/journal.json'), 'a refused restore changes nothing');
+        rename($media . '/' . $referenced[0] . '.away', $media . '/' . $referenced[0]);
+        file_put_contents($root . '/backup/media/publication/journal.json', str_repeat('y', 107));
+        try {
+            MediaBackup::verifyCopies($root . '/backup');
+            throw new RuntimeException('Changed copy verified');
+        } catch (UpgradeFailure $error) {
+            assertSameValue('backup_verification_failed', $error->codeName, 'a changed copy fails verification');
+        }
+        $inventory = $root . '/backup/' . MediaBackup::INVENTORY;
+        file_put_contents($inventory, str_replace('"path":"publication/journal.json"', '"path":"../escape"', (string) file_get_contents($inventory)));
+        try {
+            MediaBackup::restore($media, $root . '/backup');
+            throw new RuntimeException('Traversing inventory accepted');
+        } catch (UpgradeFailure $error) {
+            assertSameValue('unsafe_upgrade_path', $error->codeName, 'an inventory path cannot leave the media tree');
+        }
+        symlink($root . '/backup', $media . '/linked');
+        mkdir($root . '/second', 0700);
+        try {
+            MediaBackup::capture($media, $root . '/second', UpgradeBudget::unlimited());
+            throw new RuntimeException('Symbolic link inventoried');
+        } catch (UpgradeFailure $error) {
+            assertSameValue('upgrade_symlink_refused', $error->codeName, 'a symbolic link in the media tree is refused, never followed');
+        }
+    } finally {
+        RestoreTestFixture::remove($root);
     }
 };
