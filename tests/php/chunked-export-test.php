@@ -276,7 +276,7 @@ $tests['chunked reads enforce invocation budgets and expose approaching capacity
         } catch (RestoreRejected $error) {
             assertSameValue('export_runtime_budget_exhausted', $error->reason, 'timeout is not completed success');
         }
-        $capacity = new ExportCapacityStatus(['records' => 1600, 'revisions' => 16000, 'relationships' => 1, 'media' => 1], 100, 100, 100);
+        $capacity = new ExportCapacityStatus(['records' => 8000, 'revisions' => 80000, 'relationships' => 1, 'media' => 1], 100, 100, 100);
         assertTrueValue($capacity->approaching() && $capacity->chunkedRequired(), 'a growing history is visible before the supported bound');
     } finally {
         RestoreTestFixture::remove($root);
@@ -340,8 +340,10 @@ $tests['capacity diagnostics explain full history and low memory fails before al
     assertTrueValue($metadata->chunkedRequired(), 'large media JSON cannot hide behind small history counts');
     assertTrueValue($metadata->legacyMemoryBytes() > $metadata->payloadBytes(), 'legacy memory accounts for collection and metadata overhead');
     $derivatives = new ExportCapacityStatus(['records' => 1, 'revisions' => 1, 'relationships' => 0, 'media' => 1], 100, 100, 100, 100, 20001);
+    assertTrueValue(!$derivatives->exceeded() && $derivatives->chunkedRequired(), 'the legacy derivative ceiling routes to the private package');
+    $derivatives = new ExportCapacityStatus(['records' => 1, 'revisions' => 1, 'relationships' => 0, 'media' => 1], 100, 100, 100, 100, ExportCapacity::DERIVATIVES + 1);
     assertTrueValue($derivatives->exceeded() && $derivatives->chunkedRequired(), 'derivative ceilings are visible before buffering');
-    $capacity = new ExportCapacityStatus(['records' => 2001, 'revisions' => 20000, 'relationships' => 1, 'media' => 1], 100, 100, 100);
+    $capacity = new ExportCapacityStatus(['records' => ExportCapacity::limit('records') + 1, 'revisions' => 20000, 'relationships' => 1, 'media' => 1], 100, 100, 100);
     assertTrueValue($capacity->exceeded(), 'exceeded capacity differs from approaching capacity');
     $page = \Utsuri\PortableCms\Conventional\View\Pages::exportPage('csrf', ProfilePackage::load(dirname(__DIR__, 2) . '/profiles/reference-studio')->manifest, capacity: $capacity);
     assertTrueValue(str_contains($page, 'saved versions') && str_contains($page, 'Every retained version') && str_contains($page, 'disabled aria-describedby="export-package-required"'), 'native export page exposes counts and a usable operator route instead of a failing download');

@@ -67,6 +67,9 @@ CREATE DATABASE portable_transfer_source CHARACTER SET utf8mb4 COLLATE utf8mb4_u
 CREATE DATABASE portable_transfer_destination CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE portable_transfer_resume CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE portable_transfer_legacy CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE portable_capacity_source CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE portable_capacity_destination CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE portable_capacity_import CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER 'portable'@'localhost' IDENTIFIED BY 'integration-secret';
 GRANT ALL PRIVILEGES ON portable_cms.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_history.* TO 'portable'@'localhost';
@@ -80,6 +83,9 @@ GRANT ALL PRIVILEGES ON portable_transfer_source.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_transfer_destination.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_transfer_resume.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_transfer_legacy.* TO 'portable'@'localhost';
+GRANT ALL PRIVILEGES ON portable_capacity_source.* TO 'portable'@'localhost';
+GRANT ALL PRIVILEGES ON portable_capacity_destination.* TO 'portable'@'localhost';
+GRANT ALL PRIVILEGES ON portable_capacity_import.* TO 'portable'@'localhost';
 
 GRANT ALL PRIVILEGES ON portable_sequence.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_install.* TO 'portable'@'localhost';
@@ -154,6 +160,20 @@ if [ "${CMS_TEST_GROWTH_ONLY:-0}" = 1 ]; then
   CMS_TEST_GROWTH_SOURCE_DSN="mysql:unix_socket=$socket;dbname=portable_growth_source;charset=utf8mb4" \
   CMS_TEST_GROWTH_DESTINATION_DSN="mysql:unix_socket=$socket;dbname=portable_growth_destination;charset=utf8mb4" \
     php -d memory_limit=256M tests/php/export-growth-integration.php
+  exit 0
+fi
+
+if [ "${CMS_TEST_CAPACITY_ONLY:-0}" = 1 ]; then
+  for shape in ${CMS_TEST_CAPACITY_SHAPES:-limit import}; do
+  for database in portable_capacity_source portable_capacity_destination portable_capacity_import; do
+    mariadb --no-defaults --socket="$socket" --user=root --execute="DROP DATABASE $database; CREATE DATABASE $database CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+  done
+  CMS_TEST_CAPACITY_SHAPE="$shape" \
+  CMS_TEST_CAPACITY_SOURCE_DSN="mysql:unix_socket=$socket;dbname=portable_capacity_source;charset=utf8mb4" \
+  CMS_TEST_CAPACITY_DESTINATION_DSN="mysql:unix_socket=$socket;dbname=portable_capacity_destination;charset=utf8mb4" \
+  CMS_TEST_CAPACITY_IMPORT_DSN="mysql:unix_socket=$socket;dbname=portable_capacity_import;charset=utf8mb4" \
+    php -d memory_limit=256M tests/php/site-capacity-integration.php
+  done
   exit 0
 fi
 

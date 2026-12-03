@@ -4,10 +4,24 @@ declare(strict_types=1);
 
 namespace Utsuri\PortableCms\Conventional\Restore;
 
-/** Prepared inserts only, inside the repository's fenced transaction. */
-final readonly class MariaDbRestoreWriter
+/**
+ * Prepared inserts only, inside the repository's fenced transaction. Collection rows are sent in
+ * multi-row statements of at most 64 rows and 4 MiB of values, flushed in table order so every
+ * referenced row is written first; a large library then commits within one invocation.
+ */
+final class MariaDbRestoreWriter
 {
-    public function __construct(private \PDO $pdo) {}
+    private const BATCH_ROWS = 64;
+    private const BATCH_BYTES = 4_194_304;
+
+    /** @var array<string, \PDOStatement> One prepared statement per row shape, not one per row. */
+    private array $statements = [];
+    /** @var array<string, array{columns: string, rows: list<list<mixed>>}> Pending rows by table, in first-use order. */
+    private array $pending = [];
+    private int $pendingBytes = 0;
+    private bool $batching = false;
+
+    public function __construct(private readonly \PDO $pdo) {}
 
     public function write(RestorePlan $plan, string $actorId, \DateTimeImmutable $now): void
     {
@@ -15,6 +29,7 @@ final readonly class MariaDbRestoreWriter
             throw new \LogicException('Restore writer requires its owning transaction');
         }
         $document = $plan->export->metadata();
+        $this->batching = true;
         foreach ($plan->export->rows('records') as $record) {
             $this->insert('INSERT INTO cms_records (id, type_id, workflow_state, published_revision_id, current_revision_id, current_revision_number, created_by, created_at, updated_by, updated_at) VALUES (:id, :type, :workflow, :published, :revision, :number, :createdBy, :createdAt, :updatedBy, :updatedAt)', [
                 'id' => $record['id'], 'type' => $record['typeId'], 'workflow' => $record['workflowState'], 'published' => \Utsuri\PortableCms\Conventional\Export\NormalizedExport::publishedRevisionId($record), 'revision' => $record['currentRevisionId'], 'number' => $record['currentRevisionNumber'],
@@ -51,6 +66,8 @@ final readonly class MariaDbRestoreWriter
                 ]);
             }
         }
+        $this->flush();
+        $this->batching = false;
         $this->registries($document, $actorId, $now);
         if (isset($document['siteLanguages'])) {
             $languages = $document['siteLanguages'];
@@ -99,7 +116,38 @@ final readonly class MariaDbRestoreWriter
     /** @param array<string, mixed> $values */
     private function insert(string $sql, array $values): void
     {
-        $this->pdo->prepare($sql)->execute($values);
+        if (!$this->batching || preg_match('/\AINSERT INTO ([a-z_]+) \(([a-z0-9_, ]+)\) VALUES \((:[a-zA-Z_][a-zA-Z0-9_]*(?:, :[a-zA-Z_][a-zA-Z0-9_]*)*)\)\z/', $sql, $match) !== 1) {
+            // A single statement may reference pending rows: write them first.
+            $this->flush();
+            ($this->statements[$sql] ??= $this->pdo->prepare($sql))->execute($values);
+            return;
+        }
+        $row = [];
+        foreach (explode(', ', $match[3]) as $placeholder) {
+            $value = $values[substr($placeholder, 1)] ?? null;
+            $this->pendingBytes += is_string($value) ? strlen($value) : 8;
+            $row[] = $value;
+        }
+        $this->pending[$match[1]] ??= ['columns' => $match[2], 'rows' => []];
+        $this->pending[$match[1]]['rows'][] = $row;
+        if (count($this->pending[$match[1]]['rows']) >= self::BATCH_ROWS || $this->pendingBytes >= self::BATCH_BYTES) {
+            $this->flush();
+        }
+    }
+
+    /** Tables flush in the order they were first used, so referenced rows always precede their references. */
+    private function flush(): void
+    {
+        foreach ($this->pending as $table => $batch) {
+            if ($batch['rows'] === []) {
+                continue;
+            }
+            $row = '(' . implode(', ', array_fill(0, count($batch['rows'][0]), '?')) . ')';
+            $sql = 'INSERT INTO ' . $table . ' (' . $batch['columns'] . ') VALUES ' . implode(', ', array_fill(0, count($batch['rows']), $row));
+            ($this->statements[$sql] ??= $this->pdo->prepare($sql))->execute(array_merge(...$batch['rows']));
+            $this->pending[$table]['rows'] = [];
+        }
+        $this->pendingBytes = 0;
     }
 
     private static function json(mixed $value): string

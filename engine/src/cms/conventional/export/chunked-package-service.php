@@ -42,7 +42,9 @@ final readonly class ChunkedPackageService
             $capture = $this->output->path('capture.json');
             if (!is_file($capture)) {
                 // The lock is owned here, not pre-existing source content.
-                $manifest = $this->capture($actorId, $budget);
+                // Capture is one snapshot transaction bounded by the package limits. It starts each export
+                // and runs to completion within ten minutes instead of failing at the invocation's deadline.
+                $manifest = $this->capture($actorId, new ExportBudget($this->clock, 600));
             } else {
                 if (filesize($capture) > ExportCapacity::MANIFEST_BYTES) {
                     throw new RestoreRejected('export_manifest_capacity_exceeded');
@@ -87,12 +89,20 @@ final readonly class ChunkedPackageService
             }
             $complete = $prepared === count($plan->files);
             if ($complete) {
+                // The whole inventory verifies again in bounded resumable steps; at completion every
+                // blob must still be present at its size.
+                $verified = new FilesystemBatchCursor($this->output, 'packaging-verified.json', $plan->sha256, count($plan->files));
+                $checked = $verified->read();
+                while ($checked < count($plan->files)) {
+                    $budget->check();
+                    $this->packaged($plan->files[$checked], $checked, $cursor, $verified, true);
+                    if (++$checked % 64 === 0 || $checked === count($plan->files)) {
+                        $verified->advance($checked);
+                    }
+                }
                 foreach ($plan->files as $index => $file) {
                     $budget->check();
-                    if (!is_file($this->output->path('blobs/' . $file->sha256))) {
-                        $cursor->advance($index);
-                    }
-                    $this->output->verify('blobs/' . $file->sha256, $file);
+                    $this->packaged($file, $index, $cursor, $verified, false);
                 }
                 $target = $this->output->path('export.json');
                 if (!is_file($target)) {
@@ -112,6 +122,17 @@ final readonly class ChunkedPackageService
             }
             return $plan->report() + ['status' => $complete ? 'packaged' : 'packaging', 'preparedFiles' => $prepared];
         });
+    }
+
+    /** A missing blob rewinds both cursors before this invocation rejects. */
+    private function packaged(\Utsuri\PortableCms\Conventional\Restore\RestoreFile $file, int $index, FilesystemBatchCursor $prepared, FilesystemBatchCursor $verified, bool $bytes): void
+    {
+        $key = 'blobs/' . $file->sha256;
+        if (!is_file($this->output->path($key))) {
+            $verified->advance(0);
+            $prepared->advance($index);
+        }
+        $bytes ? $this->output->verify($key, $file) : $this->output->present($key, $file);
     }
 
     /** @return array<string, mixed> */

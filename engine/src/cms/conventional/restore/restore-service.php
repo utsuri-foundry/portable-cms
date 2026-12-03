@@ -87,6 +87,10 @@ final class RestoreService
             // Export bytes must still be the exact operator-confirmed envelope.
             $inventory->assertExport($plan);
             $this->repository->reserve($plan, $this->identity(), $actorId, $this->clock->now());
+            // A library staged and verified by earlier invocations commits now. One that this invocation
+            // finished preparing commits only with half its budget left, otherwise in the next invocation,
+            // so a large library's single commit transaction starts with a whole budget.
+            $settled = $this->destination->staged($plan);
             $prepared = ['prepared' => 0, 'complete' => false];
             for ($batch = 0; $batch < $maximumBatches; $batch++) {
                 $budget?->check();
@@ -96,8 +100,17 @@ final class RestoreService
                 }
                 if ($prepared['complete']) {
                     $budget?->check();
+                    if (!$settled && $budget !== null && !$budget->halfLeft()) {
+                        break;
+                    }
                     $inventory->assertExport($plan);
                     $verifyIntent?->__invoke();
+                    // The commit is one transaction bounded by the package limits. Started with at least half
+                    // of a budget, it runs to completion within ten minutes instead of rolling back at the
+                    // invocation's deadline and starting over in the next one.
+                    if ($plan->export instanceof \Utsuri\PortableCms\Conventional\Export\ChunkedExport) {
+                        $plan->export->within(new \Utsuri\PortableCms\Conventional\Export\ExportBudget($this->clock, 600));
+                    }
                     $this->repository->commit($plan, $this->identity(), $actorId, $this->clock->now());
                     return $plan->report() + ['status' => 'restored', 'preparedFiles' => $prepared['prepared']];
                 }
@@ -113,8 +126,11 @@ final class RestoreService
 
     private function verifyCompletedFiles(RestorePlan $plan): void
     {
+        // A chunked library verified every byte before its commit; a replay checks presence and size
+        // so it stays within one invocation.
+        $chunked = $plan->export instanceof \Utsuri\PortableCms\Conventional\Export\ChunkedExport;
         foreach ($plan->files as $file) {
-            $this->destination->verify($file->key, $file);
+            $chunked ? $this->destination->present($file->key, $file) : $this->destination->verify($file->key, $file);
         }
     }
 }

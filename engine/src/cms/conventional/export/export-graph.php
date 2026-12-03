@@ -10,8 +10,9 @@ final class ExportGraph
     /** @param array<string, mixed> $metadata
      * @param \Closure(string): iterable<array<string, mixed>> $rows
      * @param array<string, int> $limits
+     * @param int $derivativeLimit Legacy 20,000; the chunked package admits four widths per media record.
      */
-    public static function validate(array $metadata, \Closure $rows, array $limits, bool $streamed = false): void
+    public static function validate(array $metadata, \Closure $rows, array $limits, bool $streamed = false, int $derivativeLimit = EXPORT_MAX_DERIVATIVES): void
     {
         $records = [];
         foreach (self::bounded('records', $rows, $limits) as $record) {
@@ -65,7 +66,7 @@ final class ExportGraph
             }
             $mediaIds[$media['id']] = true;
             $derivatives += count($media['derivatives']);
-            if ($derivatives > EXPORT_MAX_DERIVATIVES) {
+            if ($derivatives > $derivativeLimit) {
                 throw new \InvalidArgumentException('Normalized export contains too many derivatives');
             }
         }

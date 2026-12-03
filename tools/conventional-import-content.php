@@ -22,7 +22,7 @@ if (PHP_SAPI !== 'cli') {
 require_once dirname(__DIR__) . '/engine/src/cms/conventional/bootstrap.php';
 $options = getopt('', ['config:', 'public-root:', 'package:', 'source:', 'administrator:', 'apply', 'confirm:', 'confirm-conflicts:', 'maximum-media:', 'help']);
 if (isset($options['help'])) {
-    fwrite(STDOUT, "Usage: php tools/conventional-import-content.php --config=/private/cms.json --public-root=/site/public_html --package=/private/content-package --source=stable-source-name --administrator=admin@example.test [--apply --confirm=PLAN_SHA256 --confirm-conflicts=PLAN_SHA256 --maximum-media=2]\nDry run writes nothing. Apply imports current content into destination-attributed revisions and queues normal media processing. Conflicts are skipped unless separately confirmed. Re-run dry run after interruption and confirm the new plan. No publication occurs.\n");
+    fwrite(STDOUT, "Usage: php tools/conventional-import-content.php --config=/private/cms.json --public-root=/site/public_html --package=/private/content-package --source=stable-source-name --administrator=admin@example.test [--apply --confirm=PLAN_SHA256 --confirm-conflicts=PLAN_SHA256 --maximum-media=64]\nDry run writes nothing. Apply imports current content into destination-attributed revisions and queues normal media processing. Conflicts are skipped unless separately confirmed. Re-run dry run after interruption and confirm the new plan. No publication occurs.\n");
     exit(0);
 }
 set_error_handler(static function (): never {
@@ -65,8 +65,8 @@ try {
     $mediaAvailable = extension_loaded('imagick') && class_exists(Imagick::class) && Imagick::queryFormats('WEBP') !== [];
     $service = new ContentImportService($repository, $package, new ImportMediaTransfer(new MariaDbUploadRepository($pdo), $config->mediaRoot, $clock, $random, new MariaDbMediaLibrary($pdo)), $clock, $random, $mediaAvailable);
     $source = is_string($options['source'] ?? null) ? $options['source'] : '';
-    $maximumMedia = filter_var($options['maximum-media'] ?? '2', FILTER_VALIDATE_INT);
-    if (!is_int($maximumMedia) || $maximumMedia < 1 || $maximumMedia > 8) {
+    $maximumMedia = filter_var($options['maximum-media'] ?? '64', FILTER_VALIDATE_INT);
+    if (!is_int($maximumMedia) || $maximumMedia < 1 || $maximumMedia > ContentImportService::MAXIMUM_MEDIA) {
         throw new ImportRejected('invalid_media_batch_limit');
     }
     if (isset($options['apply'])) {

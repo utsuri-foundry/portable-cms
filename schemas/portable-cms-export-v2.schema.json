@@ -28,7 +28,7 @@
             "properties": {
                 "records": {
                     "type": "array",
-                    "maxItems": 2000,
+                    "maxItems": 4096,
                     "items": {
                         "$ref": "#/$defs/chunk"
                     }

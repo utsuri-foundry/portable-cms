@@ -17,6 +17,8 @@ final readonly class RestoreInput
 final class FilesystemRestoreStore
 {
     private readonly \DateTimeImmutable $deadline;
+    // Loading the type database once per process, not once per verified file.
+    private static ?\finfo $types = null;
 
     public function __construct(public readonly string $root, private readonly \Utsuri\PortableCms\Conventional\Identity\Clock $clock = new \Utsuri\PortableCms\Conventional\Identity\SystemClock(), int $maximumSeconds = 180)
     {
@@ -163,9 +165,12 @@ final class FilesystemRestoreStore
     public function inventory(RestorePlan $plan): array
     {
         $issues = [];
+        // A chunked library can exceed one invocation's read budget: presence and size are checked here,
+        // and every blob's checksum, type and geometry before it is copied into the destination.
+        $chunked = $plan->export instanceof \Utsuri\PortableCms\Conventional\Export\ChunkedExport;
         foreach ($plan->files as $file) {
             try {
-                $this->verify('blobs/' . $file->sha256, $file);
+                $chunked ? $this->present('blobs/' . $file->sha256, $file) : $this->verify('blobs/' . $file->sha256, $file);
             } catch (RestoreRejected $error) {
                 $issues[] = ['sha256' => $file->sha256, 'reason' => $error->reason];
                 if (count($issues) >= 32) {
@@ -267,7 +272,7 @@ final class FilesystemRestoreStore
             } catch (\Utsuri\PortableCms\Conventional\Media\MediaProcessingFailure) {
                 throw new RestoreRejected('invalid_preencoded_video');
             }
-        } elseif ((new \finfo(FILEINFO_MIME_TYPE))->file($path) !== $file->mime) {
+        } elseif ((self::$types ??= new \finfo(FILEINFO_MIME_TYPE))->file($path) !== $file->mime) {
             throw new RestoreRejected('blob_mime_mismatch');
         } elseif (str_starts_with($file->mime, 'image/')) {
             $geometry = getimagesize($path);
@@ -278,14 +283,20 @@ final class FilesystemRestoreStore
         return $path;
     }
 
-    /** Verified raster facts enter import planning through this filesystem/image boundary.
+    /** Raster facts enter import planning through this filesystem/image boundary: presence, exact size,
+     * detected type and header geometry. Reading headers keeps planning a large library bounded; the
+     * checksum is verified again whenever the bytes are copied.
      * @return array{width: int, height: int}
      */
     public function imageGeometry(string $key, RestoreFile $file): array
     {
-        $path = $this->verify($key, $file);
         if (!str_starts_with($file->mime, 'image/')) {
             throw new RestoreRejected('raster_original_required');
+        }
+        $this->present($key, $file);
+        $path = $this->path($key);
+        if ((self::$types ??= new \finfo(FILEINFO_MIME_TYPE))->file($path) !== $file->mime) {
+            throw new RestoreRejected('blob_mime_mismatch');
         }
         $geometry = \Utsuri\PortableCms\Conventional\HostIo::attempt(fn() => getimagesize($path))->value;
         if (!is_array($geometry)) {
@@ -388,15 +399,62 @@ final class FilesystemRestoreStore
             $progress->advance(++$next);
         }
         if ($next === count($plan->files)) {
-            // A cursor never authorizes bytes: recheck the complete retained destination before SQL.
-            foreach ($plan->files as $index => $file) {
-                if (!is_file($this->path($file->key))) {
-                    $progress->advance($index);
+            // A cursor never authorizes bytes: the whole retained destination verifies again before SQL,
+            // in bounded resumable steps, and every file must still be present at its size at commit.
+            $verified = new FilesystemBatchCursor($this, $prefix . '/verified.json', $plan->sha256, count($plan->files));
+            $checked = $verified->read();
+            while ($checked < count($plan->files)) {
+                $this->verifyStaged($plan->files[$checked], $checked, $progress, $verified);
+                if (++$checked % 64 === 0 || $checked === count($plan->files)) {
+                    $verified->advance($checked);
                 }
-                $this->verify($file->key, $file);
+            }
+            foreach ($plan->files as $index => $file) {
+                $this->presentStaged($file, $index, $progress, $verified);
             }
         }
         return ['prepared' => $next, 'complete' => $next === count($plan->files)];
+    }
+
+    /** A missing destination file rewinds both cursors before this invocation rejects. */
+    private function verifyStaged(RestoreFile $file, int $index, FilesystemBatchCursor $progress, FilesystemBatchCursor $verified): void
+    {
+        if (!is_file($this->path($file->key))) {
+            $verified->advance(0);
+            $progress->advance($index);
+        }
+        $this->verify($file->key, $file);
+    }
+
+    private function presentStaged(RestoreFile $file, int $index, FilesystemBatchCursor $progress, FilesystemBatchCursor $verified): void
+    {
+        if (!is_file($this->path($file->key))) {
+            $verified->advance(0);
+            $progress->advance($index);
+        }
+        $this->present($file->key, $file);
+    }
+
+    /** Whether earlier invocations staged and verified every file of this chunked restore. */
+    public function staged(RestorePlan $plan): bool
+    {
+        if (!$plan->export instanceof \Utsuri\PortableCms\Conventional\Export\ChunkedExport) {
+            return false;
+        }
+        $prefix = 'restore-stage/' . $plan->export->metadata()['exportId'];
+        return (new FilesystemBatchCursor($this, $prefix . '/files.json', $plan->sha256, count($plan->files)))->read() === count($plan->files)
+            && (new FilesystemBatchCursor($this, $prefix . '/verified.json', $plan->sha256, count($plan->files)))->read() === count($plan->files);
+    }
+
+    /** Presence and exact size only, for a library whose bytes verified in bounded steps. */
+    public function present(string $key, RestoreFile $file): void
+    {
+        $this->budget();
+        $path = $this->path($key);
+        clearstatcache(true, $path);
+        if (!is_file($path) || filesize($path) !== $file->byteSize) {
+            throw new RestoreRejected('missing_or_changed_blob');
+        }
     }
 
     /**

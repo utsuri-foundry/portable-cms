@@ -9,6 +9,12 @@ use Throwable;
 
 final class MariaDbPreviewRepository implements PreviewCleanupRepository, EditorPreviewRepository
 {
+    // The measured website preview bounds; export packages have their own, larger capacity.
+    private const RECORDS = 2_000;
+    private const MEDIA = 5_000;
+    private const RELATIONSHIPS = 32_000;
+    private const DERIVATIVES = 20_000;
+
     /** @param (\Closure(PreviewSnapshot): void)|null $preflight */
     public function __construct(private readonly PDO $pdo, private readonly ?\Utsuri\PortableCms\Conventional\Design\RegistryDocument $designDefaults = null, private readonly ?string $profileChecksum = null, private readonly ?\Closure $preflight = null, private readonly ?\Utsuri\PortableCms\Conventional\Compiler\PublicUrlContext $publicUrlContext = null, private readonly ?\Utsuri\PortableCms\Conventional\Compiler\PublishedSlugHistory $publishedSlugHistory = null, private readonly ?\Utsuri\PortableCms\Conventional\Publication\HoldingSnapshotSource $holdingSource = null)
     {
@@ -552,9 +558,9 @@ SELECT (SELECT COALESCE(SUM(OCTET_LENGTH(text_json)), 0) FROM cms_media WHERE st
        (SELECT COUNT(*) FROM cms_record_relationship_index i JOIN cms_records r ON r.id = i.record_id AND i.revision_id = ({$selected})) AS relationship_count
 SQL)->fetch(PDO::FETCH_ASSOC);
         if ($bytes + (int) $facts['text_bytes'] > \Utsuri\PortableCms\Conventional\Export\ExportCapacity::SNAPSHOT_BYTES
-            || (int) $facts['media_count'] > \Utsuri\PortableCms\Conventional\Export\ExportCapacity::LIMITS['media']
-            || (int) $facts['relationship_count'] > \Utsuri\PortableCms\Conventional\Export\ExportCapacity::LIMITS['relationships']
-            || (int) $facts['derivative_count'] > \Utsuri\PortableCms\Conventional\Export\EXPORT_MAX_DERIVATIVES) {
+            || (int) $facts['media_count'] > self::MEDIA
+            || (int) $facts['relationship_count'] > self::RELATIONSHIPS
+            || (int) $facts['derivative_count'] > self::DERIVATIVES) {
             throw new PreviewPreflightFailure([new \Utsuri\PortableCms\Conventional\I18n\Message('preflight.issue.capacity')]);
         }
         $rows = $this->pdo->query(<<<SQL
@@ -564,7 +570,7 @@ JOIN cms_record_revisions rr ON rr.id = {$selected} AND rr.record_id = r.id
 ORDER BY r.type_id ASC, r.id ASC
 LIMIT 2001
 SQL)->fetchAll(PDO::FETCH_ASSOC);
-        if (count($rows) > \Utsuri\PortableCms\Conventional\Export\ExportCapacity::LIMITS['records']) {
+        if (count($rows) > self::RECORDS) {
             throw new PreviewPreflightFailure([new \Utsuri\PortableCms\Conventional\I18n\Message('preflight.issue.capacity')]);
         }
         $relationships = [];

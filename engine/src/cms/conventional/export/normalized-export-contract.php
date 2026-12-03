@@ -9,6 +9,9 @@ const EXPORT_MAX_REVISIONS = 5_000;
 const EXPORT_MAX_RELATIONSHIPS = 16_000;
 const EXPORT_MAX_MEDIA = 5_000;
 const EXPORT_MAX_DERIVATIVES = 20_000;
+// Legacy private file inventory: 5,000 originals, 20,000 derivatives and 32 uploaded fonts.
+const EXPORT_MAX_FILES = 25_032;
+const EXPORT_MAX_FILE_BYTES = 8_589_934_592;
 const EXPORT_MAX_JSON_BYTES = 32 * 1024 * 1024;
 
 final readonly class NormalizedExport implements ExportDataset

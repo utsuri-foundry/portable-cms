@@ -15,9 +15,9 @@ $tests['history capacity warning and confirmation are readable in every administ
     foreach (['en', 'ca', 'es', 'fr', 'de'] as $locale) {
         $t = Translator::load($locale);
         $chrome = new AdminChrome('csrf', 'Fictional administrator', translator: $t);
-        $ordinary = RecordHistoryPage::render(ProfileManifest::gateZero(), $chrome, new RecordHistorySettings(), 17_999, 50);
+        $ordinary = RecordHistoryPage::render(ProfileManifest::gateZero(), $chrome, new RecordHistorySettings(), intdiv(\Utsuri\PortableCms\Conventional\Export\ExportCapacity::limit('revisions') * 9, 10) - 1, 50);
         assertTrueValue(!str_contains($ordinary, $t->html('history.warning')), 'below 90% has no warning');
-        $page = RecordHistoryPage::render(ProfileManifest::gateZero(), $chrome, new RecordHistorySettings(), 18_000, 10, 75);
+        $page = RecordHistoryPage::render(ProfileManifest::gateZero(), $chrome, new RecordHistorySettings(), intdiv(\Utsuri\PortableCms\Conventional\Export\ExportCapacity::limit('revisions') * 9, 10), 10, 75);
         assertTrueValue(str_contains($page, $t->html('history.warning')), '90% warns in ' . $locale);
         assertTrueValue(str_contains($page, $t->html('history.confirm', ['limit' => 10, 'count' => 75])), 'localized count before confirmation');
         assertTrueValue(str_contains($page, 'name="confirmed" value="1" required'), 'explicit native confirmation');

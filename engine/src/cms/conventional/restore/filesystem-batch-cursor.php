@@ -11,7 +11,7 @@ final readonly class FilesystemBatchCursor
 {
     public function __construct(private FilesystemRestoreStore $store, private string $key, private string $sha256, private int $files)
     {
-        if (preg_match('/\A[a-f0-9]{64}\z/', $sha256) !== 1 || $files < 0 || $files > 25032) {
+        if (preg_match('/\A[a-f0-9]{64}\z/', $sha256) !== 1 || $files < 0 || $files > \Utsuri\PortableCms\Conventional\Export\ExportCapacity::FILES) {
             throw new RestoreRejected('invalid_batch_intent');
         }
     }

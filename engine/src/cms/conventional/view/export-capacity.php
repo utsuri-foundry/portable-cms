@@ -30,7 +30,7 @@ final class ExportCapacityView
                 'relationships' => ExportCapacity::limit('relationships'), 'media' => ExportCapacity::limit('media'),
                 'mib' => intdiv(ExportCapacity::PACKAGE_BYTES, 1_048_576),
             ]) . '</p>'
-            . '<p>' . $t->html('export.capacity.scope', ['derivatives' => EXPORT_MAX_DERIVATIVES]) . '</p>'
+            . '<p>' . $t->html('export.capacity.scope', ['legacy' => EXPORT_MAX_DERIVATIVES, 'chunked' => ExportCapacity::DERIVATIVES]) . '</p>'
             . '<p>' . $t->html('export.capacity.restore') . '</p>'
             . '<p>' . $t->html('export.capacity.bytes') . '</p></details>';
     }
