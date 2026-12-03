@@ -39,6 +39,8 @@ final class FilesystemPublicationTarget implements PublicationTarget
     /** The artifact whose public files this lock hold verified, until this target writes, removes or retains again. */
     private ?string $verified = null;
 
+    private bool $holding = false;
+
     public function __construct(string $root, string $privateRoot, private readonly string $secret, private readonly ?\Closure $afterWrite = null)
     {
         $this->root = self::root($root);
@@ -67,9 +69,11 @@ final class FilesystemPublicationTarget implements PublicationTarget
                 return false;
             }
             $this->verified = null;
+            $this->holding = true;
             try {
                 return $operation();
             } finally {
+                $this->holding = false;
                 $this->verified = null;
                 HostIo::required(fn() => flock($stream, LOCK_UN));
             }
@@ -243,17 +247,19 @@ final class FilesystemPublicationTarget implements PublicationTarget
             || !is_string($payload['verificationId'] ?? null) || preg_match('/\A[a-f0-9]{32}\z/', $payload['verificationId']) !== 1) {
             throw new PublicationFailure('invalid_target_receipt');
         }
+        // A receipt's authenticity never replaces hashing the target as it is now.
+        $this->verified = null;
         $this->verify($artifact);
     }
 
     /**
-     * Hashes every public file of the artifact. Completion, its receipt and its authentication follow
-     * one another under one lock hold, so the files are read once for all three.
+     * Hashes every public file of the artifact. Completion and its receipt follow one another
+     * under one lock hold, so the files are read once for both; authentication reads them again.
      */
     private function verify(ReleaseArtifact $artifact): void
     {
         $identity = $artifact->checksum . ':' . hash('sha256', $artifact->rules());
-        if ($this->verified === $identity) {
+        if ($this->holding && $this->verified === $identity) {
             return;
         }
         foreach ($artifact->files as $file) {
@@ -272,7 +278,7 @@ final class FilesystemPublicationTarget implements PublicationTarget
                 throw new PublicationFailure('target_verification_failed');
             }
         }
-        $this->verified = $identity;
+        $this->verified = $this->holding ? $identity : null;
     }
 
     public function cleanupJournal(string $id): void

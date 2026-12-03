@@ -276,7 +276,7 @@ budget.
 | `limit`: preview request | 1 | 5.9 s | 5.9 s | 211 MiB | 263 MiB |
 | `limit`: preview build, preparation and build | 1 | 53 s | 53 s | 225 MiB | 301 MiB |
 | `limit`: approval | 1 | 2.7 s | 2.7 s | 164 MiB | 212 MiB |
-| `limit`: publication of 37,909 files | 2 | 186 s | 120 s | 185 MiB | 234 MiB |
+| `limit`: publication of 37,909 files | 3 | 188 s | 81 s | 185 MiB | 233 MiB |
 | `limit`: one record more, refused | 1 | 0.03 s | 0.03 s | 28 MiB | 78 MiB |
 
 The site's preview holds 29,820 files and 4.1 GB: 4,911 pages, 19,558 image
@@ -286,7 +286,7 @@ verifies the private widths of every published image and draws their sharing
 images, then builds in 30 seconds. A later preview of the same site finds them
 prepared and builds in one invocation of about 12 seconds. Publication copied 13,760 and 9,536 files in its
 first two invocations; the last one copied the rest and verified every public
-file once before activation.
+file for completion and again for authentication before activation.
 
 With 0.16.0 this site's preview was refused before queueing (5,891 media, 21,796
 derivatives and 4.8 MB of selected text). Lifting only those bounds, the preview
@@ -308,7 +308,8 @@ request took 347 seconds and 232 MiB, and the build read every image five times.
   item against the same schemas.
 - The preview request and the build let go of the saved content once it is frozen,
   and of the frozen content and rendered pages once every file is written.
-- Publication batches carry 64 files and an invocation up to 256 batches; the
+- Publication batches carry 64 files and an invocation up to 256 batches. Completion
+  and its receipt share one hash of the target; authentication hashes it again. The
   journal admits a release of 40,000 files; one release of up to 8 GiB of images and
   video replaces the former 200 MiB ceiling on files other than video.
 

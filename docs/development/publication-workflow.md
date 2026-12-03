@@ -365,9 +365,10 @@ Activation verifies every declared asset and HTML route, manifest, applied
 rules and absence of obsolete managed files. An HMAC-authenticated receipt pins
 release, predecessor, artifact, target, context, rules and verification ID. The
 service checks its signature, scope and target bytes before compare-and-set
-activation. Completion, receipt and authentication follow one another under one
-lock hold, so the target's bytes are read once for all three; any write, removal
-or retention change by the target in between reads them again. Receipt, history, active pointer and actor audit commit together.
+activation. Completion and its receipt follow one another under one lock hold, so
+the target's bytes are read once for both (any write, removal or retention change
+by the target in between reads them again). Authentication always hashes the
+target as it is then: an authentic receipt never stands for changed files. Receipt, history, active pointer and actor audit commit together.
 Filesystem or activation-transaction failure cannot promote the pending release.
 Recovery restores and verifies preceding exact bytes, or removes this attempt's
 owned files if there was no prior release. Without an initial checked journal,

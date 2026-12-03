@@ -56,8 +56,20 @@ final class ProfilePreviewCompiler implements PreparedPreviewCompiler
         if ($prepared === null) {
             return true;
         }
-        $frozen = $this->freeze($snapshot);
-        unset($snapshot);
+        // Content that cannot build fails here as it would in the build, never as unfinished work.
+        try {
+            $this->checkRequired($snapshot);
+            $frozen = $this->freeze($snapshot);
+            $snapshot = self::titles($snapshot);
+            return $this->prepareFrozen($frozen, $prepared, $continue);
+        } catch (\Throwable $error) {
+            throw $this->failure($error, $snapshot);
+        }
+    }
+
+    /** @param \Closure(): bool $continue */
+    private function prepareFrozen(FrozenSnapshot $frozen, \Utsuri\PortableCms\Conventional\Compiler\PreparedMedia $prepared, \Closure $continue): bool
+    {
         $source = new FilesystemMediaSource($this->mediaRoot, true, $prepared);
         foreach (self::renditions($frozen) as $rendition) {
             if ($prepared->path($rendition) !== null) {
@@ -308,13 +320,19 @@ final class ProfilePreviewCompiler implements PreparedPreviewCompiler
             $frozen = $this->freeze($snapshot);
             $snapshot = self::titles($snapshot);
             return $this->compileChecked(self::handOver($frozen), $snapshot->createdAt, $outputRoot);
-        } catch (PreviewPreflightFailure $error) {
-            throw new PreviewBuildFailure('preview_content_invalid', false, 'Saved website content needs attention.', $error, new PreviewDiagnostics($error->issues, $error->reference));
-        } catch (PreviewBuildFailure $error) {
-            throw $error;
         } catch (\Throwable $error) {
-            throw new PreviewBuildFailure('preview_build_failed', !$error instanceof \InvalidArgumentException, 'Preview build failed.', $error, $this->diagnostics($error, $snapshot));
+            throw $this->failure($error, $snapshot);
         }
+    }
+
+    /** A build or preparation failure as the worker records it, with its safe diagnostics. */
+    private function failure(\Throwable $error, PreviewSnapshot $snapshot): PreviewBuildFailure
+    {
+        return match (true) {
+            $error instanceof PreviewPreflightFailure => new PreviewBuildFailure('preview_content_invalid', false, 'Saved website content needs attention.', $error, new PreviewDiagnostics($error->issues, $error->reference)),
+            $error instanceof PreviewBuildFailure => $error,
+            default => new PreviewBuildFailure('preview_build_failed', !$error instanceof \InvalidArgumentException, 'Preview build failed.', $error, $this->diagnostics($error, $snapshot)),
+        };
     }
 
     public function diagnostics(\Throwable $error, PreviewSnapshot $snapshot): PreviewDiagnostics
