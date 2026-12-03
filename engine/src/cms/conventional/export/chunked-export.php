@@ -73,7 +73,7 @@ final class ChunkedExport implements ExportDataset
             NormalizedExport::entry('records', $record);
             $this->wanted[$record['currentRevisionId']] = true;
         }
-        ExportGraph::validate($this->header, $this->rows(...), ExportCapacity::LIMITS, true);
+        ExportGraph::validate($this->header, $this->rows(...), ExportCapacity::LIMITS, true, ExportCapacity::DERIVATIVES);
         $this->wanted = [];
     }
 

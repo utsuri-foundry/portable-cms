@@ -9,7 +9,7 @@ keeps 50 historical revisions per record by default, additional to current and
 published heads. Administrators may choose 10–500; confirmed reductions use
 resumable batches. Export includes only retained revisions and restore preserves
 gaps in their original numbers. Settings shows the live retained total against
-the measured 20,000-revision capacity and warns at 90%; retention does not replace
+the measured 100,000-revision capacity and warns at 90%; retention does not replace
 the other export bounds or an installation backup.
 
 ## Supported envelope
@@ -20,10 +20,12 @@ of arbitrarily large bodies or media libraries.
 
 | Resource | Legacy v1 | Chunked v2 |
 | --- | --- | --- |
-| Records, including drafts, archives, terms and settings | 500 | 2,000 |
-| All retained record revisions | 5,000 | 20,000 |
-| Current relationship projections | 16,000 | 32,000 |
-| Media records | 5,000 | 5,000 |
+| Records, including drafts, archives, terms and settings | 500 | 10,000 |
+| All retained record revisions | 5,000 | 100,000 |
+| Current relationship projections | 16,000 | 100,000 |
+| Media records | 5,000 | 20,000 |
+| Media derivatives | 20,000 | 80,000 |
+| Private files: originals, derivatives and uploaded fonts | 25,032 and 8 GiB | 100,032 and 64 GiB |
 | Serialized content | 32 MiB envelope | 512 MiB aggregate JSONL |
 | One serialized row, including newline | envelope bound | 1 MiB |
 | One chunk | not applicable | 2 MiB and 128 rows |
@@ -55,10 +57,19 @@ native **Export and restore limits** disclosure, available without JavaScript
 even before the first record exists. It uses the enforced PHP limits for both
 paths; live usage notices are advisory, not permission to exceed a bound.
 
-Existing independent byte ceilings remain 20,000 derivatives, 25,032 destination
-files and 8 GiB destination bytes. Each blob is at most 128 MiB, except prepared
-video, whose existing 256 MiB cap still obeys the narrower profile rule. These
-media ceilings are not a benchmark claiming every host copies 8 GiB in one unit.
+The private file inventory is bounded separately for each format: a legacy
+envelope keeps 20,000 derivatives, 25,032 files and 8 GiB; a chunked package
+admits four raster widths for each of its 20,000 media records, so 80,000
+derivatives, 100,032 files and 64 GiB. Each blob is at most 128 MiB, except
+prepared video, whose existing 256 MiB cap still obeys the narrower profile rule.
+These ceilings are not a claim that a host copies 64 GiB in one invocation: files
+are copied in bounded, checkpointed batches (see the measured budget below).
+
+The website preview keeps its own measured bounds, which this package tier does
+not widen: 2,000 selected records, 5,000 media records, 20,000 derivatives and
+32,000 selected relationships. An installation above them can still be exported,
+restored and imported, but its preview preflight refuses until the preview tier
+is measured for it.
 
 Preview accepts 2,000 selected records and 4 MiB serialized frozen input with
 250,000 validation nodes. Artifact/search validation accepts 8 MiB/250,000 nodes.
@@ -77,56 +88,162 @@ The release reader uses the same artifact-specific limit as the compiler.
 
 ## Resource budgets and measured limits
 
-The required MariaDB fixture contains exactly 2,000 records, 20,000 full revisions,
-3,989 relationships, three raster originals with derivatives, Catalan/Spanish/
-English text including emoji, rich text, typed blocks and composition. It retains
-433,775,706 raw historical body bytes and 1,494,630 current body bytes, including
-all workflow states. No collections are sampled during export or restore.
+Every number below is one observed run on a developer laptop (20 threads, NVMe
+behind full-disk encryption, MariaDB 11.4 with its default 128 MiB buffer pool,
+PHP 8.3 with 256 MiB). They are pinned local observations, not hosting latency
+promises. Each operator invocation ran in its own PHP process, as the CLI tools
+do, with the default 120-second budget and 64 logical files per batch, and was
+repeated until the operation completed.
+
+### The chunked tier at its count limits
+
+```sh
+CMS_TEST_CAPACITY_ONLY=1 nix develop -c sh tests/php/run-mariadb-integration.sh
+```
+
+The `limit` fixture holds exactly 10,000 records (4,000 published projects and
+6,000 taxonomy terms), 100,000 retained revisions (257,762,400 stored body bytes,
+about 2.5 KiB each), 100,000 current and published relationship projections and
+20,000 media records with four widths each: 80,000 derivatives and 100,000 small
+generated files (756 MB). It proves export, restore and normalized equivalence of
+every row at every count limit, and that content import of that much current
+content is refused before allocation. The `import` fixture (1,200 projects,
+2,000 terms, 8,000 media records) proves a content import near its plan bound.
+
+| Operation | Invocations | Total | Slowest | Peak PHP | Peak resident |
+| --- | --- | --- | --- | --- | --- |
+| Export: capture and packaging, `limit` | 13 | 1,516 s | 120 s | 170 MiB | 216 MiB |
+| Restore dry run, `limit` | 1 | 30 s | 30 s | 170 MiB | 216 MiB |
+| Restore apply, `limit`, then a replay | 14 | 1,574 s | 120 s | 170 MiB | 216 MiB |
+| Content import refused before allocation, `limit` | 1 | 5 s | 5 s | 72 MiB | 119 MiB |
+| Export, `import` | 4 | 471 s | 120 s | 75 MiB | 123 MiB |
+| Restore apply, `import` | 6 | 469 s | 120 s | 73 MiB | 123 MiB |
+| Content import, `import`: eight reviews and eight applies | 16 | 306 s | 44 s | 222 MiB | 275 MiB |
+
+The package at every count limit holds 361 MB of chunks (below the 512 MiB
+transport bound) and a 202 KB manifest beside its blobs. Capture took 49 s:
+7.6 s of admission queries, 29.5 s reading 100,000 revisions in index order
+(random reads through MariaDB's default 128 MiB buffer pool), 5.8 s of graph
+validation and the rest for the other collections. A completed replay took 34 s.
+
+Capture is one repeatable-read transaction and cannot be split. The invocation
+that commits a restore validates the whole package, checks every file's presence
+and writes every row in one transaction: 107 s here, and it always starts with a
+whole budget (see restore below). Each of these two transactions is bounded by
+the package limits rather than by the invocation's budget: capture starts the
+export, a commit starts at the beginning of an invocation, and each runs to
+completion within ten minutes instead of failing at the 120-second deadline and
+starting over. On a host two to three times slower they make their invocations
+last a few minutes; every other invocation resumes within its budget.
+
+### A site with about 6,000 images
+
+The `site` fixture is shaped like a real photo-heavy site: 695 projects with
+galleries, 1,001 tags, six revisions per project and two per tag (1,696 records,
+6,172 revisions, 11.3 MiB of stored bodies), and 5,891 photographic JPEG
+originals in four sizes from 1600 by 1067 (about 400 KB) to 4000 by 2667 (about
+3.6 MB), averaging 0.83 MiB, with their 21,796 WebP widths: 27,687 files and
+9.2 GB in all.
+
+```sh
+CMS_TEST_CAPACITY_ONLY=1 CMS_TEST_CAPACITY_SHAPES=site nix develop -c sh tests/php/run-mariadb-integration.sh
+```
+
+| Operation | Invocations | Total | Slowest | Peak PHP | Peak resident |
+| --- | --- | --- | --- | --- | --- |
+| Export: capture and packaging | 7 | 818 s | 120 s | 56 MiB | 110 MiB |
+| Restore dry run | 1 | 2 s | 2 s | 56 MiB | 105 MiB |
+| Restore apply, including the 89 s commit | 7 | 809 s | 120 s | 56 MiB | 110 MiB |
+| Content import: six reviews and six applies | 12 | 449 s | 84 s | 142 MiB | 195 MiB |
+
+The package holds 174 chunks (30.3 MB) and a 22 KB manifest beside its 9.2 GB of
+blobs. Content import planned 8.5 MiB of current content in 3 to 13 seconds and
+transferred 1,024 originals per apply in 66 to 84 seconds.
+
+Copying is bound by one `fsync` per file (about 12 ms on the measuring disk),
+then by bytes: a library moves at roughly 3,500 to 9,600 files per 120-second
+invocation. Plan for about two invocations per thousand typical images, per
+copy. Each copy needs the library's bytes again in the account: source media,
+package and destination, so about three times 9.2 GB for this site.
+
+### The large-body tier
+
+The required growth fixture keeps the previous tier: exactly 2,000 records and
+20,000 full revisions with 433,775,706 raw historical body bytes, 3,989
+relationships and three raster originals, Catalan/Spanish/English text including
+emoji, rich text, typed blocks and composition. It proves capture against a
+concurrent edit, interrupted staging, SQL rollback and recovery, and fresh
+previews of a restored installation.
 
 ```sh
 CMS_TEST_GROWTH_ONLY=1 nix develop -c sh tests/php/run-mariadb-integration.sh
 ```
 
-This hermetic test uses PHP's 256 MiB limit and asserts each measured content
-unit takes less than 120 seconds and peaks below 256 MiB. One observed run:
+One observed run with this tier's changes (before them, the same fixture took
+62.71 s to capture, 54.32 s of it in the snapshot, and 36.90 s to commit):
 
 | Phase | Elapsed | Peak PHP allocation |
 | --- | --- | --- |
-| Capture and first byte batch | 62.71 s | 30 MiB |
-| Source snapshot transaction, included above | 54.32 s | included above |
-| Resume private packaging | 7.82 s | 32 MiB |
-| Complete semantic validation | 5.12 s | 26 MiB |
-| Atomic destination commit | 36.90 s | 26 MiB |
-| Destination transaction, included above | 36.88 s | included above |
-| Fresh CMS preview and release-reader verification | 2.14 s | 94 MiB |
-| Fresh draft-inclusive CMS preview, above 3,000 files | 8.79 s | 104 MiB |
+| Capture and first byte batch | 25.47 s | 34 MiB |
+| Source snapshot transaction, included above | 19.28 s | included above |
+| Resume private packaging | 6.52 s | 40 MiB |
+| Complete semantic validation | 4.30 s | 34 MiB |
+| Atomic destination commit | 22.44 s | 40 MiB |
+| Destination transaction, included above | 22.42 s | included above |
+| Fresh CMS preview and release-reader verification | 1.86 s | 100 MiB |
+| Fresh draft-inclusive CMS preview, above 3,000 files | 2.61 s | 110 MiB |
 
-This tier leaves room below the 512 MiB transport and 120-second processing
-ceilings for the measured full bodies, and below 256 MiB for both preview modes.
-Higher count tiers are not qualified by simply changing constants. The scale
-fixture completes its draft's required English slug before capture; separate
-legacy restore fixtures continue to preserve intentionally incomplete translations.
+### What made the tier fit
 
-These are pinned local observations, not hosting latency promises. An initial
-OFFSET scan exhausted the same 120-second budget. Keyset pages of eight rows
-fixed it without increasing the budget. Only one body is decoded at a time;
-identity indexes and current-revision offsets do not retain body histories.
+Higher count tiers are not qualified by simply changing constants. Before this
+tier, keyset pages compared row constructors that MariaDB cannot use as an index
+range, so each page scanned and sorted the whole collection and capturing
+100,000 revisions alone exceeded three minutes. Pages now seek their range from
+the previous key; a revision page holds at most 64 rows and 8 MiB of stored
+bodies. The second full verification of packaging and restore resumes from its
+own checkpoint instead of restarting in the completing invocation. Restore writes
+multi-row statements, and validation keeps the last 1 MiB of reference targets
+decoded. Content import reads originals' headers to plan, indexes relationships
+once and transfers up to 1,024 originals per invocation. Only one revision body
+is decoded at a time; identity indexes and current-revision offsets do not retain
+body histories.
 
-Qualify this tier with PHP CLI memory of at least 256 MiB, a 120-second content
-unit and sufficient transaction duration. File streaming retains its injected
-180-second budget and 128 KiB buffers. Final full byte verification must fit
-that budget on the intended library/disk. Validation, full byte verification and
-the final content commit must also fit together inside the reader's 120-second
-invocation deadline; the filesystem budget is not an extension of that deadline.
-Smaller packages may pass the reader's
-adaptive pre-allocation check on smaller hosts; this does not qualify that host
-for the measured tier. Customer hosts need no Node, Composer, shell execution,
-daemon or external service; a hosting control panel can invoke the PHP CLI tool.
+Qualify a host with PHP CLI memory of at least 256 MiB, invocations of 120
+seconds, and room for one capture and one restore commit of up to ten minutes
+each near the count limits.
+Smaller packages may pass the reader's adaptive pre-allocation check on smaller
+hosts; this does not qualify that host for the measured tier. Customer hosts need
+no Node, Composer, shell execution, daemon or external service; a hosting control
+panel can invoke the PHP CLI tool.
 
 Check account quota and inodes, not only filesystem free space. Allow for source
 history, the private package, destination copies/imports, previews and independent
 backups. No universal disk promise follows from a record count. Preserve an
 independent verified backup before migration.
+
+### Preparing images after a content import
+
+Content import transfers originals only. The destination's ordinary media worker
+prepares each original's 960-pixel image (it is then ready) and afterwards the
+480, 1600 and 2400 widths it is large enough for, as separate jobs, oldest first.
+For this site that is 5,891 preparation jobs and 15,906 width jobs. Measured with
+the real processor on this machine, a preparation job took 175 ms (median, 265 ms
+mean, database and file commit included) and a width job about 0.36 s on
+average; a shared host core is typically two to four times slower.
+
+| Worker schedule | Every image ready | Every width |
+| --- | --- | --- |
+| Default Cron: every 5 minutes, `--max-jobs=3` (864 jobs a day) | about 7 days | about 25 days |
+| Every 5 minutes, `--max-jobs=10` | about 2 days | about 8 days |
+| Every minute, `--max-jobs=10 --max-seconds=50` | about 10 hours | about 1.5 days |
+| Worker repeated from a shell until the queue is empty | 1 to 2 hours | 4 to 8 hours |
+
+The job count, not processor time, bounds the Cron schedules. A CLI import sends
+no web request, so on-demand wakes do not help it. Run the worker more often
+while a large import's images are prepared. Images that are not ready are left
+out of previews and block "Mark as ready" for records that select them, but each
+file's pending line still promises minutes, and the Overview describes only the
+newest job, not the size of the queue.
 
 ## Capacity, host capability and incomplete work
 
@@ -164,13 +281,14 @@ against all of these sources together:
   [generated v2 schema](../../schemas/portable-cms-export-v2.schema.json) and its
   [drift check](../../tools/contracts/check-export-package-schema.php).
 - [Keyset source queries](../../engine/src/cms/conventional/export/maria-db-export-rows.php)
-  (pages of eight, with whole-collection admission checks, not a silent SQL truncation).
+  (index-range pages of up to 64 revisions and 8 MiB of bodies, with whole-collection
+  admission checks, not a silent SQL truncation).
 - [Available-memory qualification](../../engine/src/cms/conventional/export/export-memory.php),
   [file reader and bounded staging](../../engine/src/cms/conventional/restore/filesystem-restore-store.php)
   and [semantic restore/file inventory](../../engine/src/cms/conventional/restore/restore-plan.php).
 
-The delivered `preserve-exportability-as-content-grows` task owns the measured
-expansion from v1 to v2. Any higher tier needs fresh measurements and acceptance;
+The measured expansion from v1 to v2 and then to this tier is recorded above. Any
+higher tier needs fresh measurements and acceptance;
 this disclosure changes no runtime bounds or retention policy and makes no
 unmeasured claim about how many years a client can keep editing.
 
@@ -220,10 +338,12 @@ CMS paths are immutable and owned media blocks record deletion. Do not prune
 files out of band during packaging. Missing/changed source bytes reject; new
 derivatives or substitute bytes are never silently adopted.
 
-`capture.json` and `packaging-progress.json` are working files, not completion
-receipts. A checkpoint avoids rehashing the prepared prefix on each small batch.
-New files verify individually and the full inventory verifies again before
-`export.json` commits atomically without replacement. Only that manifest with
+`capture.json`, `packaging-progress.json` and `packaging-verified.json` are
+working files, not completion receipts. A checkpoint avoids rehashing the
+prepared prefix on each small batch. New files verify individually; then the
+full inventory verifies again in resumable steps (a library of thousands of
+images does not fit one invocation), and at completion every blob must still be
+present at its size before `export.json` commits atomically without replacement. Only that manifest with
 its chunks and blobs is a portable complete package.
 
 ## Restore authority and recovery
@@ -238,15 +358,25 @@ The installed reader automatically recognizes v1 and v2. Use the
 with `php -d memory_limit=256M`. It validates every chunk, the entire identity/
 reference graph, every historical body through ordinary content rules, matching
 profile/locales and private inventory. No rows become authoritative before the
-final empty-destination serializable transaction.
+final empty-destination serializable transaction. A v2 dry run checks that every
+blob is present at its exact size; it does not read a whole library. Apply
+verifies each blob's checksum, type and geometry before copying it.
 
 `preparing` exits 2 for either format. Repeat the confirmed intent until `restored`
 (0); investigate `blocked` or rejection (1). V2 stage checkpoints skip prepared
 prefixes but cannot authorize bytes: the whole destination inventory verifies
-again before SQL. A missing file rewinds progress and rejects that invocation;
+again before SQL, in resumable steps of its own (`verified.json` beside the
+stage cursor), and every file must still be present at its size in the
+invocation that commits. An invocation that finishes preparing commits only while
+half its budget is left; otherwise it reports `preparing` and the next invocation
+commits from the start of its budget, so a small package still completes in one
+invocation and a large one's commit transaction never starts late. Once started,
+the commit runs to completion within ten minutes rather than rolling back at the
+invocation's deadline. A missing file rewinds progress and rejects that invocation;
 a retry can recopy. Corrupt immutable files reject without replacement. Owned
 partial copies recover. SQL failure rolls back all imported rows and retains the
-matching journal and stage. Completed replay verifies and returns `already_restored`.
+matching journal and stage. Completed replay verifies (for v2, presence and size of every file, so a
+replay stays within one invocation) and returns `already_restored`.
 
 Restore imports no accounts, authentication, configuration or public activation.
 Source URLs remain provenance, never destination authority. Create a fresh verified
@@ -263,6 +393,12 @@ proves complete normalized equivalence, live-source consistency, interrupted
 staging, SQL rollback/recovery, idempotency and a fresh destination preview. The
 same large fixture also builds a draft-inclusive CMS preview above 3,000 files,
 and passes the published preview through the ordinary release reader.
+`tests/php/site-capacity-test.php` checks the tier's bounds with generated rows:
+the legacy constants, derivative bounds per format, chunk and manifest room and
+file cursors. `tests/php/site-capacity-integration.php` (the capacity lane above,
+behind `CMS_TEST_CAPACITY_ONLY` so ordinary lanes stay fast) drives every operator
+invocation in its own process at the count limits and near the import bound, and
+with `CMS_TEST_CAPACITY_SHAPES=site` measures the site with about 6,000 images.
 The full gate always runs it with isolated databases and fictional content. The
 bundle ships both schemas and the same PHP code. This is not real-host throughput
 acceptance or a deployment.

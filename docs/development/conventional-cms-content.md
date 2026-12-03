@@ -107,7 +107,7 @@ revisions are removed. Exports contain only retained revisions. Restore preserve
 revision numbers, gaps and both heads; it does not prune on import. The retention
 setting is installation-specific, so a destination starts at the default.
 
-Settings warns at 90% of the measured 20,000-revision export capacity. Other record,
+Settings warns at 90% of the measured 100,000-revision export capacity. Other record,
 byte and host limits still apply; see [export capacity](export-capacity.md).
 
 ## Storage and conflicts

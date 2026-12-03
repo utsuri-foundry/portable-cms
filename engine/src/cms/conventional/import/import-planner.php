@@ -114,7 +114,7 @@ final class ImportPlanner
             $blocked = array_filter($issues, static fn(array $issue): bool => !in_array($issue['reason'], ['destination_media_metadata_changed', 'source_media_metadata_not_newer'], true));
             $mediaItems[] = new ImportMedia($value, $id, $owner, self::id('upload', $seed), self::id('job', $seed), self::id('audit', $seed), $blocked !== [] ? 'blocked' : $action, $issues, $identity['status'] ?? null, $identity['metadataRevision'] ?? null);
         }
-        if ($totalBytes > 8_589_934_592) {
+        if ($totalBytes > \Utsuri\PortableCms\Conventional\Export\ExportCapacity::FILE_BYTES) {
             throw new ImportRejected('original_inventory_limit');
         }
         $design = $this->repository->design();

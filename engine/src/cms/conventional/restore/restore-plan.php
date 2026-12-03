@@ -157,7 +157,10 @@ final readonly class RestorePlan
             $hashes[$file->sha256] = $file->byteSize;
             $total += $file->byteSize;
         }
-        if ($total > 8_589_934_592 || count($files) > 25032) {
+        // A legacy envelope keeps its file inventory; a chunked package admits a larger library.
+        $legacy = $export instanceof \Utsuri\PortableCms\Conventional\Export\NormalizedExport;
+        if ($total > ($legacy ? \Utsuri\PortableCms\Conventional\Export\EXPORT_MAX_FILE_BYTES : \Utsuri\PortableCms\Conventional\Export\ExportCapacity::FILE_BYTES)
+            || count($files) > ($legacy ? \Utsuri\PortableCms\Conventional\Export\EXPORT_MAX_FILES : \Utsuri\PortableCms\Conventional\Export\ExportCapacity::FILES)) {
             throw new RestoreRejected('blob_inventory_limit');
         }
         $lookup = new ExportRecordLookup($export);

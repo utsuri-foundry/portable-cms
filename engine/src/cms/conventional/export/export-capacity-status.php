@@ -62,7 +62,7 @@ final readonly class ExportCapacityStatus
             }
         }
         return $this->payloadBytes() >= ExportCapacity::PACKAGE_BYTES * 0.8
-            || $this->derivativeCount >= EXPORT_MAX_DERIVATIVES * 0.8
+            || $this->derivativeCount >= ExportCapacity::DERIVATIVES * 0.8
             || $this->largestRevision >= ExportCapacity::ROW_BYTES * 0.8
             || $this->currentBytes >= ExportCapacity::SNAPSHOT_BYTES * 0.8;
     }
@@ -74,7 +74,7 @@ final readonly class ExportCapacityStatus
                 return true;
             }
         }
-        return $this->payloadBytes() > ExportCapacity::PACKAGE_BYTES || $this->derivativeCount > EXPORT_MAX_DERIVATIVES
+        return $this->payloadBytes() > ExportCapacity::PACKAGE_BYTES || $this->derivativeCount > ExportCapacity::DERIVATIVES
             || $this->largestRevision >= ExportCapacity::ROW_BYTES || $this->currentBytes > ExportCapacity::SNAPSHOT_BYTES;
     }
 }

@@ -617,6 +617,7 @@ require dirname(__DIR__) . '/php/ai-assistance-test.php';
 require dirname(__DIR__) . '/php/normalized-restore-test.php';
 require dirname(__DIR__) . '/php/content-import-test.php';
 require dirname(__DIR__) . '/php/chunked-export-test.php';
+require dirname(__DIR__) . '/php/site-capacity-test.php';
 require dirname(__DIR__) . '/php/portable-transfer-test.php';
 require dirname(__DIR__) . '/php/host-io-test.php';
 require dirname(__DIR__) . '/php/install-config-test.php';

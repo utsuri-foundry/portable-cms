@@ -17,7 +17,7 @@ use Utsuri\PortableCms\Conventional\View\Pages;
 $tests['export limits are discoverable before any content and translated without scripts'] = static function (): void {
     $page = Pages::exportPage('csrf');
     assertTrueValue(str_contains($page, '<details id="export-capacity"><summary>Export and restore limits</summary>'), 'the ordinary empty export page exposes a native disclosure');
-    foreach (['500 records', '5,000 retained versions', '16,000 current relationships', '32 MiB of JSON', '2,000 records', '20,000 retained versions', '32,000 current relationships', '512 MiB of content chunks', '20,000 derivatives', 'never truncated or pruned', 'sixteen times the JSON file size', 'uploaded fonts', 'separately verified installation backup'] as $fact) {
+    foreach (['500 records', '5,000 retained versions', '16,000 current relationships', '32 MiB of JSON', '10,000 records', '100,000 retained versions', '100,000 current relationships', '20,000 media records', '512 MiB of content chunks', 'up to 20,000 derivatives', 'private package up to 80,000', 'never truncated or pruned', 'sixteen times the JSON file size', 'uploaded fonts', 'separately verified installation backup'] as $fact) {
         assertTrueValue(str_contains($page, $fact), 'the administrator can discover ' . $fact);
     }
     foreach (['ca', 'de', 'en', 'es', 'fr'] as $locale) {

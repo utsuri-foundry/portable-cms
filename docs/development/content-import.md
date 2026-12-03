@@ -172,9 +172,9 @@ tools. Review a fresh exact preview before any separately authorized publication
 | Boundary | Limit |
 | --- | --- |
 | v1 input | 32 MiB JSON; 500 records; 5,000 revisions; 16,000 relationships; 5,000 media entries |
-| v2 input | 2,000 records; 20,000 revisions; 32,000 relationships; 5,000 media entries |
-| Current-content plan | 8 MiB serialized metadata, revisions, relationships and media facts; also subject to a memory check |
-| Originals | 40 MiB each; 8 GiB in total |
+| v2 input | 10,000 records; 100,000 revisions; 100,000 relationships; 20,000 media entries |
+| Current-content plan | 32 MiB serialized current records, revisions, current relationships and media facts, admitted only while PHP has 16 MiB plus ten bytes per serialized byte available (a plan was measured at about 9.3): about 20 MiB under the qualified 256 MiB, more than twice the 8.5 MiB of a site with about 6,000 images, and the full 32 MiB with `php -d memory_limit=512M` |
+| Originals | 40 MiB each; 64 GiB in total |
 | Planning, record writes, inventory checking | Separate 180-second deadlines |
 | Media transfer | Separate 180-second invocation budget, checked between bounded originals |
 

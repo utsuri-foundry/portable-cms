@@ -84,7 +84,7 @@ final class MariaDbImportRepository implements ImportRepository
     }
     public function mediaMappings(string $source, array $identities): array
     {
-        if (count($identities) > 5000) {
+        if (count($identities) > \Utsuri\PortableCms\Conventional\Export\ExportCapacity::limit('media')) {
             throw new ImportRejected('media_lookup_limit');
         }
         $statement = $this->pdo->prepare('SELECT * FROM cms_content_import_media WHERE source_namespace = :source AND source_id = :id AND source_sha256 = :sha256');

@@ -8,7 +8,13 @@ namespace Utsuri\PortableCms\Conventional\Export;
 final class ExportCapacity
 {
     public const COLLECTIONS = ['records', 'revisions', 'relationships', 'media'];
-    public const LIMITS = ['records' => 2_000, 'revisions' => 20_000, 'relationships' => 32_000, 'media' => 5_000];
+    public const LIMITS = ['records' => 10_000, 'revisions' => 100_000, 'relationships' => 100_000, 'media' => 20_000];
+    /** Four raster widths per media record; a prepared video keeps one. */
+    public const DERIVATIVES = 80_000;
+    /** Every original and derivative, plus 32 uploaded fonts. */
+    public const FILES = 100_032;
+    /** Private originals, derivatives and fonts named by one package. */
+    public const FILE_BYTES = 68_719_476_736;
     public const ROW_BYTES = 1_048_576;
     public const CHUNK_BYTES = 2_097_152;
     public const CHUNK_ROWS = 128;

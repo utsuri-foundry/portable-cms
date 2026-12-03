@@ -158,8 +158,11 @@ try {
     if (!is_array($template)) {
         throw new RuntimeException('Multilingual article fixture required');
     }
-    $remainingRecords = ExportCapacity::LIMITS['records'] - count($document['records']);
-    $remainingRevisions = ExportCapacity::LIMITS['revisions'] - count($document['revisions']);
+    // The large-body tier: 2,000 records with 20,000 full revisions of about 21 KiB each, within
+    // the 512 MiB transport. The count tier of the chunked package is measured by the capacity lane.
+    $tier = ['records' => 2_000, 'revisions' => 20_000];
+    $remainingRecords = $tier['records'] - count($document['records']);
+    $remainingRevisions = $tier['revisions'] - count($document['revisions']);
     $recordInsert = $source->prepare('INSERT INTO cms_records (id, type_id, workflow_state, published_revision_id, current_revision_id, current_revision_number, created_by, created_at, updated_by, updated_at) VALUES (:id, \'article\', :state, :published, :revision, :number, :actor, :created, :editor, :updated)');
     $revisionInsert = $source->prepare('INSERT INTO cms_record_revisions (id, record_id, revision_number, profile_id, profile_version, body_json, created_by, created_at, site_sequence) VALUES (:id, :record, :number, :profile, :version, :body, :actor, :created, :sequence)');
     $relationInsert = $source->prepare('INSERT INTO cms_record_relationship_index (record_id, revision_id, field_id, relation_kind, target_record_id, position) VALUES (:record, :revision, :field, :kind, :target, :position)');
@@ -198,8 +201,8 @@ try {
     $source->commit();
     unset($versionBody, $body, $snapshot, $initial);
     $capacity = (new MariaDbExportRepository($source))->capacity();
-    assertSameValue(ExportCapacity::LIMITS['records'], $capacity->counts['records'], 'exercise the exact record boundary');
-    assertSameValue(ExportCapacity::LIMITS['revisions'], $capacity->counts['revisions'], 'exercise the exact retained-history boundary');
+    assertSameValue($tier['records'], $capacity->counts['records'], 'exercise the large-body record tier');
+    assertSameValue($tier['revisions'], $capacity->counts['revisions'], 'exercise the large-body retained-history tier');
     assertTrueValue($capacity->revisionBytes > 32 * 1024 * 1024, 'full bodies exceed the old JSON envelope, not just count constants');
     fwrite(STDOUT, json_encode(['fixture' => $capacity->counts, 'retainedBodyBytes' => $capacity->revisionBytes, 'currentBodyBytes' => $capacity->currentBytes], JSON_THROW_ON_ERROR) . "\n");
     $packageStore = new FilesystemRestoreStore($state . '/package');
@@ -224,8 +227,8 @@ try {
     });
     fwrite(STDOUT, json_encode(['measurement' => 'source_snapshot_transaction', 'milliseconds' => round($source->lastTransactionMs, 2)], JSON_THROW_ON_ERROR) . "\n");
     assertSameValue('packaging', $report['status'], 'a bounded partial package is not successful completion');
-    assertSameValue(ExportCapacity::LIMITS['records'], $report['records'], 'capture retains the consistent view from before the concurrent save');
-    assertSameValue(ExportCapacity::LIMITS['records'] + 1, (int) $source->query('SELECT COUNT(*) FROM cms_records')->fetchColumn(), 'capture never prunes or blocks the concurrent ordinary save');
+    assertSameValue($tier['records'], $report['records'], 'capture retains the consistent view from before the concurrent save');
+    assertSameValue($tier['records'] + 1, (int) $source->query('SELECT COUNT(*) FROM cms_records')->fetchColumn(), 'capture never prunes or blocks the concurrent ordinary save');
     assertTrueValue(is_string($concurrentId), 'the concurrent snapshot seam was exercised');
     try {
         (new MariaDbPreviewRepository($source))->freezeSnapshot($profile->manifest->id, $profile->manifest->version, $profile->manifest->locales, $clock->now(), false);
