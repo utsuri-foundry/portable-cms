@@ -1142,7 +1142,8 @@
         "maximumDurationSeconds": { "type": "integer", "minimum": 1, "maximum": 7200 },
         "maximumWidth": { "type": "integer", "minimum": 1, "maximum": 4096 },
         "maximumHeight": { "type": "integer", "minimum": 1, "maximum": 4096 },
-        "sound": { "enum": ["allowed", "none"] }
+        "sound": { "enum": ["allowed", "none"] },
+        "decorative": { "type": "boolean" }
       }
     },
     "singleReferenceSettings": {

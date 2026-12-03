@@ -301,3 +301,87 @@ $tests['video limit changes require a content migration and identify their affec
         assertTrueValue($t->text('video.limit_sound', ['field' => 'Loop']) !== '', 'localized sound rule');
     }
 };
+
+$tests['a decorative video field needs no description for its files in that use only, from the editor to publication'] = static function (): void {
+    $settings = ['posterRequired' => true, 'maximumBytes' => 10485760];
+    $loop = new FieldDefinition('loop', 'Loop', 'video_reference', false, false, false, [...$settings, 'decorative' => true]);
+    assertSameValue([true, false], [$loop->decorative(), $loop->describesMedia()], 'the profile says a video field is decoration');
+    assertSameValue([false, true], [(new FieldDefinition('loop', 'Loop', 'video_reference', false, false, false, [...$settings, 'decorative' => false]))->decorative(), (new FieldDefinition('loop', 'Loop', 'video_reference', false, false, false, $settings))->describesMedia()], 'video fields are described by default');
+    foreach (['true', 1, null, []] as $bad) {
+        try {
+            new FieldDefinition('loop', 'Loop', 'video_reference', false, false, false, [...$settings, 'decorative' => $bad]);
+            throw new RuntimeException('Invalid decorative setting accepted');
+        } catch (InvalidArgumentException) {
+        }
+    }
+    $group = new FieldDefinition('section', 'Section', 'group', false, false, false, [], [$loop, new FieldDefinition('film', 'Film', 'video_reference', false, false, false, $settings)]);
+    assertSameValue([str_repeat('e', 32), str_repeat('d', 32)], VideoReference::decorativeMedia([$group], ['section' => ['loop' => ['mediaId' => str_repeat('e', 32), 'posterId' => str_repeat('d', 32)], 'film' => ['mediaId' => str_repeat('c', 32), 'posterId' => str_repeat('b', 32)]]], ['en']), 'only the decorative use, also inside a group');
+    $fixture = editorialMediaFixture();
+    try {
+        $package = videoLimitsPackage($fixture['root'] . '/profile', ['decorative' => true]);
+        $profile = $package->manifest;
+        $field = array_values(array_filter($profile->type('project')->fields, static fn(FieldDefinition $f): bool => $f->id === 'trailer'))[0];
+        $video = str_repeat('e', 32);
+        $frame = str_repeat('d', 32);
+        $reference = ['mediaId' => $video, 'posterId' => $frame];
+        $bytes = videoLimitsClip('fitting');
+        $facts = VideoMetadata::inspect('video/mp4', strlen($bytes), static fn(int $start, int $length): string => substr($bytes, $start, $length));
+        $fixture['repository']->items = [
+            $video => new LibraryMedia($video, str_repeat('1', 32), 'Loop.mp4', 'ready', 'video/mp4', strlen($bytes), $facts['width'], $facts['height'], 1, null, new MediaDerivative($video, 'prepared-video', 'unused', 'loop.mp4', 'video/mp4', $facts['width'], $facts['height'], strlen($bytes), hash('sha256', $bytes), 'php-preencoded-video', '1', 1, $facts)),
+            $frame => new LibraryMedia($frame, str_repeat('1', 32), 'Loop-poster.jpg', 'ready', 'image/webp', 100, 160, 90, 1, null, new MediaDerivative($frame, '960-webp', 'unused', 'frame.webp', 'image/webp', 160, 90, 100, str_repeat('a', 64), 'test', '1', 1, [])),
+        ];
+        $clock = new IdentityTestClock(new DateTimeImmutable('2026-12-03T12:00:00Z'));
+        $library = new \Utsuri\PortableCms\Conventional\Media\MediaLibrary($fixture['repository'], new \Utsuri\PortableCms\Conventional\Media\FilesystemMediaStore($fixture['root']), $clock, new IdentityTestRandom());
+        $id = str_repeat('a', 32);
+        $from = '/records/project/' . $id;
+        // The editor: the decorative field's first frame asks for nothing; a plain video field's asks in its row and leads back.
+        $decorative = VideoReferenceControl::field($field, $reference, null, $profile, new Request('GET', '/'), $library, Translator::english(), '', $from);
+        assertTrueValue(!str_contains($decorative, 'data-describe') && str_contains($decorative, 'href="/media/' . $frame . '?from=%2Frecords%2Fproject%2F' . $id . '"'), 'a decorative loop asks no description, and its details lead back');
+        $plain = VideoReferenceControl::field(new FieldDefinition('film', 'Film', 'video_reference', false, false, false, $settings), $reference, null, $profile, new Request('GET', '/'), $library, Translator::english(), '', $from, [$frame]);
+        assertSameValue(1, preg_match('#<a class="admin-describe admin-field__error" href="/media/' . $frame . '\?from=%2Frecords%2Fproject%2F' . $id . '" data-describe data-description-warning="' . $frame . '" data-describe-open>Describe this image in [^<]+ before publishing\.</a>#', $plain), 'a first frame elsewhere asks in its row, as the way to describe it there');
+        // Publication asks per use: the decorative loop publishes; the same frame as an image does not.
+        $repository = new MemoryRecordRepository();
+        $service = new ContentService($repository, $profile, $clock, new IdentityTestRandom(), $library);
+        $saved = $service->create('project', ['title' => array_fill_keys($profile->locales, 'Loop')], str_repeat('a', 32));
+        assertTrueValue($saved instanceof RecordSnapshot, 'a project to publish');
+        foreach ([[[], null], [['gallery' => [$frame]], 'gallery']] as [$extra, $refused]) {
+            $repository->records[$id] = new RecordSnapshot($id, 'project', 'draft', str_repeat('b', 32), 1, [...$saved->body, 'trailer' => $reference, ...$extra], $clock->now());
+            $published = $service->workflow()->transition('project', $id, 1, 'published', workflowTestActor());
+            $errors = $published instanceof ValidationFailure ? $published->errors : [];
+            assertTrueValue(!isset($errors['trailer']), 'the decorative loop and its first frame need no description');
+            assertSameValue($refused === null ? null : 'workflow.media_text', $refused === null ? null : ($errors[$refused]->key ?? null), 'the same frame used as an image needs its description');
+            unset($repository->records[$id]);
+        }
+        // The library asks nothing for a file only decorative fields use; once used as an image, it asks again.
+        $fixture['repository']->usages = [$frame => [['recordId' => $id, 'typeId' => 'project', 'fieldId' => 'trailer']]];
+        $page = $library->browse('', 1, 'all', $profile->locales, $profile->defaultLocale, ['project/trailer']);
+        assertSameValue([0, [$frame]], [$page->undescribed, $page->decorative], 'a decorative-only frame is neither counted nor asked for');
+        $fixture['repository']->usages[$frame][] = ['recordId' => $id, 'typeId' => 'project', 'fieldId' => 'gallery'];
+        $page = $library->browse('', 1, 'all', $profile->locales, $profile->defaultLocale, ['project/trailer']);
+        assertSameValue([1, []], [$page->undescribed, $page->decorative], 'a frame also used as an image needs its description');
+        // The published page: a renderer draws the decorative use with an empty alternative, which the check accepts for that file only.
+        $document = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/profiles/reference-studio/fixtures/snapshot.json'), true, 64, JSON_THROW_ON_ERROR);
+        $document['profile']['version'] = $profile->version;
+        $document['profile']['packageSha256'] = $package->checksum;
+        $owner = $document['records'][0]['id'];
+        $document['media'][] = ['id' => $video, 'ownerRecordId' => $owner, 'variant' => 'prepared-video', 'mime' => 'video/mp4', 'byteSize' => strlen($bytes), 'sha256' => hash('sha256', $bytes), 'width' => $facts['width'], 'height' => $facts['height'], 'durationMilliseconds' => 1000, 'hasAudio' => false];
+        foreach ($document['media'] as &$media) {
+            unset($media['text']);
+        }
+        unset($media);
+        $document['records'][0]['body']['trailer'] = ['mediaId' => $video, 'posterId' => 'd0000000000000000000000000000003'];
+        $snapshot = \Utsuri\PortableCms\Conventional\Compiler\FrozenSnapshot::fromDocument($document, $package);
+        assertSameValue([$video, 'd0000000000000000000000000000003'], $snapshot->decorativeMedia, 'the snapshot knows the decorative uses of published records');
+        $route = static fn(string $image, string $alt): \Utsuri\PortableCms\Conventional\Compiler\ProfileSiteBuild => new \Utsuri\PortableCms\Conventional\Compiler\ProfileSiteBuild([new \Utsuri\PortableCms\Conventional\Compiler\CompiledRoute('/en/', '<!doctype html><html lang="en"><body><img src="../media/' . $image . '-display_1600_webp.webp" alt="' . $alt . '"></body></html>')], [], [], [$image]);
+        \Utsuri\PortableCms\Conventional\Compiler\MediaPublicationValidation::assertSite($route('d0000000000000000000000000000003', ''), $snapshot);
+        foreach ([['d0000000000000000000000000000003', 'An invented alternative'], ['d0000000000000000000000000000001', '']] as [$image, $alt]) {
+            try {
+                \Utsuri\PortableCms\Conventional\Compiler\MediaPublicationValidation::assertSite($route($image, $alt), $snapshot);
+                throw new RuntimeException('An undescribed image passed outside its decorative use');
+            } catch (InvalidInput) {
+            }
+        }
+    } finally {
+        removeMediaProcessingTree($fixture['root']);
+    }
+};

@@ -24,7 +24,7 @@ final class VimeoVideoControl
      * engine's own explanation gives way to the profile's hint when there is one, so a label
      * carries one help control.
      */
-    public static function field(FieldDefinition $field, mixed $value, ?string $error, ProfileManifest $profile, Request $request, ?MediaLibrary $library, Translator $t): string
+    public static function field(FieldDefinition $field, mixed $value, ?string $error, ProfileManifest $profile, Request $request, ?MediaLibrary $library, Translator $t, string $from = ''): string
     {
         $value = EditorialControls::structured($value);
         $action = explode(':', $request->formValue('_editor_action'));
@@ -67,7 +67,8 @@ final class VimeoVideoControl
             $html .= '<div class="admin-vimeo__still" role="group" aria-labelledby="' . Html::attribute($prefix . '__poster-label') . '"><p class="admin-field__label" id="' . Html::attribute($prefix . '__poster-label') . '">' . $t->html('vimeo.poster') . '</p>';
             if ($poster !== null) {
                 $html .= '<ol class="admin-selections"><li class="admin-selection">' . ReferenceControls::thumbnail($poster) . '<span>' . Html::text($poster->name)
-                    . '<a class="admin-selection__link" href="' . Html::url('/media/' . $poster->id) . '">' . $t->html('picker.image_details') . '</a></span></li></ol>';
+                    . MediaDescriptionsForm::rowLine($poster, $field, $profile, $t, $from)
+                    . '<a class="admin-selection__link" href="' . Html::url(RecordReturn::mediaUrl($poster->id, $from)) . '">' . $t->html('picker.image_details') . '</a></span></li></ol>';
             } elseif ($posterId !== '') {
                 $html .= '<p class="admin-field__error">' . $t->html('video.missing') . '</p>';
             }

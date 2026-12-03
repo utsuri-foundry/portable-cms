@@ -20,6 +20,9 @@ final class VideoLimits
         if (array_key_exists('sound', $settings) && !in_array($settings['sound'], ['allowed', 'none'], true)) {
             throw new \InvalidArgumentException('Invalid video field setting: sound');
         }
+        if (array_key_exists('decorative', $settings) && !is_bool($settings['decorative'])) {
+            throw new \InvalidArgumentException('Invalid video field setting: decorative');
+        }
     }
 
     public static function needsFacts(FieldDefinition $field): bool

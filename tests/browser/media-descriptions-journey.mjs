@@ -31,6 +31,123 @@ async function chooseFiles(selector) {
 	});
 	await command("DOM.setFileInputFiles", { nodeId, files });
 }
+/** Clears an image's description in every language, as for an upload nobody described. */
+async function forget(id) {
+	await evaluate(
+		`(async()=>{const current=await fetch('/media/descriptions?ids=${id}',{headers:{Accept:'application/json'}}).then(r=>r.json());const body=new URLSearchParams({_csrf:document.querySelector('[name=_csrf]').value,_descriptions_end:'1'});body.append('media_ids[]','${id}');body.set('description_${id}__revision',current.items[0].revision);const response=await fetch('/media/descriptions',{method:'POST',headers:{Accept:'application/json'},body});if(!response.ok)throw new Error('Clearing the description failed')})()`,
+	);
+}
+/**
+ * A saved record opened later, whose image still lacks a description: the image is described in
+ * its row without leaving the record. Without scripts its line leads to the image's page, which
+ * leads back to the record, also once saved, and only ever to a record of this CMS.
+ */
+async function describeLater(id) {
+	await forget(id);
+	await navigate(owner, "[data-editorial-form]");
+	const line = `document.querySelector('#field-gallery button[data-describe][data-description-warning="${id}"]')`;
+	await ready(`${line} && !${line}.hidden`);
+	const before = await evaluate(
+		`[${line}.getAttribute('aria-expanded'),${line}.textContent,document.querySelectorAll('[data-media-description]').length]`,
+	);
+	assert.deepEqual(before.slice(0, 1), ["false"]);
+	assert.match(before[1], /^Describe this image in .+ before publishing\.$/);
+	assert.equal(before[2], 0, "nothing opens by itself on a later visit");
+	await evaluate(`${line}.click()`);
+	await ready(
+		`document.querySelector('#describe-${id}') && document.activeElement===document.querySelector('#describe-${id} [name="description_${id}__alternativeText__ca"]')`,
+	);
+	assert.deepEqual(
+		await evaluate(
+			`[${line}.getAttribute('aria-expanded'),${line}.getAttribute('aria-controls'),document.querySelector('#describe-${id}').closest('li')===${line}.closest('li'),location.pathname]`,
+		),
+		["true", `describe-${id}`, true, owner],
+		"the card opens in the image's row and the record stays open",
+	);
+	await evaluate(
+		`for(const control of document.querySelectorAll('#describe-${id} [name^="description_${id}__alternativeText__"]')){control.value='Described later in its row';control.dispatchEvent(new Event('input',{bubbles:true}))}`,
+	);
+	await ready(
+		`${line}.textContent==='Close the description' && document.querySelector('#describe-${id} [data-card-status]').textContent.startsWith('Saved at ')`,
+	);
+	// Escape closes the card; the described image's line goes and the focus moves to its details.
+	for (const type of ["keyDown", "keyUp"])
+		await command("Input.dispatchKeyEvent", {
+			type,
+			key: "Escape",
+			code: "Escape",
+			windowsVirtualKeyCode: 27,
+		});
+	await ready(`${line}.hidden && !document.querySelector('#describe-${id}')`);
+	assert.equal(
+		await evaluate(
+			`document.activeElement===${line}.closest('li').querySelector('.admin-selection__link')`,
+		),
+		true,
+	);
+	await navigate(owner, "[data-editorial-form]");
+	assert.equal(await evaluate(`${line}.hidden`), true, "the description was kept");
+	await forget(id);
+	const title = await evaluate("document.querySelector('#field-title-en').value");
+	await command("Emulation.setScriptExecutionDisabled", { value: true });
+	await navigate(owner, "[data-editorial-form]");
+	const link = `document.querySelector('#field-gallery a[data-describe][data-description-warning="${id}"]')`;
+	assert.equal(
+		await evaluate(`${link}.getAttribute('href')`),
+		`/media/${id}?from=${encodeURIComponent(owner)}`,
+	);
+	await evaluate(`${link}.click()`);
+	await ready(
+		`location.pathname==='/media/${id}' && document.readyState==='complete' && !!document.querySelector('.admin-back a')`,
+	);
+	const back =
+		"[document.querySelector('.admin-back a').getAttribute('href'),document.querySelector('.admin-back a').textContent,!!document.querySelector('.admin-breadcrumbs')]";
+	assert.deepEqual(
+		await evaluate(back),
+		[owner, `← Back to “${title}”`, false],
+		"the image's page leads back to the record it was opened from, at the top",
+	);
+	await evaluate(
+		"document.querySelector('[name=alternativeText__ca]').value='Described on its page';document.querySelector('.admin-media-detail').requestSubmit(document.querySelector('.admin-media-detail .admin-button--primary'))",
+	);
+	await ready(
+		`location.pathname==='/media/${id}' && new URLSearchParams(location.search).get('from')===${JSON.stringify(owner)} && document.readyState==='complete' && document.querySelector('[name=alternativeText__ca]')?.value==='Described on its page'`,
+	);
+	assert.deepEqual(
+		await evaluate(back),
+		[owner, `← Back to “${title}”`, false],
+		"saved, the page still leads back",
+	);
+	await evaluate("document.querySelector('.admin-back a').click()");
+	await ready(
+		`location.pathname===${JSON.stringify(owner)} && document.readyState==='complete' && !!${link}`,
+	);
+	assert.equal(await evaluate(`${link}.hidden`), true, "back on the record, described");
+	// The way back only ever leads to a record of this CMS; anything else keeps the library trail.
+	for (const from of [
+		"https://example.com/",
+		`//example.com${owner}`,
+		`/records/project/${"f".repeat(32)}`,
+		`/records/nothing/${owner.slice(-32)}`,
+		`${owner}/delete`,
+		"/media",
+	]) {
+		const address = `/media/${id}?from=${encodeURIComponent(from)}`;
+		await command("Page.navigate", { url: origin + address });
+		await ready(
+			`location.pathname+location.search===${JSON.stringify(address)} && document.readyState==='complete' && !!document.querySelector('[name=name]')`,
+		);
+		assert.deepEqual(
+			await evaluate(
+				"[!!document.querySelector('.admin-back'),!!document.querySelector('.admin-breadcrumbs'),document.querySelector('[name=_from]')]",
+			),
+			[false, true, null],
+			`no way back to ${from}`,
+		);
+	}
+	await command("Emulation.setScriptExecutionDisabled", { value: false });
+	await navigate(owner, "[data-editorial-form]");
+}
 try {
 	await command("Page.enable");
 	await command("Runtime.enable");
@@ -182,12 +299,13 @@ try {
 	);
 	await chooseFiles("[data-media-upload-files]");
 	await evaluate("document.querySelector('[data-media-upload-start]').click()");
+	// The new images open their description cards in their own rows of the field.
 	await ready(
-		"document.readyState==='complete' && document.querySelector('[data-media-upload-result]') && document.querySelectorAll('[data-description-cards] [data-media-description]').length===2",
+		"document.readyState==='complete' && document.querySelector('[data-media-upload-result]') && document.querySelectorAll('#field-gallery li > [data-media-description]').length===2",
 		20000,
 	);
 	const enhancedIds = await evaluate(
-		"[...document.querySelectorAll('[data-description-cards] [data-media-description]')].map(c=>c.dataset.mediaDescription)",
+		"[...document.querySelectorAll('#field-gallery li > [data-media-description]')].map(c=>c.dataset.mediaDescription)",
 	);
 	const revision = await evaluate(
 		"document.querySelector('[data-editorial-form] [name=_revision]').value",
@@ -207,22 +325,22 @@ try {
 	);
 	assert.equal(
 		await evaluate(
-			"new FormData(document.querySelector('[data-upload-descriptions]:not([hidden]) button').form).has('title__ca')",
+			"new FormData(document.getElementById('media-descriptions-form')).has('title__ca')",
 		),
 		false,
 	);
 	assert.equal(
 		await evaluate(
-			"document.querySelector('[data-upload-descriptions]:not([hidden]) button').checkVisibility()",
+			"document.querySelectorAll('#field-gallery [data-media-description] button[type=submit], #field-gallery [data-upload-descriptions]').length",
 		),
-		false,
-		"with scripts, descriptions keep themselves without a Save button",
+		0,
+		"with scripts, descriptions keep themselves in their rows without a Save button",
 	);
 	await evaluate(
 		`for(const id of ${JSON.stringify(enhancedIds)}){const control=document.querySelector('[name="description_'+id+'__alternativeText__ca"]');control.value='Enhanced upload description';control.dispatchEvent(new Event('input',{bubbles:true}))}`,
 	);
 	await ready(
-		"document.querySelector('[data-upload-descriptions]:not([hidden]) [data-descriptions-status]').textContent.startsWith('Saved at ')",
+		`document.querySelector('#describe-${enhancedIds[1]} [data-card-status]').textContent.startsWith('Saved at ')`,
 	);
 	assert.equal(
 		await evaluate("document.querySelector('[name=title__ca]').value"),
@@ -258,7 +376,7 @@ try {
 	);
 	assert.deepEqual(
 		await evaluate(
-			"[...document.querySelectorAll('[data-description-cards] [data-media-description]')].map(c=>[!!c.querySelector('.admin-thumbnail'),c.querySelector('legend').classList.contains('admin-visually-hidden'),c.querySelector('legend').textContent.length>0])",
+			"[...document.querySelectorAll('#field-gallery li > [data-media-description]')].map(c=>[!!c.querySelector('.admin-thumbnail'),c.querySelector('legend').classList.contains('admin-visually-hidden'),c.querySelector('legend').textContent.length>0])",
 		),
 		[
 			[false, true, true],
@@ -269,6 +387,7 @@ try {
 	await ready(
 		"document.querySelector('[data-save-status]').textContent.startsWith('Saved at ')",
 	);
+	await describeLater(enhancedIds[0]);
 	assert.equal(
 		await evaluate(
 			`(async()=>{const form=document.querySelector('[data-editorial-form]');const body=new URLSearchParams(${JSON.stringify(originalRecord)});for(const name of ['_revision','_edit_sequence','_csrf'])body.set(name,form.elements.namedItem(name).value);return (await fetch(location.pathname,{method:'POST',body})).status})()`,
@@ -320,7 +439,7 @@ try {
 	);
 	assert.deepEqual(browserErrors, []);
 	console.log(
-		"PASS image descriptions: native multi-upload and bulk edits, missing alternatives, decoration, overlong text, concurrent library edits, inline descriptions remain separate from kept records, real thumbnails and 360px layout.",
+		"PASS image descriptions: native multi-upload and bulk edits, missing alternatives, decoration, overlong text, concurrent library edits, descriptions in their rows remain separate from kept records, a later visit described in place, the way back from an image page also once saved and never elsewhere, real thumbnails and 360px layout.",
 	);
 } finally {
 	await command("Emulation.setScriptExecutionDisabled", { value: false });

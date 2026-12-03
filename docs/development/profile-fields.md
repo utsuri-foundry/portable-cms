@@ -32,12 +32,19 @@ For a decorative video loop, keep the name short and put the brief in the hint:
     "maximumDurationSeconds": 15,
     "maximumWidth": 1920,
     "maximumHeight": 1080,
-    "sound": "none"
+    "sound": "none",
+    "decorative": true
   }
 }
 ```
 
-Set the engine minimum to `0.5.0` when using hints. In the optional
+`decorative` (engine 0.18.0) says the loop and its poster are decoration over
+the record's own described image: the field asks for no description and
+renderers give its images an empty alternative. See
+[decorative video fields](conventional-cms-media.md#decorative-video-fields).
+
+Set the engine minimum to `0.5.0` when using hints, and to `0.18.0` with
+`decorative`. In the optional
 `administration-labels.json`, a language may add a `hints` map using the same
 field paths as `fields`, for example
 `"ca": {"hints": {"film.homeLoop": "Loop decoratiu per a ordinador; fes servir el primer fotograma com a pòster."}}`.

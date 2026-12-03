@@ -100,6 +100,7 @@ return [
     'media.name.conflict' => 'Algú ha canviat els detalls d’aquest fitxer mentre editaves. El teu text continua aquí; revisa’l i torna a desar.',
     'media.name.invalid' => 'Cal introduir un nom de 180 caràcters com a màxim.',
     'media.save' => 'Desar',
+    'media.back' => 'Tornar a «{name}»',
     'media.usage.title' => 'On s’utilitza',
     'media.usage.help' => 'Les pàgines que utilitzen aquest fitxer ara. Les previsualitzacions ja fetes i el que ja està publicat conserven el fitxer amb què es van fer.',
     'media.usage.empty' => 'Encara no l’utilitza cap pàgina.',

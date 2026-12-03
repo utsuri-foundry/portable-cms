@@ -166,8 +166,7 @@ Upload images (Upload image on a single-image field) beside Choose from library
 while the field has room. With scripts, Upload images is one button: it opens
 the file chooser and the chosen files upload at once. Without scripts it is a
 collapsed native uploader; a field at
-its maximum offers nothing to add, except right after an upload it received, so
-the new images can still be described.
+its maximum offers nothing to add.
 Native multipart submission includes the complete unsaved editorial
 form and its original revision; it reads only the chosen field's file input.
 The enhanced uploader transfers files sequentially, then posts completed session
@@ -175,19 +174,29 @@ identities with the current unsaved form. PHP checks session completion, record
 and actor ownership and image kind before appending after existing selections,
 in upload order. The field maximum applies once in this shared application path.
 Overflow files remain in the library and an announced count explains them.
-The returned field retains description cards for every completed image, including
-overflow, through the shared media description editor. Each upload panel owns a
-separate description form, so metadata saves exclude the pending record and
-other panels' batches. Native cards are available before derivative processing;
-native description saves open a separate tab to retain the pending record.
-With scripts the cards have no Save button: the record keeper's own state machine
-keeps them through `POST /media/descriptions` (JSON) after the same pause, on
-Enter, on leaving a field and with keepalive when the page is hidden. Only cards
-the editor wrote in are sent, each with the revision it was read at; a refused
-card shows its reason in its card, and a conflict adopts the current revision
-so the editor's next change saves over it. Image rows carry
-`data-description-warning`, updated from each response, and the page refreshes
-thumbnails as the original jobs complete.
+Every image row of a record page, in image fields, a video field's poster and a
+Vimeo still, carries its missing description as one line,
+`a[data-describe][data-description-warning]`, hidden once the image is
+described. Without scripts it links to `/media/{id}?from=/records/{type}/{id}`
+(only once the record is saved). The describe island (`media-descriptions.js`)
+turns it into a `button` with `aria-expanded` and `aria-controls` that opens the
+image's card at the end of its row; images just uploaded into the field carry
+`data-describe-open` and open by themselves. Overflow images stay in the library,
+where they are described. The page has one separate description form,
+`#media-descriptions-form`, outside the record form, so metadata saves exclude
+the pending record; cards are read with `GET /media/descriptions?ids=` and are
+available before derivative processing. The cards have no Save button: the
+record keeper's own state machine keeps them through `POST /media/descriptions`
+(JSON) after the same pause, on Enter, on leaving a field and with keepalive
+when the page is hidden. Only cards the editor wrote in are sent, each with the
+revision it was read at; a refused card shows its reason in its card, and a
+conflict adopts the current revision so the editor's next change saves over it.
+Each response updates every line of the image. A closed card is removed once
+what was written in it is kept, so at most eight cards are open at once; past
+that, the line follows its link. A field whose `describesMedia()` is false (a
+decorative video field, the website icon) draws no line. A record's library
+upload, which appears only when no field takes uploads, keeps its own list of
+cards for the images it uploaded.
 A selected image that is not ready yet carries `data-media-pending`; the page asks
 the read-only `GET /media/status?ids=` (at most twelve identities, editors only)
 for its state, its line and its thumbnail, at the interval the response names.

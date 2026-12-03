@@ -339,23 +339,32 @@ keeping would, and the files join the field on the record's own page. Without
 scripts the native upload keeps the record the same way, and Save follows.
 Removing a selection keeps the library image.
 
-After an upload, Describe images under the field has a card per new image, in the
-order of the rows above, repeating neither the picture nor the name (screen
-readers still hear the name), each with a Description per language, caption and credit folded behind a compact dashed
-"+ Caption and credit" like the field's own additions, and the decorative choice.
-With scripts the descriptions keep themselves as the record does, with the same
-words ("Saving", "Saved at 10:42", a quiet retry) and no Save button; a refusal
-shows in the image's card in the field error style. Without scripts their native
-Save opens the kept descriptions in a new tab and leaves the record open. An
-image's row is the one place that names the languages its description still
+An image's row is the one place that names the languages its description still
 needs: quietly while the image is being prepared, as a warning once it is ready,
-and gone as soon as a description is kept, without a reload. See the
-[media control contract](../development/editorial-controls.md#bounds-and-media-integrity)
-for receipts, conflicts and separate description forms.
+and gone as soon as a description is kept, without a reload. That line is also
+the way to describe the image where it is, at any time, in a saved record or a
+new one: activating it opens the image's card in its row, repeating neither the
+picture nor the name (screen readers still hear the name), with a Description
+per language, caption and credit folded behind a compact dashed "+ Caption and
+credit" like the field's own additions, and the decorative choice. The card
+keeps itself as the record does, with the same words ("Saving", "Saved at
+10:42", a quiet retry) and no Save button; a refusal shows in the card in the
+field error style. Activating the line again, or Escape in the card, closes it
+and puts the focus back on the line, or on the image's details once the line
+has gone; while the card is open and the image is described, the line offers
+to close it. Images just uploaded open their cards by themselves, without
+taking the focus. A list of images has one line, and one card, per row. Without
+scripts the line is a link to the image's page, which leads back to the record.
+See the [media control contract](../development/editorial-controls.md#bounds-and-media-integrity)
+for receipts, conflicts and the separate description form.
 
 Video fields draw the same rows for the video and its poster image, each with
 its thumbnail, name, **Video details** or **Image details** and a quiet remove
-control; an empty row waits hidden and no player is drawn. Like an image field,
+control; an empty row waits hidden and no player is drawn. The poster's row asks
+for its description and opens its card like an image's, and so does a Vimeo
+video's own still. A video field the profile marks decorative, such as a silent
+loop over the record's own described image, asks for no description, neither
+for the video nor for its poster or first frame. Like an image field,
 the field offers what is missing and nothing more: **Upload video** beside
 **Choose from library** while there is no video, with the rule in one line
 under them (format, size and the field's limits), then **Upload poster image**
@@ -694,7 +703,8 @@ form back open with one line saying that a video belongs to its page, chosen
 under Belongs to, or uploaded from that page's video field, naming the kinds
 of pages that have one. A search box and the filters All, Images, Videos and "Need a
 description" (with its count, shown only while it is above zero) narrow the
-grid; the Videos filter exists only when the profile accepts video. A card
+grid; the Videos filter exists only when the profile accepts video. An image that
+only decorative video fields use is neither counted nor asked for. A card
 carries a line only where the editor has something to do or to wait for: a
 file being prepared says when it will be ready, a file that failed says to
 upload it again, and a ready image without a description names the languages
@@ -708,7 +718,13 @@ with caption and credit folded until they hold text, the decorative choice,
 Save, and "Used in" listing, as links, the records (current or ready version)
 and Website settings that use the file. Under it a file nothing uses has a
 quiet "Delete file" disclosure, which is the confirmation; a used file says to
-remove it from those pages first. Every explanation sits
+remove it from those pages first. Opened from a record, by a row's details link
+or its description line, the page leads back to that record first, where the
+trail would be: "← Back to “Title”", with the record's title in the interface
+language when the website has it, in another language otherwise, or else its
+type's name. Saving keeps the way back, and so does a conflict. Only the page
+of a record that exists in this CMS is accepted as the way back; anything else
+leaves the library trail. Every explanation sits
 behind the help control. States are only said when they are not the normal
 one; a ready file carries no state word anywhere.
 

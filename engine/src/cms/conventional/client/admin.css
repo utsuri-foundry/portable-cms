@@ -251,6 +251,10 @@ button, .admin-button { justify-self: start; }
 .admin-breadcrumbs li + li::before { margin-right: 0.375rem; content: "/"; }
 .admin-breadcrumbs a { color: var(--admin-muted); text-decoration: none; }
 .admin-breadcrumbs a:hover { color: var(--admin-text); text-decoration: underline; }
+/* Opened from a record, a media page leads back to it, where the trail would be. */
+.admin-back { margin: 0 0 calc(-1 * var(--admin-space-3)); font-size: var(--admin-text-sm); }
+.admin-back a { display: inline-flex; min-height: 1.5rem; align-items: center; gap: 0.375rem; color: var(--admin-text); font-weight: 500; overflow-wrap: anywhere; text-decoration: none; }
+.admin-back a:hover { text-decoration: underline; }
 .admin-page-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--admin-space-3) var(--admin-space-5); }
 .admin-page-header__copy { display: grid; min-width: 0; gap: var(--admin-space-1); }
 .admin-page-header__copy > * { margin: 0; }
@@ -874,6 +878,14 @@ details > summary { cursor: pointer; }
 .admin-media-description + .admin-media-description { margin-block-start: var(--admin-space-3); }
 .admin-media-description > legend { max-inline-size: 100%; overflow-wrap: anywhere; }
 .admin-selection .admin-field__error { display: block; }
+/* A missing description is the row's control that opens the image's card in place: a link without scripts. */
+.admin-describe { display: block; justify-self: start; overflow-wrap: anywhere; text-decoration: underline; text-decoration-thickness: 0.08em; text-underline-offset: 0.2em; }
+.admin-describe.admin-meta { color: var(--admin-muted); }
+.admin-describe[hidden] { display: none; }
+button.admin-describe { min-height: 1.5rem; padding: 0; border: 0; border-radius: 0; background: none; font-size: var(--admin-text-xs); text-align: start; white-space: normal; }
+button.admin-describe:hover { background: none; text-decoration-color: currentColor; }
+.admin-selection:has(> .admin-media-description) { flex-wrap: wrap; }
+:is(.admin-selection, .admin-video-row) > .admin-media-description { flex: 1 0 100%; display: grid; gap: var(--admin-space-2); margin: 0; padding: var(--admin-space-3) 0 0; border: 0; border-top: 1px solid var(--admin-border); border-radius: 0; font-weight: 400; }
 .admin-seo { display: grid; gap: var(--admin-space-4); min-width: 0; margin: 0; padding: 0; border: 0; container-type: inline-size; }
 .admin-seo__grid { display: grid; gap: var(--admin-space-3) var(--admin-space-5); align-items: start; }
 .admin-seo__block { display: grid; gap: var(--admin-space-3); min-width: 0; }

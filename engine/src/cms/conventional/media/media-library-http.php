@@ -42,7 +42,7 @@ final class MediaLibraryHttp
         }
         if ($request->path === '/media' && $request->method === 'GET') {
             $page = filter_var($request->queryValue('page'), FILTER_VALIDATE_INT);
-            $listing = $this->library->browse($request->queryValue('q'), is_int($page) ? $page : 1, $request->queryValue('show'), $this->profile->locales, $this->profile->defaultLocale);
+            $listing = $this->library->browse($request->queryValue('q'), is_int($page) ? $page : 1, $request->queryValue('show'), $this->profile->locales, $this->profile->defaultLocale, $this->decorativeFields());
             return new Response(200, MediaLibraryPage::listing($listing, $this->profile, $this->chrome, $this->uploadsAvailable ? $this->content : null, $session->csrfToken, $this->library->videoUploads, $this->cronOnly, $this->library->preparation, ['deleted' => max(0, min(20, (int) $request->queryValue('deleted'))), 'kept' => max(0, min(20, (int) $request->queryValue('kept')))], $request->queryValue('refused') === 'video'));
         }
         $id = explode('/', $request->path)[2] ?? '';
@@ -105,6 +105,8 @@ final class MediaLibraryHttp
             }
             return $bytes === null ? new Response(404) : (new Response(200, $bytes))->withHeader('content-type', 'image/webp');
         }
+        // Opened from a record, the page leads back to it, also once saved.
+        $return = \Utsuri\PortableCms\Conventional\View\RecordReturn::resolve($request->method === 'POST' ? $request->formValue('_from') : $request->queryValue('from'), $this->profile, $this->content, $this->translator());
         $error = null;
         $status = 200;
         $name = null;
@@ -129,7 +131,7 @@ final class MediaLibraryHttp
                     $status = 409;
                     $media = $this->library->find($id) ?? $media;
                 } elseif (!$keepForWebsite) {
-                    return Response::redirect('/media/' . $id);
+                    return Response::redirect(\Utsuri\PortableCms\Conventional\View\RecordReturn::mediaUrl($id, $return->path ?? ''));
                 } else {
                     $media = $this->library->find($id) ?? $media;
                 }
@@ -141,7 +143,21 @@ final class MediaLibraryHttp
                 $error = $this->translator()->text('media.name.invalid');
             }
         }
-        return new Response($status, MediaLibraryPage::detail($media, $this->profile, $this->content, $this->library, $session->csrfToken, $error, $name, $this->chrome, $submittedText, $submittedPoint));
+        return new Response($status, MediaLibraryPage::detail($media, $this->profile, $this->content, $this->library, $session->csrfToken, $error, $name, $this->chrome, $submittedText, $submittedPoint, $return));
+    }
+
+    /** @return list<string> "typeId/fieldId" of the decorative video fields, whose files need no description there. */
+    private function decorativeFields(): array
+    {
+        $fields = [];
+        foreach ($this->profile->types as $type) {
+            foreach ($type->fields as $field) {
+                if ($field->decorative()) {
+                    $fields[] = $type->id . '/' . $field->id;
+                }
+            }
+        }
+        return $fields;
     }
 
     /**

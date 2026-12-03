@@ -1848,6 +1848,9 @@
                         "allowed",
                         "none"
                     ]
+                },
+                "decorative": {
+                    "type": "boolean"
                 }
             }
         },

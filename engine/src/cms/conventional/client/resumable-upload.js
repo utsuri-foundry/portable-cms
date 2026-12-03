@@ -284,7 +284,7 @@ export function showPreparation(row, item) {
 	state?.remove();
 	// Until now a missing description was a quiet hint; a ready image needs it before publishing.
 	const describe = row.querySelector("[data-description-warning]");
-	if (describe) describe.className = "admin-field__error";
+	describe?.classList.replace("admin-meta", "admin-field__error");
 	if (thumbnail && item.thumbnail) {
 		const image = row.ownerDocument.createElement("img");
 		image.className = "admin-thumbnail";
@@ -470,18 +470,8 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 	const nativeButton = panel.querySelector("[data-native-upload-start]");
 	const owner = panel.closest("[data-editorial-form]") ?? panel;
 	const t = messages(panel);
+	// Only the record's library upload has cards of its own; a field's images are described in their rows.
 	const descriptions = mountMediaDescriptions(panel);
-	for (const card of panel.querySelectorAll("[data-description-job]")) {
-		void waitForJob(
-			card.dataset.descriptionJob,
-			() => {},
-			t("upload.derivative_attention"),
-		)
-			.then((ready) => {
-				if (ready) descriptions.ready(card.dataset.mediaDescription);
-			})
-			.catch(() => {});
-	}
 	if (nativeButton) nativeButton.hidden = true;
 	const chooseButtons = [...panel.querySelectorAll("[data-media-upload-choose]")];
 	const disclosure = panel.closest(".admin-picker__upload");

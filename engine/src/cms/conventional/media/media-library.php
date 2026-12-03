@@ -36,8 +36,9 @@ final readonly class MediaPage
     /** @param list<LibraryMedia> $items
      * @param string $filter One of FILTERS; "undescribed" lists the images that still need a description in a website language.
      * @param int $undescribed How many images matching the query need a description, for the filter's count.
+     * @param list<string> $decorative Undescribed images on this page that only decorative video fields use, which ask for nothing.
      */
-    public function __construct(public array $items, public bool $hasNext, public int $page, public string $query, public string $filter = 'all', public int $undescribed = 0) {}
+    public function __construct(public array $items, public bool $hasNext, public int $page, public string $query, public string $filter = 'all', public int $undescribed = 0, public array $decorative = []) {}
 
     public static function filter(string $value): string
     {
@@ -103,8 +104,10 @@ final class MediaLibrary
     /**
      * One page of the library under a filter, with the count of images still to describe for the same query.
      * @param list<string> $locales The website languages a description must cover.
+     * @param list<string> $decorativeFields "typeId/fieldId" of the profile's decorative video fields. An image
+     *     that only these fields use needs no description, so it is neither counted nor asked for.
      */
-    public function browse(string $query, int $page, string $filter, array $locales, string $defaultLocale): MediaPage
+    public function browse(string $query, int $page, string $filter, array $locales, string $defaultLocale, array $decorativeFields = []): MediaPage
     {
         $query = mb_substr(trim($query), 0, 100);
         $page = max(1, min(1000, $page));
@@ -122,6 +125,19 @@ final class MediaLibrary
                 }
             }
         }
+        $decorative = [];
+        if ($decorativeFields !== [] && $undescribed !== []) {
+            foreach ($this->uses($undescribed) as $id => $uses) {
+                $only = $uses !== [];
+                foreach ($uses as $use) {
+                    $only = $only && in_array($use->typeId . '/' . $use->fieldId, $decorativeFields, true);
+                }
+                if ($only) {
+                    $decorative[] = $id;
+                }
+            }
+            $undescribed = array_values(array_diff($undescribed, $decorative));
+        }
         if ($filter === 'undescribed') {
             $items = [];
             foreach (array_slice($undescribed, ($page - 1) * 20, 20) as $id) {
@@ -133,7 +149,9 @@ final class MediaLibrary
             return new MediaPage($items, count($undescribed) > $page * 20, $page, $query, $filter, count($undescribed));
         }
         $result = $this->repository->search($query, $page, $filter);
-        return new MediaPage(array_map($this->withFrame(...), $result->items), $result->hasNext, $result->page, $result->query, $filter, count($undescribed));
+        $items = array_map($this->withFrame(...), $result->items);
+        $quiet = array_values(array_intersect($decorative, array_map(static fn(LibraryMedia $item): string => $item->id, $items)));
+        return new MediaPage($items, $result->hasNext, $result->page, $result->query, $filter, count($undescribed), $quiet);
     }
 
     public function find(string $id): ?LibraryMedia

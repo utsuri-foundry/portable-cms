@@ -191,6 +191,25 @@ final readonly class FieldDefinition
     }
 
     /**
+     * Whether a video field's video and poster are decoration, such as a silent loop over the record's
+     * own described image: the profile's `decorative` setting. Its files then need no description
+     * there, and renderers present them with an empty alternative.
+     */
+    public function decorative(): bool
+    {
+        return $this->type === 'video_reference' && ($this->settings['decorative'] ?? false) === true;
+    }
+
+    /**
+     * Whether an image this field holds must be described before publishing. The rule belongs to the
+     * use, not to the file: the same image may be decoration in one field and need words in another.
+     */
+    public function describesMedia(): bool
+    {
+        return !$this->decorative() && ($this->settings['purpose'] ?? null) !== 'website-icon';
+    }
+
+    /**
      * Whether a repeatable group is edited as one aligned list of rows: by default when it has
      * at most three short inline fields, or as the profile's presentation chooses.
      */

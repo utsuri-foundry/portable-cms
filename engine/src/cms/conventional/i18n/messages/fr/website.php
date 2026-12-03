@@ -100,6 +100,7 @@ return [
     'media.name.conflict' => 'Quelqu’un a modifié les détails de ce fichier pendant votre saisie. Votre texte est toujours là ; vérifiez-le et enregistrez à nouveau.',
     'media.name.invalid' => 'Saisissez un nom de 180 caractères au maximum.',
     'media.save' => 'Enregistrer',
+    'media.back' => 'Retour à « {name} »',
     'media.usage.title' => 'Utilisé dans',
     'media.usage.help' => 'Les pages qui utilisent ce fichier maintenant. Les aperçus déjà créés et ce qui est déjà publié gardent le fichier avec lequel ils ont été faits.',
     'media.usage.empty' => 'Aucune page n’utilise encore ce fichier.',

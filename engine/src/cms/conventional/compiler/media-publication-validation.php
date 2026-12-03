@@ -36,6 +36,10 @@ final class MediaPublicationValidation
                         continue;
                     }
                     $text = $media->text ?? MediaText::from();
+                    // A file a decorative video field holds may be drawn there as decoration, with an empty alternative.
+                    if (self::attribute($tag, 'alt') === '' && in_array($media->id, $snapshot->decorativeMedia, true)) {
+                        continue;
+                    }
                     if (!$text->publishable($locale, $snapshot->defaultLocale)
                         || self::attribute($tag, 'alt') !== $text->localized($locale, $snapshot->defaultLocale)['alternativeText']) {
                         throw new InvalidInput('preflight.issue.media_text', ['route' => $route->route, 'id' => substr($media->id, 0, 8), 'locale' => $locale]);

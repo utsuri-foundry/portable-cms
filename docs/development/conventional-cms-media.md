@@ -51,12 +51,16 @@ see [media processing](media-processing.md#cron-recovery-acceptance).
 
 ## Describing uploaded images
 
-Native library and record uploads lead directly to one description form for the accepted images,
-even while derivative processing is queued. Enhanced record uploads show the
-same per-image controls beside the upload field as each original completes;
-their separate native form saves descriptions without submitting or replacing
-unsaved record content. Ready thumbnails appear after normal processing. Images
-are still selected in content through the ordinary picker.
+Native library uploads lead directly to one description form for the accepted
+images, even while derivative processing is queued. On a record page, an image
+in a field is described in its row: the row's missing-description line opens the
+image's card there at any time, and opens it by itself right after an upload;
+without scripts the line links to the image's page, which leads back to the
+record. The card's separate form saves descriptions without submitting or
+replacing unsaved record content. A record's library upload, offered when no
+field takes uploads, shows the same cards for the images it uploaded. Ready
+thumbnails appear after normal processing. Images are still selected in content
+through the ordinary picker.
 Description requests have a fifteen-second bound. A failed request retains the
 entered text; a retry checks the library revision again, including after a save
 completed on the server but its response was lost.
@@ -69,6 +73,7 @@ authored default-language fallback; text in languages currently off is retained.
 The library's **Need a description** filter lists the ready images that still
 lack a description in some website language and shows their count; files still
 being prepared, and files that failed, are not counted until they are ready.
+An image that only decorative video fields use is neither counted nor asked for.
 The decorative flag applies to the image across languages, as in media details.
 Names and focal points stay unchanged.
 
@@ -445,6 +450,56 @@ identifies the affected record type/records and requires a declared content
 migration. Review affected clips before applying a profile upgrade; these settings
 do not rewrite historical content or transform media.
 
+## Decorative video fields
+
+Engine 0.18.0 adds the optional boolean `video_reference.settings.decorative`
+(default `false`) to profile schemas v1, v2 and v3 and the package loader. Set it
+on a video field whose video and poster are moving decoration over imagery the
+record already describes, such as a silent home loop over the record's main
+image. Accessible practice gives decorative imagery an empty alternative, so the
+field asks for no description:
+
+```json
+{
+  "id": "homeLoop",
+  "label": "Home loop",
+  "type": "video_reference",
+  "localized": false,
+  "requiredOnDraft": false,
+  "requiredOnPublish": false,
+  "settings": {
+    "posterRequired": true,
+    "maximumBytes": 6291456,
+    "sound": "none",
+    "decorative": true
+  }
+}
+```
+
+Whether an image needs a description is decided per use, never written into the
+file: `FieldDefinition::describesMedia()` is false for a decorative video field
+(and for the website icon), and only that use is exempt. The same image chosen
+in another field, or as another field's poster, still needs its own description
+before that record is published, and its `MediaText` (including its own
+decorative flag) is never changed by the field. In practice:
+
+- The editor draws no description line or card for the field's video, poster or
+  first frame, and an upload into it opens none.
+- Publish (`RecordWorkflowService`) skips the description check for files held
+  by a decorative field, also inside a group, and keeps it for every other field.
+- The Media library counts an image as needing a description unless every use
+  it has is a top-level decorative field; an unused image still counts, and a
+  decorative field inside a group counts as its group, which asks.
+- `FrozenSnapshot::$decorativeMedia` lists the files held by decorative fields
+  of the records the build renders. Publication validation accepts `alt=""` on
+  an `<img>` of one of these files, whatever its own description; any other
+  alternative must still be its authored text.
+
+Renderers draw a decorative field's video without controls, muted, and hidden
+from assistive technology (`aria-hidden="true"`), and a poster drawn as an
+image with `alt=""`, whatever the file's own text, because the record's own
+image carries the description. Profiles using the setting require engine 0.18.0
+or later (`compatibility.engine.minimum`).
 ## Administration video previews
 
 Engine 0.5.1 uses visual cards for both video and separate poster choices. Native

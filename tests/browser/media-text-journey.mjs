@@ -40,11 +40,19 @@ try {
 		"/records/project/10000000000000000000000000000001",
 		"[data-editorial-form]",
 	);
+	// The image's details lead back to the record they are opened from.
+	const film = "/records/project/10000000000000000000000000000001";
 	assert.equal(
 		await evaluate(
-			`document.querySelector('#field-gallery a[href="${path}"]').textContent`,
+			`document.querySelector('#field-gallery .admin-selection__link[href="${path}?from=${encodeURIComponent(film)}"]').textContent`,
 		),
 		"Image details",
+	);
+	await evaluate(
+		`document.querySelector('#field-gallery .admin-selection__link[href="${path}?from=${encodeURIComponent(film)}"]').click()`,
+	);
+	await ready(
+		`location.pathname===${JSON.stringify(path)} && document.readyState==='complete' && document.querySelector('.admin-back a')?.getAttribute('href')===${JSON.stringify(film)}`,
 	);
 	await navigate(path, "[name=alternativeText__en]");
 	// Languages by name, a square crop with the numbers folded, and no state word on a ready image.
@@ -150,7 +158,7 @@ try {
 	);
 	assert.deepEqual(browserErrors, []);
 	console.log(
-		"PASS real Chromium no-script media alternatives, captions, credits, conflicts, hostile text, decorative flag and library uploads.",
+		"PASS real Chromium no-script media alternatives, captions, credits, conflicts, hostile text, decorative flag, library uploads and the way back to the record an image is opened from.",
 	);
 } finally {
 	await command("Emulation.setScriptExecutionDisabled", { value: false });

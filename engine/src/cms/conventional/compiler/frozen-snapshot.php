@@ -128,6 +128,12 @@ final readonly class FrozenSnapshot
         public ?string $liveRecordId = null,
         public array $preparationLocales = [],
         public ?\Utsuri\PortableCms\Conventional\Content\WebsiteIdentity $websiteIdentity = null,
+        /**
+         * Files the rendered records hold in decorative video fields. A renderer presents them there with
+         * an empty alternative, which publication accepts for these files whatever their own description.
+         * @var list<string>
+         */
+        public array $decorativeMedia = [],
     ) {
         $this->recordIndex = $recordIndex;
         $this->mediaIndex = $mediaIndex;
@@ -240,6 +246,12 @@ final readonly class FrozenSnapshot
                 }
             }
         }
+        $decorative = [];
+        foreach ($records as $record) {
+            if ($record->workflowState === 'published' || ($includeDrafts && $record->workflowState === 'draft')) {
+                $decorative = [...$decorative, ...\Utsuri\PortableCms\Conventional\Content\VideoReference::decorativeMedia($package->manifest->type($record->typeId)->fields, $record->body, $locales)];
+            }
+        }
         $createdAt = new \DateTimeImmutable((string) ($document['createdAt'] ?? ''));
         $context = isset($document['publicUrlContext']) ? PublicUrlContext::from($document['publicUrlContext']) : null;
         $history = isset($document['publishedSlugHistory']) ? PublishedSlugHistory::from($document['publishedSlugHistory']) : null;
@@ -271,6 +283,7 @@ final readonly class FrozenSnapshot
             null,
             $languages->preparation,
             $identity,
+            array_values(array_unique($decorative)),
         );
     }
 
@@ -303,7 +316,7 @@ final readonly class FrozenSnapshot
         if (!isset($this->recordIndex[$recordId])) {
             throw new \InvalidArgumentException('Live preview record is not in the snapshot');
         }
-        return new self($this->id, $this->createdAt, $this->profileId, $this->profileVersion, $this->profileChecksum, $this->defaultLocale, $this->locales, $this->records, $this->media, $this->recordIndex, $this->mediaIndex, $this->designRegistries, $this->publicUrlContext, $this->publishedSlugHistory, $this->includeDrafts, $this->wording, $recordId, $this->preparationLocales, $this->websiteIdentity);
+        return new self($this->id, $this->createdAt, $this->profileId, $this->profileVersion, $this->profileChecksum, $this->defaultLocale, $this->locales, $this->records, $this->media, $this->recordIndex, $this->mediaIndex, $this->designRegistries, $this->publicUrlContext, $this->publishedSlugHistory, $this->includeDrafts, $this->wording, $recordId, $this->preparationLocales, $this->websiteIdentity, $this->decorativeMedia);
     }
 
     /** One render-selection policy, used by profiles without rewriting saved workflow states. */

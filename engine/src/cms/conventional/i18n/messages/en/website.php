@@ -100,6 +100,7 @@ return [
     'media.name.conflict' => 'Someone else changed this file’s details while you were editing. Your text is still here; check it and save again.',
     'media.name.invalid' => 'Enter a name of at most 180 characters.',
     'media.save' => 'Save',
+    'media.back' => 'Back to “{name}”',
     'media.usage.title' => 'Used in',
     'media.usage.help' => 'The pages that use this file now. Previews already made and what is already published keep the file they were made with.',
     'media.usage.empty' => 'No page uses this file yet.',

@@ -24,6 +24,8 @@ final class MemoryMediaLibrary implements MediaLibraryRepository
     /** @var array<string, LibraryMedia> */
     public array $items = [];
     public int $writes = 0;
+    /** @var array<string, list<array{recordId: string, typeId: string, fieldId: string}>> */
+    public array $usages = [];
 
     public function search(string $query, int $page, string $kind = 'all'): MediaPage
     {
@@ -50,7 +52,7 @@ final class MemoryMediaLibrary implements MediaLibraryRepository
 
     public function usage(string $id): array
     {
-        return [];
+        return $this->usages[$id] ?? [];
     }
 
     public function rename(string $id, int $expectedRevision, string $name, string $actorId, string $auditId, DateTimeImmutable $now, ?\Utsuri\PortableCms\Conventional\Media\MediaText $text = null, ?\Utsuri\PortableCms\Conventional\Media\FocalPoint $focalPoint = null, bool $keepForWebsite = false): bool

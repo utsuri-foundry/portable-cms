@@ -43,7 +43,7 @@ final class MediaLibraryPage
         }
         $items = '';
         foreach ($page->items as $media) {
-            $items .= self::card($media, $profile, $cronOnly, $t, $preparation);
+            $items .= self::card($media, $profile, $cronOnly, $t, $preparation, in_array($media->id, $page->decorative, true));
         }
         $markup .= $items === ''
             ? self::empty($page, $t)
@@ -112,11 +112,11 @@ final class MediaLibraryPage
     }
 
     /** Thumbnail and name; a line only where the editor has something to do or to wait for. */
-    private static function card(LibraryMedia $media, ProfileManifest $profile, bool $cronOnly, Translator $t, ?MediaPreparation $preparation = null): string
+    private static function card(LibraryMedia $media, ProfileManifest $profile, bool $cronOnly, Translator $t, ?MediaPreparation $preparation = null, bool $decorative = false): string
     {
         $failed = $media->status === 'needs_attention' || $media->errorCode !== null;
         $pending = !$failed && $media->status !== 'ready';
-        $warning = $failed || $pending ? '' : MediaDescriptionsForm::warning($media, $profile, $t);
+        $warning = $failed || $pending || $decorative ? '' : MediaDescriptionsForm::warning($media, $profile, $t);
         return '<li class="admin-card admin-media-card" data-media-card="' . ($failed ? 'failed' : ($pending ? 'pending' : 'ready')) . '"><a href="' . Html::url('/media/' . $media->id) . '">' . ReferenceControls::thumbnail($media, true)
             . '<strong>' . Html::text($media->name) . '</strong></a>'
             . ($pending ? '<p class="admin-meta" role="status">' . ($preparation === null ? $t->html($cronOnly ? 'media.pending.minutes' : 'media.pending.moment') : Html::text($t->message($preparation->message($media)))) . '</p>' : '')
@@ -141,7 +141,7 @@ final class MediaLibraryPage
     /** @param ?array<string, mixed> $submittedText
      * @param ?array{x: string, y: string, reset: bool} $submittedPoint
      */
-    public static function detail(LibraryMedia $media, ProfileManifest $profile, ContentService $content, MediaLibrary $library, string $csrf, ?string $error = null, ?string $submittedName = null, ?AdminChrome $chrome = null, ?array $submittedText = null, ?array $submittedPoint = null): string
+    public static function detail(LibraryMedia $media, ProfileManifest $profile, ContentService $content, MediaLibrary $library, string $csrf, ?string $error = null, ?string $submittedName = null, ?AdminChrome $chrome = null, ?array $submittedText = null, ?array $submittedPoint = null, ?RecordReturn $return = null): string
     {
         $t = AdminShell::translator($chrome);
         $uses = $library->uses([$media->id])[$media->id] ?? [];
@@ -160,9 +160,10 @@ final class MediaLibraryPage
         $keep = $media->ownerRecordId !== null && in_array($chrome?->role, ['owner', 'administrator'], true) && $media->status === 'ready' && $image
             ? '<div class="admin-help-row"><button type="submit" name="_website_owner" value="1" formnovalidate class="admin-button--quiet" aria-describedby="media-keep-help">' . $t->html('website_media.keep') . '</button>' . FieldHelp::toggle('media-keep-help', $t->text('website_media.keep'), $t) . '</div>' . FieldHelp::text('media-keep-help', $t->html('website_media.keep_help'))
             : '';
-        $markup = AdminShell::breadcrumbs([[$t->text('shell.group.content'), null], [$t->text('media.title'), '/media'], [$media->name, null]], $t)
+        // Opened from a record, the way back to it takes the trail's place; from the library the trail leads back.
+        $markup = ($return?->link($t) ?? AdminShell::breadcrumbs([[$t->text('shell.group.content'), null], [$t->text('media.title'), '/media'], [$media->name, null]], $t))
             . AdminShell::header($media->name)
-            . '<form class="admin-form admin-media-detail" method="post" action="' . Html::url('/media/' . $media->id) . '"><input type="hidden" name="_csrf" value="' . Html::attribute($csrf) . '"><input type="hidden" name="_revision" value="' . $media->metadataRevision . '">'
+            . '<form class="admin-form admin-media-detail" method="post" action="' . Html::url('/media/' . $media->id) . '"><input type="hidden" name="_csrf" value="' . Html::attribute($csrf) . '"><input type="hidden" name="_revision" value="' . $media->metadataRevision . '">' . ($return?->field() ?? '')
             . '<div class="admin-media-detail__picture">' . $picture . '</div><div class="admin-media-detail__side">'
             . ($error === null ? '' : '<p role="alert" class="admin-field__error">' . Html::text($error) . '</p>')
             . '<div class="admin-field"><div class="admin-help-row"><label for="media-name">' . $t->html('media.name.label') . '</label>' . FieldHelp::toggle('media-name-help', $t->text('media.name.label'), $t) . '</div>' . FieldHelp::text('media-name-help', $t->html('media.name.help'))

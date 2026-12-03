@@ -16,7 +16,12 @@ ordinary rendition plus every available prepared width. Select the media ID in
 renditions, with no private originals.
 
 Keep ordinary `src`, dimensions, authored alternative text and appropriate
-loading behavior, and add these engine-escaped attributes:
+loading behavior. A field the profile marks decorative (a video field with
+`decorative: true`, see [decorative video fields](conventional-cms-media.md#decorative-video-fields))
+is the exception: draw its video muted, without controls and with
+`aria-hidden="true"`, and its poster, when drawn as an image, with `alt=""`.
+Check the field with `FieldDefinition::decorative()`; the same file elsewhere
+keeps its authored text. Add these engine-escaped attributes:
 
 `ResponsiveImage::attributes($media, $route, '(max-width: 760px) 100vw, 67vw')`.
 

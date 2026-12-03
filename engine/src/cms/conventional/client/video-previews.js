@@ -121,13 +121,29 @@ export function mountVideoField(field) {
 		if (clear) clear.hidden = !id;
 		const name = field.querySelector(`[data-video-name="${kind}"]`);
 		name.textContent = id ? button.dataset.mediaName : field.dataset.videoNone;
+		// The file's page leads back to the record it is opened from.
+		const from = field.dataset.mediaFrom;
+		const page = id
+			? `/media/${id}${from ? `?from=${encodeURIComponent(from)}` : ""}`
+			: "";
 		const link = field.querySelector(`[data-video-link="${kind}"]`);
 		if (link) {
 			link.hidden = !id;
-			if (id) link.href = `/media/${id}`;
+			if (id) link.href = page;
 		}
 		// The row shows the chosen file with the thumbnail its library entry already carries.
 		const row = field.querySelector(`[data-video-row="${kind}"]`);
+		// A poster's row says what its description still needs, as the server would have.
+		const line = row?.querySelector("[data-describe]");
+		if (line) {
+			if (line.getAttribute("aria-expanded") === "true") line.click();
+			const warning = id ? (button.dataset.mediaWarning ?? "") : "";
+			line.dataset.descriptionWarning = id;
+			line.textContent = warning;
+			line.hidden = !warning;
+			if (line.tagName === "A") line.href = page;
+			else line.dataset.href = page;
+		}
 		if (row) {
 			row.hidden = !id;
 			delete row.dataset.mediaPending;
