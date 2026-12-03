@@ -67,12 +67,112 @@ final class JsonSchemaValidator
     /** Current projections and their compiler output, never full retained history. */
     public static function validateSnapshotJson(string $documentJson, string $schemaJson): void
     {
-        self::validateBounded($documentJson, $schemaJson, 4_194_304, 250_000);
+        self::validateBounded($documentJson, $schemaJson, Preview\PreviewCapacity::SNAPSHOT_BYTES, Preview\PreviewCapacity::SNAPSHOT_NODES);
     }
 
     public static function validateArtifactJson(string $documentJson, string $schemaJson): void
     {
-        self::validateBounded($documentJson, $schemaJson, 8_388_608, 250_000);
+        self::validateBounded($documentJson, $schemaJson, Preview\PreviewCapacity::ARTIFACT_JSON_BYTES, Preview\PreviewCapacity::ARTIFACT_JSON_NODES);
+    }
+
+    /**
+     * A search index the compiler encoded itself: $json is exactly the encoding of $document.
+     * @param array<string, mixed> $document
+     */
+    public static function validateSearchDocument(array $document, string $json, string $schemaJson): void
+    {
+        self::validateEncoded($document, $json, $schemaJson, 8_388_608, 250_000, ['documents', 'terms']);
+    }
+
+    /**
+     * A frozen snapshot the engine encoded itself: $json is exactly the encoding of $document.
+     * @param array<string, mixed> $document
+     */
+    public static function validateSnapshotDocument(array $document, string $json, string $schemaJson): void
+    {
+        self::validateEncoded($document, $json, $schemaJson, Preview\PreviewCapacity::SNAPSHOT_BYTES, Preview\PreviewCapacity::SNAPSHOT_NODES, ['records', 'media']);
+    }
+
+    /**
+     * An artifact manifest the compiler encoded itself: $json is exactly the encoding of $manifest.
+     * @param array<string, mixed> $manifest
+     */
+    public static function validateArtifactDocument(array $manifest, string $json, string $schemaJson): void
+    {
+        self::validateEncoded($manifest, $json, $schemaJson, Preview\PreviewCapacity::ARTIFACT_JSON_BYTES, Preview\PreviewCapacity::ARTIFACT_JSON_NODES, ['files', 'publicMedia', 'routeIdentities']);
+    }
+
+    /**
+     * Validates a document the engine encoded from PHP values, as validating its JSON would, without
+     * decoding all of it into one object graph: the long lists named in $itemized are checked one
+     * item at a time against their item schema, and their length against the list's bounds. Only
+     * lists whose schema constrains no more than length and items are taken item by item.
+     *
+     * @param array<string, mixed> $document
+     * @param list<string> $itemized
+     */
+    private static function validateEncoded(array $document, string $json, string $schemaJson, int $maximumBytes, int $maximumNodes, array $itemized): void
+    {
+        if (strlen($json) > $maximumBytes || strlen($schemaJson) > self::MAX_SCHEMA_BYTES) {
+            throw new SchemaValidationFailure('Schema validation input exceeds its byte limit');
+        }
+        try {
+            $schema = json_decode($schemaJson, false, self::MAX_DEPTH, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $error) {
+            throw new SchemaValidationFailure('Schema validation input is not valid bounded JSON', previous: $error);
+        }
+        if (!is_object($schema) || ($schema->{'$schema'} ?? null) !== self::DRAFT) {
+            throw new SchemaValidationFailure('Schema must declare JSON Schema Draft 2020-12');
+        }
+        $nodes = 0;
+        self::inspectValue($schema, 0, $nodes, true);
+        $nodes = 0;
+        self::inspectValue($document, 0, $nodes, false, $maximumNodes);
+        $validator = new CompliantValidator(null, self::MAX_ERRORS, false);
+        $lists = [];
+        foreach ($itemized as $name) {
+            $list = $schema->properties->{$name} ?? null;
+            $value = $document[$name] ?? null;
+            if (!is_object($list) || !is_object($list->items ?? null) || !is_array($value) || !array_is_list($value) || count($value) < 2 || ($list->minItems ?? 0) > 1
+                || array_diff(array_keys(get_object_vars($list)), ['type', 'minItems', 'maxItems', 'items']) !== [] || isset($list->items->{'$defs'})) {
+                continue;
+            }
+            if (count($value) > ($list->maxItems ?? PHP_INT_MAX)) {
+                throw new SchemaValidationFailure('Document does not satisfy its schema', [['path' => '/' . $name, 'keyword' => 'maxItems', 'message' => self::safeMessage('maxItems')]]);
+            }
+            $lists[$name] = (object) ['$schema' => self::DRAFT, '$defs' => $schema->{'$defs'} ?? new \stdClass(), ...get_object_vars($list->items)];
+            // The rest of the document keeps one item, so every other constraint applies as before.
+            $document[$name] = [$value[0]];
+            foreach ($value as $index => $item) {
+                self::validateDecoded($validator, self::objects($item), $lists[$name], '/' . $name . '/' . $index);
+            }
+        }
+        self::validateDecoded($validator, self::objects($document), $schema, '');
+    }
+
+    /** The JSON object graph of an engine value, as decoding its encoding gives it. */
+    private static function objects(mixed $value): mixed
+    {
+        try {
+            return json_decode(json_encode($value, JSON_THROW_ON_ERROR), false, self::MAX_DEPTH, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $error) {
+            throw new SchemaValidationFailure('Schema validation input is not valid bounded JSON', previous: $error);
+        }
+    }
+
+    private static function validateDecoded(CompliantValidator $validator, mixed $document, object $schema, string $prefix): void
+    {
+        try {
+            $result = $validator->validate($document, $schema);
+        } catch (\Throwable $error) {
+            throw new SchemaValidationFailure('Schema execution failed safely', previous: $error);
+        }
+        if ($result->isValid()) {
+            return;
+        }
+        $error = $result->error();
+        $issues = $error === null ? [] : array_map(static fn(array $issue): array => ['path' => mb_substr($prefix . ($issue['path'] === '/' ? '' : $issue['path']), 0, 240)] + $issue, self::projectIssues($error));
+        throw new SchemaValidationFailure('Document does not satisfy its schema', $issues);
     }
 
     public static function validateSearchJson(string $documentJson, string $schemaJson): void

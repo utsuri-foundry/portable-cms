@@ -28,10 +28,16 @@ interface PublicationTarget extends FeedTarget
 /** Dedicated Apache document root. In-place publication is journaled, not falsely atomic. */
 final class FilesystemPublicationTarget implements PublicationTarget
 {
+    /** Writes of every file of an artifact, artifact.json and .htaccess, then removals of the previous one's. */
+    private const MAX_ACTIONS = 2 * (\Utsuri\PortableCms\Conventional\Preview\PreviewCapacity::ARTIFACT_FILES + 2);
+
     private string $root;
     private string $privateRoot;
 
     private FeedRetention $feedRetention;
+
+    /** The artifact whose public files this lock hold verified, until this target writes, removes or retains again. */
+    private ?string $verified = null;
 
     public function __construct(string $root, string $privateRoot, private readonly string $secret, private readonly ?\Closure $afterWrite = null)
     {
@@ -60,9 +66,11 @@ final class FilesystemPublicationTarget implements PublicationTarget
             if (!HostIo::attempt(fn() => flock($stream, LOCK_EX | LOCK_NB))->value) {
                 return false;
             }
+            $this->verified = null;
             try {
                 return $operation();
             } finally {
+                $this->verified = null;
                 HostIo::required(fn() => flock($stream, LOCK_UN));
             }
         } finally {
@@ -77,6 +85,7 @@ final class FilesystemPublicationTarget implements PublicationTarget
 
     public function retainFeed(FeedRetention $retention): void
     {
+        $this->verified = null;
         $this->feedRetention = $retention;
     }
 
@@ -86,6 +95,7 @@ final class FilesystemPublicationTarget implements PublicationTarget
             $this->privateRoot,
             fn(string $path, string $bytes) => $this->write($this->path($path, true), $bytes, 0644),
             function (string $path): void {
+                $this->verified = null;
                 $candidate = $this->path($path, false);
                 if (is_file($candidate)) {
                     HostIo::required(fn() => unlink($candidate));
@@ -160,6 +170,7 @@ final class FilesystemPublicationTarget implements PublicationTarget
                     ($this->afterWrite)($path, $index);
                 }
             } else {
+                $this->verified = null;
                 $candidate = $this->path($path, false);
                 if (file_exists($candidate)) {
                     HostIo::required(fn() => unlink($candidate));
@@ -235,8 +246,16 @@ final class FilesystemPublicationTarget implements PublicationTarget
         $this->verify($artifact);
     }
 
+    /**
+     * Hashes every public file of the artifact. Completion, its receipt and its authentication follow
+     * one another under one lock hold, so the files are read once for all three.
+     */
     private function verify(ReleaseArtifact $artifact): void
     {
+        $identity = $artifact->checksum . ':' . hash('sha256', $artifact->rules());
+        if ($this->verified === $identity) {
+            return;
+        }
         foreach ($artifact->files as $file) {
             if ($this->feedRetention->suppresses($file['path'], $artifact->document['contentFeed']['snapshotId'] ?? null)) {
                 continue;
@@ -253,6 +272,7 @@ final class FilesystemPublicationTarget implements PublicationTarget
                 throw new PublicationFailure('target_verification_failed');
             }
         }
+        $this->verified = $identity;
     }
 
     public function cleanupJournal(string $id): void
@@ -293,6 +313,7 @@ final class FilesystemPublicationTarget implements PublicationTarget
 
     private function write(string $path, string|\Utsuri\PortableCms\Conventional\Media\MediaDelivery $bytes, int $permissions): void
     {
+        $this->verified = null;
         $temporary = HostIo::attempt(fn() => tempnam(dirname($path), '.cms-write-'))->value;
         if (!is_string($temporary)) {
             throw new PublicationFailure('target_write_failed');
@@ -335,7 +356,7 @@ final class FilesystemPublicationTarget implements PublicationTarget
         $bytes = HostIo::attempt(fn() => file_get_contents($path))->value;
         $value = is_string($bytes) && strlen($bytes) <= 1000 ? json_decode($bytes, true, 8, JSON_THROW_ON_ERROR) : null;
         if (!is_array($value) || count($value) !== 3 || !is_string($value['identity'] ?? null) || !is_string($value['mode'] ?? null)
-            || !in_array($value['mode'], ['publication', 'recovery'], true) || !is_int($value['cursor'] ?? null) || $value['cursor'] < 0 || $value['cursor'] > 4002) {
+            || !in_array($value['mode'], ['publication', 'recovery'], true) || !is_int($value['cursor'] ?? null) || $value['cursor'] < 0 || $value['cursor'] > self::MAX_ACTIONS) {
             throw new PublicationFailure('publication_journal_invalid');
         }
         return $value;

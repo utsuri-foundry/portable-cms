@@ -212,6 +212,29 @@ keys never become content identity. Public bytes receive the portable variant
 name. The complete static `artifact.json`, including profile/compiler/design
 provenance and file hashes, is itself included in the private preview inventory.
 
+### Preparing a large site in steps
+
+Before it builds, the worker prepares what a build reads in bulk and can keep:
+it verifies the SHA-256 of every private derivative of the drawn records and the
+website's own images once, and draws the sharing images the profile selects. It
+works for at most 60 seconds per claim, then hands the job back to the queue
+(`preparing`, no attempt spent) and the next invocation resumes; a small site
+prepares and builds in one invocation as before. Prepared files live in private
+storage beside the previews (`previews/prepared`): verified renditions by their
+checksum, as hard links to the immutable derivatives where the host allows (a
+copy otherwise), and sharing images by their source checksum and processor
+version. After each successful build, entries the build no longer uses are
+removed, so deleted media do not stay on disk because of previews.
+
+The build then links each published rendition from prepared storage into the
+artifact without reading it again: thousands of images share their disk with the
+private derivatives and are not copied for every preview. A rendition that is not
+prepared is linked or copied and verified as it is placed. The committed preview
+checks such linked files by device, inode, size and modification time (their
+other name keeps the inode from reuse) and every other file by its SHA-256;
+serving still verifies every file it returns. Release copies remain real files in
+the public root.
+
 After filesystem verification and private commit, the repository accepts
 completion only from the current unexpired lease. Ready status and its audit
 event become durable together. An interrupted worker is recoverable after lease

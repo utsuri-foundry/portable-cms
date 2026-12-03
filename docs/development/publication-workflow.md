@@ -334,15 +334,19 @@ single shared-filesystem target, not a distributed multi-node publisher.
 
 | Boundary | Limit |
 | --- | --- |
-| One batch | 8 files; 256 MiB of declared asset bytes |
-| One worker invocation | Up to 32 batches within its time budget |
-| Ordinary assets in a release | 200 MiB aggregate |
+| One batch | 64 files; 256 MiB of declared asset bytes |
+| One worker invocation | Up to 256 batches within its time budget |
+| Files in a release | 40,000, besides `artifact.json` and the delivery rules |
 | One prepared video | 256 MiB, with [host/profile qualification](conventional-cms-media.md#qualifying-larger-trailers) |
-| Complete artifact | 8 GiB |
+| Complete artifact, images and video included | 8 GiB |
 
 Qualify the intended complete site against the host's timeout; the format ceiling
 is not a host capacity promise. Video bytes stream from verified private files
-into temporary public files rather than loading into PHP strings.
+into temporary public files rather than loading into PHP strings. A site with about
+6,000 images publishes about 30,000 files in a few invocations; see the
+[measured budget](export-capacity.md#the-website-preview-and-its-publication).
+One invocation reads the approved preview's inventory and validates its
+`artifact.json` once, not for every batch or file.
 
 Delivery writes assets before HTML, then rules, then removes obsolete managed
 files. It prunes empty route directories without touching unrelated content or
@@ -361,7 +365,9 @@ Activation verifies every declared asset and HTML route, manifest, applied
 rules and absence of obsolete managed files. An HMAC-authenticated receipt pins
 release, predecessor, artifact, target, context, rules and verification ID. The
 service checks its signature, scope and target bytes before compare-and-set
-activation. Receipt, history, active pointer and actor audit commit together.
+activation. Completion, receipt and authentication follow one another under one
+lock hold, so the target's bytes are read once for all three; any write, removal
+or retention change by the target in between reads them again. Receipt, history, active pointer and actor audit commit together.
 Filesystem or activation-transaction failure cannot promote the pending release.
 Recovery restores and verifies preceding exact bytes, or removes this attempt's
 owned files if there was no prior release. Without an initial checked journal,

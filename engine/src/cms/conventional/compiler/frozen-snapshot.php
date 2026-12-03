@@ -136,7 +136,7 @@ final readonly class FrozenSnapshot
     public static function load(string $path, string $schemaPath, ProfilePackage $package): self
     {
         $size = filesize($path);
-        if (!is_int($size) || $size > \Utsuri\PortableCms\Conventional\Export\ExportCapacity::SNAPSHOT_BYTES) {
+        if (!is_int($size) || $size > \Utsuri\PortableCms\Conventional\Preview\PreviewCapacity::SNAPSHOT_BYTES) {
             throw new \InvalidArgumentException('Frozen snapshot exceeds its current-content byte budget');
         }
         $contents = file_get_contents($path);

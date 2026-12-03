@@ -9,12 +9,6 @@ use Throwable;
 
 final class MariaDbPreviewRepository implements PreviewCleanupRepository, EditorPreviewRepository
 {
-    // The measured website preview bounds; export packages have their own, larger capacity.
-    private const RECORDS = 2_000;
-    private const MEDIA = 5_000;
-    private const RELATIONSHIPS = 32_000;
-    private const DERIVATIVES = 20_000;
-
     /** @param (\Closure(PreviewSnapshot): void)|null $preflight */
     public function __construct(private readonly PDO $pdo, private readonly ?\Utsuri\PortableCms\Conventional\Design\RegistryDocument $designDefaults = null, private readonly ?string $profileChecksum = null, private readonly ?\Closure $preflight = null, private readonly ?\Utsuri\PortableCms\Conventional\Compiler\PublicUrlContext $publicUrlContext = null, private readonly ?\Utsuri\PortableCms\Conventional\Compiler\PublishedSlugHistory $publishedSlugHistory = null, private readonly ?\Utsuri\PortableCms\Conventional\Publication\HoldingSnapshotSource $holdingSource = null)
     {
@@ -108,15 +102,17 @@ final class MariaDbPreviewRepository implements PreviewCleanupRepository, Editor
         $this->pdo->beginTransaction();
         try {
             // Lock before creating the repeatable-read view: saves cannot change a selected head.
-            $this->pdo->query('SELECT id FROM cms_records ORDER BY id LIMIT 2001 FOR UPDATE')->fetchAll(PDO::FETCH_COLUMN);
+            $this->pdo->query('SELECT id FROM cms_records ORDER BY id LIMIT ' . (PreviewCapacity::RECORDS + 1) . ' FOR UPDATE')->fetchAll(PDO::FETCH_COLUMN);
             if ($includeDrafts && $this->holdingSource === null) {
                 $this->pdo->exec("UPDATE cms_records SET editing_session_hash = NULL WHERE workflow_state <> 'archived'");
             }
             $snapshot = $this->holdingSource?->freeze($profileId, $profileVersion, $locales, $now) ?? $this->freezeSnapshot($profileId, $profileVersion, $locales, $now, $includeDrafts, $includePreparation);
-            if ($this->preflight !== null) {
-                ($this->preflight)($snapshot);
-            }
             $snapshotJson = self::encodeSnapshot($snapshot);
+            [$recordCount, $preparationLocales, $holding] = [count($snapshot->records), $snapshot->preparationLocales, $snapshot->holdingPage !== null];
+            if ($this->preflight !== null) {
+                // The check alone holds the projection, so it lets go of what it no longer needs.
+                ($this->preflight)(self::handOver($snapshot));
+            }
             $payload = json_encode(
                 ['formatVersion' => 1, 'previewId' => $previewId],
                 JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
@@ -152,24 +148,24 @@ SQL);
                 'profile_version' => $profileVersion,
                 'snapshot_json' => $snapshotJson,
                 'include_drafts' => $includeDrafts ? 1 : 0,
-                'include_preparation' => $snapshot->preparationLocales === [] ? 0 : 1,
+                'include_preparation' => $preparationLocales === [] ? 0 : 1,
                 'job_id' => $jobId,
                 'created_by' => $actorUserId,
                 'created_at' => $time,
                 'updated_at' => $time,
-                'build_kind' => $snapshot->holdingPage === null ? 'website' : 'holding',
+                'build_kind' => $holding ? 'holding' : 'website',
             ]);
             $this->audit($auditId, $actorUserId, 'preview_queued', [
                 'profileId' => $profileId,
                 'previewId' => $previewId,
                 'jobId' => $jobId,
-                'recordCount' => count($snapshot->records),
+                'recordCount' => $recordCount,
                 'includeDrafts' => $includeDrafts ? 1 : 0,
-                'buildKind' => $snapshot->holdingPage === null ? 'website' : 'holding',
-                ...($snapshot->preparationLocales === [] ? [] : ['preparationLocales' => implode(',', $snapshot->preparationLocales)]),
+                'buildKind' => $holding ? 'holding' : 'website',
+                ...($preparationLocales === [] ? [] : ['preparationLocales' => implode(',', $preparationLocales)]),
             ], $time);
             $this->pdo->commit();
-            return new PreviewStatus($previewId, 'queued', $jobId, null, null, $now, $now, $includeDrafts, $snapshot->holdingPage === null ? 'website' : 'holding', includePreparation: $snapshot->preparationLocales !== [], createdBy: $actorUserId);
+            return new PreviewStatus($previewId, 'queued', $jobId, null, null, $now, $now, $includeDrafts, $holding ? 'holding' : 'website', includePreparation: $preparationLocales !== [], createdBy: $actorUserId);
         } catch (Throwable $error) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
@@ -462,6 +458,40 @@ SQL);
         }
     }
 
+    public function release(PreviewJob $job, array $progress, \DateTimeImmutable $now): void
+    {
+        $time = self::databaseTime($now);
+        $this->pdo->beginTransaction();
+        try {
+            $this->lockedLease($job, $now);
+            $update = $this->pdo->prepare(<<<'SQL'
+UPDATE cms_jobs
+SET status = 'queued', attempts = GREATEST(attempts - 1, 0), available_at = :available_at,
+    lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
+    progress_json = :progress, error_code = NULL, updated_at = :updated_at
+WHERE id = :id AND status = 'running' AND lease_token = :lease_token
+SQL);
+            $update->execute([
+                'available_at' => $time,
+                'progress' => json_encode(['phase' => 'preparing'] + $progress, JSON_THROW_ON_ERROR),
+                'updated_at' => $time,
+                'id' => $job->id,
+                'lease_token' => $job->leaseToken,
+            ]);
+            $preview = $this->pdo->prepare("UPDATE cms_previews SET status = 'queued', updated_at = :updated_at WHERE id = :id AND job_id = :job_id AND status = 'building'");
+            $preview->execute(['updated_at' => $time, 'id' => $job->previewId, 'job_id' => $job->id]);
+            if ($update->rowCount() !== 1 || $preview->rowCount() !== 1) {
+                throw new \RuntimeException('Preview job release compare-and-set failed');
+            }
+            $this->pdo->commit();
+        } catch (Throwable $error) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $error;
+        }
+    }
+
     public function delete(
         string $previewId,
         string $actorUserId,
@@ -557,20 +587,21 @@ SELECT (SELECT COALESCE(SUM(OCTET_LENGTH(text_json)), 0) FROM cms_media WHERE st
        (SELECT COUNT(*) FROM cms_media_derivatives) AS derivative_count,
        (SELECT COUNT(*) FROM cms_record_relationship_index i JOIN cms_records r ON r.id = i.record_id AND i.revision_id = ({$selected})) AS relationship_count
 SQL)->fetch(PDO::FETCH_ASSOC);
-        if ($bytes + (int) $facts['text_bytes'] > \Utsuri\PortableCms\Conventional\Export\ExportCapacity::SNAPSHOT_BYTES
-            || (int) $facts['media_count'] > self::MEDIA
-            || (int) $facts['relationship_count'] > self::RELATIONSHIPS
-            || (int) $facts['derivative_count'] > self::DERIVATIVES) {
+        if ($bytes + (int) $facts['text_bytes'] > PreviewCapacity::SELECTED_BYTES
+            || (int) $facts['media_count'] > PreviewCapacity::MEDIA
+            || (int) $facts['relationship_count'] > PreviewCapacity::RELATIONSHIPS
+            || (int) $facts['derivative_count'] > PreviewCapacity::DERIVATIVES) {
             throw new PreviewPreflightFailure([new \Utsuri\PortableCms\Conventional\I18n\Message('preflight.issue.capacity')]);
         }
+        $limit = PreviewCapacity::RECORDS + 1;
         $rows = $this->pdo->query(<<<SQL
 SELECT r.id, r.type_id, r.workflow_state, rr.id AS current_revision_id, rr.revision_number AS current_revision_number, rr.body_json
 FROM cms_records r
 JOIN cms_record_revisions rr ON rr.id = {$selected} AND rr.record_id = r.id
 ORDER BY r.type_id ASC, r.id ASC
-LIMIT 2001
+LIMIT {$limit}
 SQL)->fetchAll(PDO::FETCH_ASSOC);
-        if (count($rows) > self::RECORDS) {
+        if (count($rows) > PreviewCapacity::RECORDS) {
             throw new PreviewPreflightFailure([new \Utsuri\PortableCms\Conventional\I18n\Message('preflight.issue.capacity')]);
         }
         $relationships = [];
@@ -753,6 +784,14 @@ SQL);
             (int) ($row['include_preparation'] ?? 0) === 1,
             is_string($row['created_by'] ?? null) ? $row['created_by'] : null,
         );
+    }
+
+    /** Passes a value on without keeping a reference to it here. */
+    private static function handOver(mixed &$value): mixed
+    {
+        $handed = $value;
+        $value = null;
+        return $handed;
     }
 
     private static function encodeSnapshot(PreviewSnapshot $snapshot): string

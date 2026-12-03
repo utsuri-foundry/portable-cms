@@ -230,11 +230,10 @@ try {
     assertSameValue($tier['records'], $report['records'], 'capture retains the consistent view from before the concurrent save');
     assertSameValue($tier['records'] + 1, (int) $source->query('SELECT COUNT(*) FROM cms_records')->fetchColumn(), 'capture never prunes or blocks the concurrent ordinary save');
     assertTrueValue(is_string($concurrentId), 'the concurrent snapshot seam was exercised');
-    try {
-        (new MariaDbPreviewRepository($source))->freezeSnapshot($profile->manifest->id, $profile->manifest->version, $profile->manifest->locales, $clock->now(), false);
-        throw new RuntimeException('The preview count bound was ignored');
-    } catch (\Utsuri\PortableCms\Conventional\Preview\PreviewPreflightFailure) {
-    }
+    // The preview's record bound admits this tier and the concurrent save beyond the former 2,000.
+    $frozen = (new MariaDbPreviewRepository($source))->freezeSnapshot($profile->manifest->id, $profile->manifest->version, $profile->manifest->locales, $clock->now(), false);
+    assertSameValue($tier['records'] + 1, count($frozen->records), 'the preview freezes every record of the large-body tier');
+    unset($frozen);
     assertTrueValue(!is_file($state . '/package/export.json'), 'no completion marker before all blobs');
     growthMeasure('resume_byte_packaging', static function () use ($producer, $sourceActor, &$report): void {
         $report = $producer->run($sourceActor, 64);
@@ -287,7 +286,8 @@ try {
     });
     $destination->beginTransaction();
     try {
-        $destination->prepare('UPDATE cms_media SET text_json = :text')->execute(['text' => json_encode(str_repeat('x', ExportCapacity::SNAPSHOT_BYTES + 1), JSON_THROW_ON_ERROR)]);
+        $media = (int) $destination->query('SELECT COUNT(*) FROM cms_media')->fetchColumn();
+        $destination->prepare('UPDATE cms_media SET text_json = :text')->execute(['text' => json_encode(str_repeat('x', intdiv(\Utsuri\PortableCms\Conventional\Preview\PreviewCapacity::SELECTED_BYTES, $media) + 1), JSON_THROW_ON_ERROR)]);
         try {
             (new MariaDbPreviewRepository($destination))->freezeSnapshot($profile->manifest->id, $profile->manifest->version, $profile->manifest->locales, $clock->now(), false);
             throw new RuntimeException('Oversized media metadata reached allocation');
