@@ -203,7 +203,7 @@ try {
     assertSameValue(303, $request('POST', '/login', ['_csrf' => $cookies[IdentityService::CSRF_COOKIE], 'login' => 'history@portable.test', 'password' => 'portable-cms-local'])->status, 'native login');
     $page = $request('GET', '/settings/history');
     assertSameValue(200, $page->status, 'settings available to owner');
-    assertTrueValue(str_contains($page->body, '20,000') && str_contains($page->body, 'name="limit"'), 'native settings includes measured capacity and control');
+    assertTrueValue(str_contains($page->body, '100,000') && str_contains($page->body, 'name="limit"'), 'native settings includes measured capacity and control');
     $form = ['_csrf' => $cookies[IdentityService::CSRF_COOKIE], '_revision' => (string) $service->load()->revision, 'limit' => '10'];
     assertSameValue(403, $request('POST', '/settings/history', [...$form, '_csrf' => 'wrong'])->status, 'CSRF enforced');
     assertSameValue(403, $request('POST', '/settings/history', $form, 'https://hostile.example')->status, 'origin enforced');
