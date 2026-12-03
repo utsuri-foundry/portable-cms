@@ -13,16 +13,24 @@ final readonly class StaticCompilation
     /**
      * @param array<string, mixed> $manifest
      * @param list<array{path: string, mime: string, byteSize: int, sha256: string, cachePolicy: string}> $files
+     * @param array<string, array{int, int, int, int}> $placed Media verified as they were placed: device, inode, size, modification time.
      */
     public function __construct(
         public string $outputRoot,
         public array $manifest,
         public array $files,
+        public array $placed = [],
     ) {}
 }
 
 final class StaticSiteCompiler
 {
+    /** @var array<string, int> Each artifact path of the build in progress, by its position before sorting. */
+    private array $paths = [];
+
+    /** @var array<string, array{int, int, int, int}> Media linked to verified bytes: device, inode, size and modification time. */
+    private array $placed = [];
+
     public function __construct(
         private readonly string $artifactSchemaPath,
         private readonly string $searchSchemaPath,
@@ -73,6 +81,8 @@ final class StaticSiteCompiler
 
         try {
             $files = [];
+            $this->paths = [];
+            $this->placed = [];
             // Every reference to a file with a stable name carries this build's version.
             $assetVersion = AssetVersion::of(AssetVersion::content($snapshot), $package->checksum, $request->compiler);
             $sharingImages = [];
@@ -91,7 +101,7 @@ final class StaticSiteCompiler
                     if ($output->image->mediaId !== $id || $output->image->sourceSha256 !== $source->checksum) {
                         throw new \InvalidArgumentException('Sharing processor returned a different source identity');
                     }
-                    if (!in_array($output->image->path, array_column($files, 'path'), true)) {
+                    if (!isset($this->paths[$output->image->path])) {
                         $this->writeFile($workingRoot, $output->image->path, $output->bytes, 'image/jpeg', 'immutable', $files);
                     }
                     $image = $output->image;
@@ -167,10 +177,10 @@ final class StaticSiteCompiler
                         throw new \RuntimeException('Frozen uploaded font source is unavailable');
                     }
                     $path = $font['path'];
-                    if (!in_array($path, array_column($files, 'path'), true)) {
+                    if (!isset($this->paths[$path])) {
                         $this->copyFile($workingRoot, $path, $fontStore->file($font['sha256'], $font['byteSize']), 'font/woff2', 'immutable', $files);
                     }
-                    $copied = array_values(array_filter($files, static fn(array $file): bool => $file['path'] === $path))[0];
+                    $copied = $files[$this->paths[$path]];
                     if ($copied['byteSize'] !== $font['byteSize'] || $copied['sha256'] !== $font['sha256']) {
                         throw new \RuntimeException('Copied font differs from its frozen identity');
                     }
@@ -193,7 +203,7 @@ final class StaticSiteCompiler
             }
             foreach ($site->searchIndexes as $index) {
                 $json = self::json($index->document);
-                JsonSchemaValidator::validateSearchJson($json, self::read($this->searchSchemaPath));
+                JsonSchemaValidator::validateSearchDocument($index->document, $json, self::read($this->searchSchemaPath));
                 $this->writeFile(
                     $workingRoot,
                     'search/' . $index->locale . '.json',
@@ -203,9 +213,15 @@ final class StaticSiteCompiler
                     $files,
                 );
             }
+            // Every page is written: the rendered pages need not stay in memory while media are placed.
+            $discovery = $site->discovery;
+            $publicMediaIds = $site->publicMediaIds;
+            $siteRedirects = $site->redirects;
+            unset($site);
+            gc_mem_caches();
             $publicMedia = [];
             $focalPoints = [];
-            foreach ($site->publicMediaIds as $mediaId) {
+            foreach ($publicMediaIds as $mediaId) {
                 $media = $snapshot->media($mediaId);
                 if (!$media instanceof FrozenMedia) {
                     throw new \InvalidArgumentException('Profile selected media outside the frozen snapshot');
@@ -215,14 +231,7 @@ final class StaticSiteCompiler
                 }
                 foreach ($media->renditions() as $rendition) {
                     $path = FilesystemMediaSource::publicPath($rendition);
-                    $this->copyFile(
-                        $workingRoot,
-                        $path,
-                        $mediaSource->file($rendition),
-                        $rendition->mime,
-                        'immutable',
-                        $files,
-                    );
+                    $this->placeMedia($workingRoot, $path, $mediaSource, $rendition, $files);
                     $publicMedia[] = [
                         'mediaId' => $media->id,
                         'variant' => $rendition->variant,
@@ -238,29 +247,34 @@ final class StaticSiteCompiler
                     $this->writeFile($workingRoot, $feed->directory() . $path, $json, 'application/json', 'immutable', $files);
                 }
                 foreach ($feed->media as $path => $image) {
-                    $this->copyFile($workingRoot, $path, $mediaSource->file($image), $image->mime, 'immutable', $files);
+                    $this->placeMedia($workingRoot, $path, $mediaSource, $image, $files);
                 }
                 $this->writeFile($workingRoot, $feed->directory() . 'manifest.json', ContentFeedSnapshot::json($feed->manifest), 'application/json', 'immutable', $files);
             }
+            // Every file is written: keep what the manifest names, so the frozen content and the
+            // feed's documents are freed before the large manifest is validated.
+            [$history, $profileId, $defaultLocale, $context, $snapshotId, $includeDrafts, $preparationLocales, $design] = [$snapshot->publishedSlugHistory, $snapshot->profileId, $snapshot->defaultLocale, $snapshot->publicUrlContext, $snapshot->id, $snapshot->includeDrafts, $snapshot->preparationLocales, $snapshot->designRegistries];
+            $feedManifest = $feed?->manifest;
+            unset($snapshot, $feed);
             usort($files, static fn(array $left, array $right): int => $left['path'] <=> $right['path']);
             usort($publicMedia, static fn(array $left, array $right): int => $left['path'] <=> $right['path']);
             $redirects = array_map(
                 static fn(CompiledRedirect $redirect): array => $redirect->toArray(),
-                $site->redirects,
+                $siteRedirects,
             );
-            if ($snapshot->publishedSlugHistory !== null) {
-                if ($site->discovery === null) {
+            if ($history !== null) {
+                if ($discovery === null) {
                     throw new \InvalidArgumentException('Published history requires verified route identities');
                 }
-                foreach ($snapshot->publishedSlugHistory->redirectsFor($site->discovery, $snapshot->profileId, $snapshot->defaultLocale) as $redirect) {
+                foreach ($history->redirectsFor($discovery, $profileId, $defaultLocale) as $redirect) {
                     $redirects[] = $redirect->toArray();
                 }
             }
             usort($redirects, static fn(array $left, array $right): int => $left['from'] <=> $right['from']);
             self::assertRedirects($redirects, $files);
             $delivery = null;
-            if ($site->discovery !== null && $snapshot->publicUrlContext !== null) {
-                $rules = ApachePublicDelivery::configuration($snapshot->publicUrlContext, array_map(static fn(array $redirect): CompiledRedirect => new CompiledRedirect($redirect['from'], $redirect['to'], $redirect['status']), $redirects), $site->discovery->paths(), $speculationRulesPath, $vimeo);
+            if ($discovery !== null && $context !== null) {
+                $rules = ApachePublicDelivery::configuration($context, array_map(static fn(array $redirect): CompiledRedirect => new CompiledRedirect($redirect['from'], $redirect['to'], $redirect['status']), $redirects), $discovery->paths(), $speculationRulesPath, $vimeo);
                 $this->writeFile($workingRoot, 'delivery/apache24.conf', $rules, 'text/plain; charset=utf-8', 'route', $files);
                 $delivery = ['formatVersion' => 1, 'target' => 'apache24', 'path' => 'delivery/apache24.conf', 'sha256' => hash('sha256', $rules)];
                 usort($files, static fn(array $a, array $b): int => $a['path'] <=> $b['path']);
@@ -269,7 +283,7 @@ final class StaticSiteCompiler
                 ...($vimeo ? ['frameSources' => [VimeoPresentation::ORIGIN]] : []),
                 'formatVersion' => 1,
                 'releaseId' => $request->releaseId,
-                'snapshotId' => $snapshot->id,
+                'snapshotId' => $snapshotId,
                 'createdAt' => self::timestamp($request->createdAt),
                 'profile' => [
                     'id' => $package->manifest->id,
@@ -282,20 +296,20 @@ final class StaticSiteCompiler
                 'redirects' => $redirects,
                 'publicMedia' => $publicMedia,
             ];
-            if ($snapshot->includeDrafts) {
+            if ($includeDrafts) {
                 $manifest['includeDrafts'] = true;
             }
-            if ($feed !== null) {
-                $manifest['contentFeed'] = $feed->manifest;
+            if ($feedManifest !== null) {
+                $manifest['contentFeed'] = $feedManifest;
             }
-            if ($snapshot->preparationLocales !== []) {
-                $manifest['preparationLocales'] = $snapshot->preparationLocales;
+            if ($preparationLocales !== []) {
+                $manifest['preparationLocales'] = $preparationLocales;
             }
-            if ($snapshot->designRegistries !== null) {
-                $manifest['designRegistries'] = ['revision' => $snapshot->designRegistries->revision(), 'sha256' => $snapshot->designRegistries->checksum()];
+            if ($design !== null) {
+                $manifest['designRegistries'] = ['revision' => $design->revision(), 'sha256' => $design->checksum()];
             }
-            if ($snapshot->publicUrlContext !== null) {
-                $manifest['publicUrlContext'] = [...$snapshot->publicUrlContext->document(), 'sha256' => $snapshot->publicUrlContext->checksum()];
+            if ($context !== null) {
+                $manifest['publicUrlContext'] = [...$context->document(), 'sha256' => $context->checksum()];
             }
             if ($sharingImages !== []) {
                 $manifest['sharingImages'] = array_map(static fn(SharingImage $image): array => $image->document(), $sharingImages);
@@ -303,20 +317,21 @@ final class StaticSiteCompiler
             if ($icon !== null) {
                 $manifest['websiteIcon'] = $icon->document();
             }
-            if ($site->discovery !== null) {
-                $manifest['routeIdentities'] = $site->discovery->publicationRoutes();
+            if ($discovery !== null) {
+                $manifest['routeIdentities'] = $discovery->publicationRoutes();
             }
             if ($delivery !== null) {
                 $manifest['delivery'] = $delivery;
             }
             $manifestJson = self::json($manifest);
-            JsonSchemaValidator::validateArtifactJson($manifestJson, self::read($this->artifactSchemaPath));
+            gc_mem_caches();
+            JsonSchemaValidator::validateArtifactDocument($manifest, $manifestJson, self::read($this->artifactSchemaPath));
             $this->writeUntrackedManifest($workingRoot, $manifestJson);
             $this->verifyFiles($workingRoot, $files);
             if (!rename($workingRoot, $targetRoot)) {
                 throw new \RuntimeException('Compiler artifact could not be committed');
             }
-            return new StaticCompilation($targetRoot, $manifest, $files);
+            return new StaticCompilation($targetRoot, $manifest, $files, $this->placed);
         } catch (\Throwable $error) {
             self::removeTree($workingRoot);
             throw $error;
@@ -363,7 +378,32 @@ final class StaticSiteCompiler
         if (!is_int($bytes) || $bytes !== strlen($contents) || !chmod($target, 0644)) {
             throw new \RuntimeException('Compiler artifact could not be written');
         }
-        self::appendFile($files, $path, $mime, $bytes, hash('sha256', $contents), $cachePolicy);
+        $this->appendFile($files, $path, $mime, $bytes, hash('sha256', $contents), $cachePolicy);
+    }
+
+    /**
+     * A frozen media rendition, verified against its frozen identity: a prepared rendition is linked
+     * without reading it again, any other is read once as it is placed.
+     * @param list<array{path: string, mime: string, byteSize: int, sha256: string, cachePolicy: string}> $files
+     */
+    private function placeMedia(string $root, string $path, FilesystemMediaSource $mediaSource, FrozenMedia $media, array &$files): void
+    {
+        $target = self::target($root, $path);
+        $placed = $mediaSource->place($media, $target);
+        // A hard link shares the private derivative's inode: its mode stays the derivative's own.
+        if (!$placed['linked'] && !chmod($target, 0644)) {
+            throw new \RuntimeException('Compiler artifact could not be copied');
+        }
+        clearstatcache(true, $target);
+        $stat = stat($target);
+        if (!is_array($stat) || $stat['size'] !== $placed['byteSize']) {
+            throw new \RuntimeException('Compiler copied artifact could not be verified');
+        }
+        $this->appendFile($files, $path, $media->mime, $placed['byteSize'], $placed['sha256'], 'immutable');
+        // A link's other name keeps its verified inode from reuse; a copy is read again when verified.
+        if ($placed['linked']) {
+            $this->placed[$path] = [$stat['dev'], $stat['ino'], $stat['size'], $stat['mtime']];
+        }
     }
 
     /**
@@ -386,13 +426,13 @@ final class StaticSiteCompiler
         if (!is_int($size) || !is_string($checksum)) {
             throw new \RuntimeException('Compiler copied artifact could not be verified');
         }
-        self::appendFile($files, $path, $mime, $size, $checksum, $cachePolicy);
+        $this->appendFile($files, $path, $mime, $size, $checksum, $cachePolicy);
     }
 
     /**
      * @param list<array{path: string, mime: string, byteSize: int, sha256: string, cachePolicy: string}> $files
      */
-    private static function appendFile(
+    private function appendFile(
         array &$files,
         string $path,
         string $mime,
@@ -400,11 +440,13 @@ final class StaticSiteCompiler
         string $checksum,
         string $cachePolicy,
     ): void {
-        foreach ($files as $file) {
-            if ($file['path'] === $path) {
-                throw new \InvalidArgumentException('Compiler produced a duplicate artifact path');
-            }
+        if (isset($this->paths[$path])) {
+            throw new \InvalidArgumentException('Compiler produced a duplicate artifact path');
         }
+        if (count($files) >= \Utsuri\PortableCms\Conventional\Preview\PreviewCapacity::ARTIFACT_FILES) {
+            throw new \InvalidArgumentException('Compiler artifact exceeds its file limit');
+        }
+        $this->paths[$path] = count($files);
         $files[] = [
             'path' => $path,
             'mime' => self::manifestMime($mime),
@@ -430,6 +472,16 @@ final class StaticSiteCompiler
     {
         foreach ($files as $file) {
             $path = self::target($root, $file['path'], false);
+            if (isset($this->placed[$file['path']])) {
+                // Linked media were verified against their frozen identity as they were placed. While
+                // another name holds that inode it cannot be reused: the same file stands for those bytes.
+                clearstatcache(true, $path);
+                $stat = stat($path);
+                if (!is_array($stat) || [$stat['dev'], $stat['ino'], $stat['size'], $stat['mtime']] !== $this->placed[$file['path']] || is_link($path)) {
+                    throw new \RuntimeException('Compiler artifact verification failed');
+                }
+                continue;
+            }
             $size = filesize($path);
             $checksum = hash_file('sha256', $path);
             if (

@@ -30,14 +30,114 @@ final class PreviewPreflightFailure extends \RuntimeException
 }
 
 /** Adapts a frozen database projection to the ordinary static compiler, not a second renderer. */
-final class ProfilePreviewCompiler implements PreviewCompiler
+final class ProfilePreviewCompiler implements PreparedPreviewCompiler
 {
     private readonly ProfileSiteBuilder $builder;
 
-    /** @param null|\Closure(\Throwable): string $report */
-    public function __construct(private readonly ProfilePackage $package, private readonly string $mediaRoot, private readonly string $schemaRoot, private readonly ?\Closure $report = null)
+    private ?\Utsuri\PortableCms\Conventional\Compiler\PreparedMedia $preparedMedia = null;
+
+    /**
+     * @param null|\Closure(\Throwable): string $report
+     * @param string|null $preparedRoot Private storage for verified media and drawn sharing images, kept between builds.
+     */
+    public function __construct(private readonly ProfilePackage $package, private readonly string $mediaRoot, private readonly string $schemaRoot, private readonly ?\Closure $report = null, private readonly ?string $preparedRoot = null)
     {
         $this->builder = $package->siteBuilder();
+    }
+
+    /**
+     * Verifies the media a build places and draws its sharing images before the build, while
+     * $continue allows, so that a site with thousands of images builds within the worker's
+     * budget over several invocations. Returns whether everything is prepared.
+     */
+    public function prepare(PreviewSnapshot $snapshot, \Closure $continue): bool
+    {
+        $prepared = $this->preparedMedia();
+        if ($prepared === null) {
+            return true;
+        }
+        // Content that cannot build fails here as it would in the build, never as unfinished work.
+        try {
+            $this->checkRequired($snapshot);
+            $frozen = $this->freeze($snapshot);
+            $snapshot = self::titles($snapshot);
+            return $this->prepareFrozen($frozen, $prepared, $continue);
+        } catch (\Throwable $error) {
+            throw $this->failure($error, $snapshot);
+        }
+    }
+
+    /** @param \Closure(): bool $continue */
+    private function prepareFrozen(FrozenSnapshot $frozen, \Utsuri\PortableCms\Conventional\Compiler\PreparedMedia $prepared, \Closure $continue): bool
+    {
+        $source = new FilesystemMediaSource($this->mediaRoot, true, $prepared);
+        foreach (self::renditions($frozen) as $rendition) {
+            if ($prepared->path($rendition) !== null) {
+                continue;
+            }
+            if (!$continue()) {
+                return false;
+            }
+            $source->prepare($rendition);
+        }
+        $sharing = $this->sharingProcessor();
+        foreach ($this->builder instanceof \Utsuri\PortableCms\Conventional\Compiler\SharingSiteBuilder && $frozen->publicUrlContext !== null ? $this->builder->sharingMediaIds($frozen) : [] as $id) {
+            $media = $frozen->media($id);
+            if ($media === null || $sharing->cached($media)) {
+                continue;
+            }
+            if (!$continue()) {
+                return false;
+            }
+            $sharing->process($media, $source->file($media));
+        }
+        return true;
+    }
+
+    /**
+     * Every rendition of the media a build can publish: those of the records it draws and the website's own.
+     * @return array<string, \Utsuri\PortableCms\Conventional\Compiler\FrozenMedia>
+     */
+    private static function renditions(FrozenSnapshot $frozen): array
+    {
+        $renditions = [];
+        foreach ($frozen->media as $media) {
+            $owner = $media->ownerRecordId === null ? null : $frozen->record($media->ownerRecordId);
+            if ($owner !== null && !$frozen->includes($owner)) {
+                continue;
+            }
+            foreach ($media->renditions() as $rendition) {
+                $renditions[$rendition->checksum] = $rendition;
+            }
+        }
+        return $renditions;
+    }
+
+    /**
+     * What a failure needs to name records by their titles. Once the content is frozen, the
+     * rest of the saved content is not kept in memory beside it while the site is built.
+     */
+    private static function titles(PreviewSnapshot $snapshot): PreviewSnapshot
+    {
+        return $snapshot->with(array_map(static fn(PreviewRecord $record): PreviewRecord => new PreviewRecord($record->id, $record->typeId, $record->revisionId, $record->revisionNumber, array_intersect_key($record->body, ['title' => true, 'name' => true, 'label' => true]), [], [], $record->workflowState), $snapshot->records), $snapshot->includeDrafts);
+    }
+
+    /** Passes a value on without keeping a reference to it here. */
+    private static function handOver(mixed &$value): mixed
+    {
+        $handed = $value;
+        $value = null;
+        return $handed;
+    }
+
+    private function preparedMedia(): ?\Utsuri\PortableCms\Conventional\Compiler\PreparedMedia
+    {
+        return $this->preparedRoot === null ? null : $this->preparedMedia ??= new \Utsuri\PortableCms\Conventional\Compiler\PreparedMedia($this->preparedRoot . '/media');
+    }
+
+    private function sharingProcessor(): \Utsuri\PortableCms\Conventional\Compiler\ImagickSharingImageProcessor
+    {
+        return new \Utsuri\PortableCms\Conventional\Compiler\ImagickSharingImageProcessor($this->preparedRoot === null ? null : $this->preparedRoot . '/sharing');
     }
 
     public function preflight(PreviewSnapshot $snapshot): void
@@ -45,6 +145,7 @@ final class ProfilePreviewCompiler implements PreviewCompiler
         try {
             $this->checkRequired($snapshot);
             $frozen = $this->freeze($snapshot);
+            $snapshot = self::titles($snapshot);
             $site = $this->builder->build($frozen);
             \Utsuri\PortableCms\Conventional\Compiler\MediaPublicationValidation::assertSite($site, $frozen);
             if ($frozen->publishedSlugHistory !== null) {
@@ -216,14 +317,22 @@ final class ProfilePreviewCompiler implements PreviewCompiler
     {
         try {
             $this->checkRequired($snapshot);
-            return $this->compileChecked($snapshot, $outputRoot);
-        } catch (PreviewPreflightFailure $error) {
-            throw new PreviewBuildFailure('preview_content_invalid', false, 'Saved website content needs attention.', $error, new PreviewDiagnostics($error->issues, $error->reference));
-        } catch (PreviewBuildFailure $error) {
-            throw $error;
+            $frozen = $this->freeze($snapshot);
+            $snapshot = self::titles($snapshot);
+            return $this->compileChecked(self::handOver($frozen), $snapshot->createdAt, $outputRoot);
         } catch (\Throwable $error) {
-            throw new PreviewBuildFailure('preview_build_failed', !$error instanceof \InvalidArgumentException, 'Preview build failed.', $error, $this->diagnostics($error, $snapshot));
+            throw $this->failure($error, $snapshot);
         }
+    }
+
+    /** A build or preparation failure as the worker records it, with its safe diagnostics. */
+    private function failure(\Throwable $error, PreviewSnapshot $snapshot): PreviewBuildFailure
+    {
+        return match (true) {
+            $error instanceof PreviewPreflightFailure => new PreviewBuildFailure('preview_content_invalid', false, 'Saved website content needs attention.', $error, new PreviewDiagnostics($error->issues, $error->reference)),
+            $error instanceof PreviewBuildFailure => $error,
+            default => new PreviewBuildFailure('preview_build_failed', !$error instanceof \InvalidArgumentException, 'Preview build failed.', $error, $this->diagnostics($error, $snapshot)),
+        };
     }
 
     public function diagnostics(\Throwable $error, PreviewSnapshot $snapshot): PreviewDiagnostics
@@ -239,18 +348,28 @@ final class ProfilePreviewCompiler implements PreviewCompiler
         return new PreviewDiagnostics($issues, $this->report === null ? null : ($this->report)($error));
     }
 
-    private function compileChecked(PreviewSnapshot $snapshot, string $outputRoot): PreviewBuild
+    private function compileChecked(FrozenSnapshot $frozen, \DateTimeImmutable $createdAt, string $outputRoot): PreviewBuild
     {
-        $frozen = $this->freeze($snapshot);
-        $result = (new StaticSiteCompiler($this->schemaRoot . '/portable-cms-artifact-v1.schema.json', $this->schemaRoot . '/portable-cms-search-v1.schema.json', new \Utsuri\PortableCms\Conventional\Compiler\ImagickSharingImageProcessor(), new \Utsuri\PortableCms\Conventional\Compiler\ImagickWebsiteIconProcessor()))->compile(
+        $renditions = array_fill_keys(array_keys(self::renditions($frozen)), true);
+        $sharing = $this->sharingProcessor();
+        $sharingSources = [];
+        foreach ($this->builder instanceof \Utsuri\PortableCms\Conventional\Compiler\SharingSiteBuilder && $frozen->publicUrlContext !== null ? $this->builder->sharingMediaIds($frozen) : [] as $id) {
+            $sharingSources[$frozen->media($id)->checksum ?? ''] = true;
+        }
+        $request = new CompilationRequest($frozen->id, $createdAt, CompilerSource::identity());
+        $result = (new StaticSiteCompiler($this->schemaRoot . '/portable-cms-artifact-v1.schema.json', $this->schemaRoot . '/portable-cms-search-v1.schema.json', $sharing, new \Utsuri\PortableCms\Conventional\Compiler\ImagickWebsiteIconProcessor()))->compile(
             $this->package,
-            $frozen,
+            // The compiler alone holds the frozen content, so it is freed once every file is written.
+            self::handOver($frozen),
             $this->builder,
-            new FilesystemMediaSource($this->mediaRoot, privateDerivatives: true),
-            new CompilationRequest($frozen->id, $snapshot->createdAt, CompilerSource::identity()),
+            new FilesystemMediaSource($this->mediaRoot, privateDerivatives: true, prepared: $this->preparedMedia()),
+            $request,
             $outputRoot,
             new FilesystemFontStore($this->mediaRoot . '/fonts'),
         );
+        // What this build no longer uses leaves the prepared storage; the artifact keeps its own links.
+        $this->preparedMedia()?->retain($renditions);
+        $sharing->retain($sharingSources);
         $artifacts = array_map(static fn(array $file): PreviewArtifact => new PreviewArtifact($file['path'], $file['mime'], $file['byteSize'], $file['sha256']), $result->files);
         $manifestPath = $outputRoot . '/artifact.json';
         $size = filesize($manifestPath);
@@ -259,7 +378,7 @@ final class ProfilePreviewCompiler implements PreviewCompiler
             throw new PreviewBuildFailure('preview_manifest_missing', false, 'The static artifact manifest is unavailable.');
         }
         $artifacts[] = new PreviewArtifact('artifact.json', 'application/json', $size, $checksum);
-        return new PreviewBuild($artifacts);
+        return new PreviewBuild($artifacts, $result->placed);
     }
 
     public function freeze(PreviewSnapshot $snapshot): FrozenSnapshot
@@ -352,10 +471,13 @@ final class ProfilePreviewCompiler implements PreviewCompiler
             throw new \RuntimeException('Preview snapshot schema is unavailable');
         }
         $json = json_encode($document, JSON_THROW_ON_ERROR);
-        if (strlen($json) > \Utsuri\PortableCms\Conventional\Export\ExportCapacity::SNAPSHOT_BYTES) {
+        if (strlen($json) > PreviewCapacity::SNAPSHOT_BYTES) {
             throw new PreviewPreflightFailure([new \Utsuri\PortableCms\Conventional\I18n\Message('preflight.issue.capacity')]);
         }
-        JsonSchemaValidator::validateSnapshotJson($json, $schema);
+        JsonSchemaValidator::validateSnapshotDocument($document, $json, $schema);
+        unset($json);
+        // Validation's decoded copy is gone: hand its memory back before the site is drawn.
+        gc_mem_caches();
         return FrozenSnapshot::fromDocument($document, $this->package);
     }
 }

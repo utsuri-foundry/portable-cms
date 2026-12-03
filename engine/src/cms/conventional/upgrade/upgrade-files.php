@@ -11,8 +11,9 @@ final class UpgradeFailure extends \RuntimeException
     /**
      * @param array<string, mixed> $context Identifiers and field names that locate the cause, never content.
      * @param UpgradeFailureCause|null $cause What a refused apply recorded in the journal and the error log.
+     * @param string|null $next The operator action that finishes what the refusal left open, such as `recover`.
      */
-    public function __construct(public readonly string $codeName, public readonly array $context = [], ?\Throwable $previous = null, public readonly ?UpgradeFailureCause $cause = null)
+    public function __construct(public readonly string $codeName, public readonly array $context = [], ?\Throwable $previous = null, public readonly ?UpgradeFailureCause $cause = null, public readonly ?string $next = null)
     {
         parent::__construct($codeName, previous: $previous);
     }
@@ -56,13 +57,20 @@ final class UpgradeFiles
         return $cursor;
     }
 
-    /** @return array<string, array{sha256: string, bytes: int}> */
-    public static function inventory(string $root): array
+    /**
+     * @param list<string> $exclude Top-level names left out, such as a backup's own working files.
+     * @return array<string, array{sha256: string, bytes: int}>
+     */
+    public static function inventory(string $root, int $maximumFiles = self::MAX_FILES, int $maximumBytes = self::MAX_BYTES, array $exclude = []): array
     {
         self::root($root);
         $files = [];
         $total = 0;
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST);
+        $directories = new \RecursiveCallbackFilterIterator(
+            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+            static fn(\SplFileInfo $entry): bool => !in_array(substr($entry->getPathname(), strlen($root) + 1), $exclude, true),
+        );
+        $iterator = new \RecursiveIteratorIterator($directories, \RecursiveIteratorIterator::SELF_FIRST);
         foreach ($iterator as $entry) {
             $relative = substr($entry->getPathname(), strlen($root) + 1);
             $path = self::path($root, $relative);
@@ -73,14 +81,37 @@ final class UpgradeFiles
                 throw new UpgradeFailure('upgrade_special_file_refused');
             }
             $size = filesize($path);
-            $checksum = hash_file('sha256', $path);
-            if (!is_int($size) || !is_string($checksum) || count($files) >= self::MAX_FILES || ($total += $size) > self::MAX_BYTES) {
+            if (!is_int($size) || count($files) >= $maximumFiles || ($total += $size) > $maximumBytes) {
                 throw new UpgradeFailure('upgrade_inventory_limit');
+            }
+            $checksum = hash_file('sha256', $path);
+            if (!is_string($checksum)) {
+                throw new UpgradeFailure('upgrade_inventory_unreadable');
             }
             $files[$relative] = ['sha256' => $checksum, 'bytes' => $size];
         }
         ksort($files, SORT_STRING);
         return $files;
+    }
+
+    /** Removes a private directory tree this operation wrote; symbolic links are refused, never followed. */
+    public static function remove(string $directory): void
+    {
+        if (is_link($directory) || !is_dir($directory)) {
+            if (file_exists($directory) || is_link($directory)) {
+                throw new UpgradeFailure('upgrade_symlink_refused');
+            }
+            return;
+        }
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($iterator as $entry) {
+            $path = $entry->getPathname();
+            if (is_link($path)) {
+                throw new UpgradeFailure('upgrade_symlink_refused');
+            }
+            HostIo::required(fn() => $entry->isDir() ? rmdir($path) : unlink($path));
+        }
+        HostIo::required(fn() => rmdir($directory));
     }
 
     /** @param array<string, array{sha256: string, bytes: int}> $inventory */

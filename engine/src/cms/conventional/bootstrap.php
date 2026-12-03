@@ -145,6 +145,7 @@ require_once __DIR__ . '/compiler/sharing-selections.php';
 require_once __DIR__ . '/compiler/asset-site-builder.php';
 require_once __DIR__ . '/compiler/document-head.php';
 require_once __DIR__ . '/compiler/search-index-builder.php';
+require_once __DIR__ . '/compiler/prepared-media.php';
 require_once __DIR__ . '/compiler/filesystem-media-source.php';
 require_once __DIR__ . '/compiler/media-publication-validation.php';
 require_once __DIR__ . '/compiler/artifact-styles.php';
@@ -335,11 +336,15 @@ require_once __DIR__ . '/upgrade/upgrade-files.php';
 require_once __DIR__ . '/upgrade/upgrade-failure-cause.php';
 require_once __DIR__ . '/upgrade/cms-root-rules.php';
 require_once __DIR__ . '/upgrade/engine-build.php';
+require_once __DIR__ . '/upgrade/upgrade-budget.php';
 require_once __DIR__ . '/upgrade/database-backup.php';
+require_once __DIR__ . '/upgrade/media-backup.php';
 require_once __DIR__ . '/upgrade/profile-manifest-changes.php';
 require_once __DIR__ . '/upgrade/website-identity-upgrade.php';
 require_once __DIR__ . '/upgrade/upgrade-plan.php';
+require_once __DIR__ . '/upgrade/candidate-lookups.php';
 require_once __DIR__ . '/upgrade/upgrade-checks.php';
+require_once __DIR__ . '/upgrade/installation-backup.php';
 require_once __DIR__ . '/upgrade/upgrade-service.php';
 // The stable dispatcher already loaded its own copy before choosing an engine.
 if (!class_exists(\Utsuri\PortableCms\Conventional\Upgrade\RuntimeLease::class, false)) {

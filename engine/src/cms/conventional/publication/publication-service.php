@@ -9,13 +9,21 @@ use Utsuri\PortableCms\Conventional\Compiler\PublishedSlugHistory;
 use Utsuri\PortableCms\Conventional\Identity\Clock;
 use Utsuri\PortableCms\Conventional\Identity\RandomSource;
 use Utsuri\PortableCms\Conventional\Identity\SessionContext;
-use Utsuri\PortableCms\Conventional\Preview\PreviewBuild;
 use Utsuri\PortableCms\Conventional\Preview\PreviewService;
 
 /** Approval, bounded target work and authenticated CAS activation are separate phases. */
 final class PublicationService
 {
+    /** Files one invocation's batches publish: thousands of them at most. */
+    public const BATCH_FILES = 64;
+
     private readonly FeedPublication $feed;
+
+    /** @var array<string, \Utsuri\PortableCms\Conventional\Preview\PreviewFiles> Release sources, checked once for this service's lifetime. */
+    private array $files = [];
+
+    /** @var array<string, ReleaseArtifact> Validated artifacts by preview, mode and artifact.json checksum. */
+    private array $releases = [];
 
     public function __construct(
         private readonly PublicationRepository $repository,
@@ -228,9 +236,9 @@ final class PublicationService
 
     public function artifact(string $previewId): ReleaseArtifact
     {
-        $preview = $this->source($previewId)->releaseCandidate($previewId);
-        $inventory = PreviewBuild::fromManifest($preview->manifest ?? throw new PublicationFailure('preview_inventory_missing'));
-        return new ReleaseArtifact($this->bytes($previewId, 'artifact.json'), $inventory, $this->context, $this->profileId, $this->artifactSchema);
+        $json = $this->bytes($previewId, 'artifact.json');
+        // Validating a large artifact is costly; its verified bytes identify the same result.
+        return $this->releases['current:' . $previewId . ':' . hash('sha256', $json)] ??= new ReleaseArtifact($json, $this->releaseFiles($previewId)->build, $this->context, $this->profileId, $this->artifactSchema);
     }
 
     /** Recovery may restore the preceding verified origin, never an imported source. */
@@ -240,13 +248,26 @@ final class PublicationService
         if (!hash_equals($release->artifactChecksum, hash('sha256', $json))) {
             throw new PublicationFailure('approved_artifact_changed');
         }
+        if (isset($this->releases['historical:' . $release->previewId . ':' . $release->artifactChecksum])) {
+            return $this->releases['historical:' . $release->previewId . ':' . $release->artifactChecksum];
+        }
         $document = json_decode($json, true, 64, JSON_THROW_ON_ERROR);
         if (!is_array($document) || !is_array($document['publicUrlContext'] ?? null)) {
             throw new PublicationFailure('public_context_missing');
         }
         $context = PublicUrlContext::from(array_intersect_key($document['publicUrlContext'], array_flip(['formatVersion', 'baseUrl'])));
-        $preview = $this->source($release->previewId)->releaseCandidate($release->previewId);
-        return new ReleaseArtifact($json, PreviewBuild::fromManifest($preview->manifest ?? throw new PublicationFailure('preview_inventory_missing')), $context, $this->profileId, $this->artifactSchema);
+        return $this->releases['historical:' . $release->previewId . ':' . $release->artifactChecksum] = new ReleaseArtifact($json, $this->releaseFiles($release->previewId)->build, $context, $this->profileId, $this->artifactSchema);
+    }
+
+    /** A released or approvable preview's files, its eligibility and inventory checked once. */
+    private function releaseFiles(string $previewId): \Utsuri\PortableCms\Conventional\Preview\PreviewFiles
+    {
+        if (!isset($this->files[$previewId])) {
+            $source = $this->source($previewId);
+            $source->releaseCandidate($previewId);
+            $this->files[$previewId] = $source->files($previewId) ?? throw new PublicationFailure('preview_inventory_missing');
+        }
+        return $this->files[$previewId];
     }
 
     private function bytes(string $previewId, string $path): string
@@ -257,7 +278,7 @@ final class PublicationService
 
     private function delivery(string $previewId, string $path): string|\Utsuri\PortableCms\Conventional\Media\MediaDelivery
     {
-        $body = $this->source($previewId)->artifact($previewId, $path) ?? throw new PublicationFailure('approved_file_missing');
+        $body = $this->releaseFiles($previewId)->read($path) ?? throw new PublicationFailure('approved_file_missing');
         return $body->file ?? $body->contents;
     }
 

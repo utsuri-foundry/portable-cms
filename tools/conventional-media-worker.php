@@ -138,7 +138,7 @@ try {
         )),
         'previewFailed' => count(array_filter(
             $previewResults,
-            static fn($result): bool => !$result->completed,
+            static fn($result): bool => !$result->completed && !$result->pending,
         )),
         'elapsedMilliseconds' => $elapsedMilliseconds,
         'peakPhpMemoryBytes' => $peakPhpMemoryBytes,
@@ -166,12 +166,12 @@ try {
     ]);
     $previewFailed = count(array_filter(
         $previewResults,
-        static fn($result): bool => !$result->completed,
+        static fn($result): bool => !$result->completed && !$result->pending,
     ));
     if ($publication !== null && !$publicationFailed) {
-        for ($batch = 0; $batch < 32 && $seconds() < $workerDeadline && ($batch === 0 || $publication->runnable()); ++$batch) {
+        for ($batch = 0; $batch < 256 && $seconds() < $workerDeadline && ($batch === 0 || $publication->runnable()); ++$batch) {
             try {
-                $publication->runBatch(8);
+                $publication->runBatch(\Utsuri\PortableCms\Conventional\Publication\PublicationService::BATCH_FILES);
             } catch (Throwable) {
                 $publicationFailed = true;
                 // Recovery remains durable and is resumed by the next bounded invocation.

@@ -65,25 +65,32 @@ prepared video, whose existing 256 MiB cap still obeys the narrower profile rule
 These ceilings are not a claim that a host copies 64 GiB in one invocation: files
 are copied in bounded, checkpointed batches (see the measured budget below).
 
-The website preview keeps its own measured bounds, which this package tier does
-not widen: 2,000 selected records, 5,000 media records, 20,000 derivatives and
-32,000 selected relationships. An installation above them can still be exported,
-restored and imported, but its preview preflight refuses until the preview tier
-is measured for it.
+The website preview keeps its own measured bounds (`PreviewCapacity`), narrower
+than this package tier: a preview holds the whole selected content, its frozen
+encoding and every rendered page in one PHP process. See
+[the website preview and its publication](#the-website-preview-and-its-publication)
+below. An installation above them can still be exported, restored and imported,
+but its preview preflight refuses with a capacity issue before anything is queued.
 
-Preview accepts 2,000 selected records and 4 MiB serialized frozen input with
-250,000 validation nodes. Artifact/search validation accepts 8 MiB/250,000 nodes.
-Its pre-allocation check also caps raw current bodies plus ready-media text at
-4 MiB before constructing the selected projection.
-Ordinary form/profile validation remains 1 MiB/50,000 nodes; v1 export remains
-32 MiB/500,000 nodes. Existing compiler caps still apply, including 40 MiB normal
-artifact bytes, 10,000 routes, 20,000 artifact files and 200,000 search tokens.
-The CMS preview inventory permits those 20,000 files plus `artifact.json`,
-instead of imposing the older independent 2,000-file ceiling.
-Profiles can hit these before the record cap. A safe capacity preflight refuses
-an oversized current projection rather than queueing an impossible build.
-That preflight includes aggregate ready-media text before allocating it, and
-checks media, derivative and relationship counts before loading collections.
+| Resource | Website preview and publication |
+| --- | --- |
+| Selected records: published, or also drafts for review, with terms and settings | 2,200 |
+| Media records | 7,000 |
+| Media derivatives | 28,000 |
+| Selected relationships | 32,000 |
+| Raw selected bodies plus ready-media text, before they are loaded | 6 MiB |
+| Frozen compiler snapshot | 16 MiB and 1,000,000 validation nodes |
+| Files of one artifact, besides `artifact.json` | 40,000 |
+| `artifact.json` | 32 MiB and 750,000 validation nodes |
+| One release, images and video included | 8 GiB |
+
+Search index validation accepts 8 MiB/250,000 nodes. Ordinary form/profile
+validation remains 1 MiB/50,000 nodes; v1 export remains 32 MiB/500,000 nodes.
+Existing compiler caps still apply, including 40 MiB for one artifact file,
+10,000 routes and 200,000 search tokens. Profiles can hit these before the record
+cap. The capacity preflight refuses an oversized current projection rather than
+queueing an impossible build: it checks the selected bytes, media, derivative and
+relationship counts before loading collections, then the record count.
 The release reader uses the same artifact-specific limit as the compiler.
 
 ## Resource budgets and measured limits
@@ -245,6 +252,74 @@ out of previews and block "Mark as ready" for records that select them, but each
 file's pending line still promises minutes, and the Overview describes only the
 newest job, not the size of the queue.
 
+### The website preview and its publication
+
+```sh
+CMS_TEST_PREVIEW_CAPACITY_ONLY=1 nix develop -c sh tests/php/run-mariadb-integration.sh
+```
+
+The `site` shape is the site with about 6,000 images above, with its Home and
+About pages; `limit` grows the same shape to the preview's count bounds with plain
+generated images: 2,200 records (900 projects, 1,298 tags and the two pages), 7,000
+media records in all four widths (28,000 derivatives) and 5.9 MB of selected bodies
+and image text. Each request, worker and publication invocation runs in its own
+PHP process with 256 MiB, as on a host: the worker prepares for at most 60 seconds
+per claim, and publication runs up to 256 batches of 64 files within its 120-second
+budget.
+
+| Operation | Invocations | Total | Slowest | Peak PHP | Peak resident |
+| --- | --- | --- | --- | --- | --- |
+| `site`: preview request (freeze, check, queue) | 1 | 4.9 s | 4.9 s | 172 MiB | 223 MiB |
+| `site`: preview build, preparation then build | 2 | 90 s | 60 s | 186 MiB | 241 MiB |
+| `site`: approval | 1 | 2.1 s | 2.1 s | 132 MiB | 182 MiB |
+| `site`: publication, copy and verification | 3 | 322 s | 121 s | 149 MiB | 201 MiB |
+| `limit`: preview request | 1 | 5.9 s | 5.9 s | 211 MiB | 263 MiB |
+| `limit`: preview build, preparation and build | 1 | 53 s | 53 s | 225 MiB | 301 MiB |
+| `limit`: approval | 1 | 2.7 s | 2.7 s | 164 MiB | 212 MiB |
+| `limit`: publication of 37,909 files | 3 | 188 s | 81 s | 185 MiB | 233 MiB |
+| `limit`: one record more, refused | 1 | 0.03 s | 0.03 s | 28 MiB | 78 MiB |
+
+The site's preview holds 29,820 files and 4.1 GB: 4,911 pages, 19,558 image
+widths and their feed copies, with an 18.3 MB `artifact.json`. The release copies
+the same 4.1 GB into the public root. The preview prepares in two invocations: it
+verifies the private widths of every published image and draws their sharing
+images, then builds in 30 seconds. A later preview of the same site finds them
+prepared and builds in one invocation of about 12 seconds. Publication copied 13,760 and 9,536 files in its
+first two invocations; the last one copied the rest and verified every public
+file for completion and again for authentication before activation.
+
+With 0.16.0 this site's preview was refused before queueing (5,891 media, 21,796
+derivatives and 4.8 MB of selected text). Lifting only those bounds, the preview
+request took 347 seconds and 232 MiB, and the build read every image five times.
+
+### What made the preview fit
+
+- The media text check compared every image of the site on every page; it now
+  resolves each page's image addresses against one index.
+- The compiler kept its file list by scanning it for every new file; it now keeps
+  an index. A release reads the preview inventory once per invocation instead of
+  once per file, and validates the large `artifact.json` once per invocation.
+- Images were read five times per build (source check, copy, copy check, compiler
+  check, commit check) and copied into every preview. They are now verified once into private
+  prepared storage, kept between builds, and hard-linked into each preview where
+  the host allows; sharing images are drawn once per source image.
+- Validation decoded each large engine document whole: the frozen snapshot, the
+  artifact manifest and the search indexes now validate their long lists item by
+  item against the same schemas.
+- The preview request and the build let go of the saved content once it is frozen,
+  and of the frozen content and rendered pages once every file is written.
+- Publication batches carry 64 files and an invocation up to 256 batches. Completion
+  and its receipt share one hash of the target; authentication hashes it again. The
+  journal admits a release of 40,000 files; one release of up to 8 GiB of images and
+  video replaces the former 200 MiB ceiling on files other than video.
+
+The count bounds are what measurably fits at 256 MiB, not the package tier: a
+preview holds the whole selected content and every rendered page in one process,
+and the site's shape at 2,200 records and 7,000 images peaks near 230 MiB. Larger
+sites need a build that streams its pages, which this change does not attempt.
+Relationships keep their 32,000 bound: the site selects 4,282, and dense links
+multiply the listing pages a profile renders.
+
 ## Capacity, host capability and incomplete work
 
 | Report or condition | Meaning and next action |
@@ -286,6 +361,12 @@ against all of these sources together:
 - [Available-memory qualification](../../engine/src/cms/conventional/export/export-memory.php),
   [file reader and bounded staging](../../engine/src/cms/conventional/restore/filesystem-restore-store.php)
   and [semantic restore/file inventory](../../engine/src/cms/conventional/restore/restore-plan.php).
+- [Preview capacity constants](../../engine/src/cms/conventional/preview/preview-contract.php)
+  (`PreviewCapacity`), the [frozen snapshot](../../schemas/portable-cms-snapshot-v1.schema.json),
+  [artifact](../../schemas/portable-cms-artifact-v1.schema.json) and
+  [feed snapshot](../../schemas/portable-cms-feed-snapshot-v1.schema.json) schemas, the
+  [preview admission](../../engine/src/cms/conventional/preview/maria-db-preview-repository.php)
+  and the [release reader](../../engine/src/cms/conventional/publication/release-artifact.php).
 
 The measured expansion from v1 to v2 and then to this tier is recorded above. Any
 higher tier needs fresh measurements and acceptance;
@@ -399,6 +480,11 @@ file cursors. `tests/php/site-capacity-integration.php` (the capacity lane above
 behind `CMS_TEST_CAPACITY_ONLY` so ordinary lanes stay fast) drives every operator
 invocation in its own process at the count limits and near the import bound, and
 with `CMS_TEST_CAPACITY_SHAPES=site` measures the site with about 6,000 images.
+`tests/php/preview-capacity-test.php` checks the preview bounds against their
+schemas, the bounded inventory, prepared media and the committed preview's
+verification; `tests/php/site-preview-capacity-integration.php` (behind
+`CMS_TEST_PREVIEW_CAPACITY_ONLY`) previews and publishes the site and the shape at
+the preview's count bounds, and proves one record more is refused before loading.
 The full gate always runs it with isolated databases and fictional content. The
 bundle ships both schemas and the same PHP code. This is not real-host throughput
 acceptance or a deployment.

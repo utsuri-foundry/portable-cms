@@ -12,25 +12,26 @@ final class MediaPublicationValidation
 {
     public static function assertSite(ProfileSiteBuild $site, FrozenSnapshot $snapshot): void
     {
+        // Every image rendition by its root path, once: a route's relative URL resolves to one.
+        $images = [];
+        foreach ($snapshot->media as $media) {
+            if (!str_starts_with($media->mime, 'image/')) {
+                continue;
+            }
+            foreach ($media->renditions() as $rendition) {
+                $images['/' . FilesystemMediaSource::publicPath($rendition)] = $media;
+            }
+        }
         foreach ($site->routes as $route) {
             preg_match('/<html\b[^>]*\slang="([^"]+)"/i', $route->html, $language);
             $locale = $language[1] ?? $snapshot->defaultLocale;
-            $images = [];
-            foreach ($snapshot->media as $media) {
-                if (!str_starts_with($media->mime, 'image/')) {
-                    continue;
-                }
-                foreach ($media->renditions() as $rendition) {
-                    $path = '/' . FilesystemMediaSource::publicPath($rendition);
-                    $images[$path] = $media;
-                    $images[ArtifactUrl::relative($path, $route->route)] = $media;
-                }
-            }
+            // The relative form of '/' at this route: './' at the root, one '../' for each level below.
+            $prefix = ArtifactUrl::relative('/', $route->route);
             preg_match_all('/<img\b(?:[^\'"<>]|"[^"]*"|\'[^\']*\')*>/i', $route->html, $tags);
             foreach ($tags[0] as $tag) {
                 preg_match_all('/(?:\A|,)\s*([^\s,]+)/', self::attribute($tag, 'srcset') ?? '', $candidates);
                 foreach (array_unique([self::attribute($tag, 'src') ?? '', ...$candidates[1]]) as $url) {
-                    $media = $images[$url] ?? null;
+                    $media = $images[$url] ?? (str_starts_with($url, $prefix) ? $images['/' . substr($url, strlen($prefix))] ?? null : null);
                     if ($media === null) {
                         continue;
                     }

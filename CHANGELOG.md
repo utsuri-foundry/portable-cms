@@ -5,6 +5,45 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.17.0
+
+A site with about 6,000 images can now be previewed, published and upgraded,
+not only exported, restored and imported.
+
+- The website preview and its publication admit up to 2,200 selected records,
+  7,000 media records, 28,000 derivatives, 6 MiB of selected text and a 16 MiB
+  frozen snapshot (previously 2,000, 5,000, 20,000, 4 MiB and 4 MiB). Selected
+  relationships stay at 32,000.
+- Preview builds prepare in bounded, resumable steps: the worker verifies
+  private images and draws sharing images for at most 60 seconds per claim and
+  hands the job back without spending an attempt; a build that cannot succeed
+  still ends as needing attention. Prepared images are kept in private storage
+  between builds, and previews link them instead of copying them.
+- Publication copies 64 files per batch, reads the approved preview's inventory
+  once per invocation, and hashes the public files once for completion and its
+  receipt; authenticating a receipt always hashes the current target. A release
+  may hold 40,000 files and 8 GiB; the former 200 MiB ceiling on files other
+  than video is removed.
+- Upgrade backups record an inventory of private media (path, size, SHA-256)
+  and copy only files that are not written once; previews and cached video
+  frames are left out, so a site with about 6,000 images (9 GB) backs up in
+  about 60 MB. Backups written by earlier engines still verify, qualify an apply
+  and restore.
+- Upgrade backup, and the in-place restores after a refused apply, in recovery
+  and in rollback, run in bounded steps: repeat the same command while it exits
+  2. `--maximum-seconds` and the request's `maximumSeconds` set each step
+  (default 120); the HTTPS endpoint answers 202 and keeps its gate open until
+  the operation completes. The upgrade client accepts responses up to 4 MiB.
+- The upgrade database backup admits the export tier (2,000,000 rows, 3 GiB of
+  encoded rows), captures in primary-key pages and restores in committed
+  batches against the same fingerprint.
+- Upgrade candidate checks and declared content mappings accept 10,000 records
+  and 110,000 revisions (previously 500 and 5,000) and read each referenced
+  record and media item once.
+- Schemas: artifact v1 admits 40,000 files and public media entries (was 20,000
+  and 10,000); feed snapshot v1 admits 10,000 images (was 5,000). The upgrade
+  backup is format 2.
+
 ## 0.16.0
 
 - The private chunked package (export v2) holds a site with about 6,000 images

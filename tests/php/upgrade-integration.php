@@ -16,6 +16,8 @@ use Utsuri\PortableCms\Conventional\Identity\SystemRandomSource;
 use Utsuri\PortableCms\Conventional\RuntimeConfiguration;
 use Utsuri\PortableCms\Conventional\Upgrade\CmsRootRules;
 use Utsuri\PortableCms\Conventional\Upgrade\DatabaseBackup;
+use Utsuri\PortableCms\Conventional\Upgrade\MediaBackup;
+use Utsuri\PortableCms\Conventional\Upgrade\UpgradeBudget;
 use Utsuri\PortableCms\Conventional\Upgrade\UpgradeBundle;
 use Utsuri\PortableCms\Conventional\Upgrade\UpgradeChecks;
 use Utsuri\PortableCms\Conventional\Upgrade\UpgradeFailure;
@@ -747,6 +749,125 @@ PHP);
     assertSameValue(true, $case['service']->rollback()['laterContentPreserved'], 'unchanged schema/profile retains later content');
     assertSameValue($later, (new DatabaseBackup($pdo))->durableFingerprint(), 'rollback never rewinds a compatible database');
     fwrite(STDOUT, "PASS engine-only rollback preserves post-backup content\n");
+
+    // A budget spent at almost every checkpoint, as a short host request limit would: each new
+    // service is one invocation, repeated as the operator repeats the identical command.
+    $invocations = 0;
+    $resumable = static function (array $case) use ($now, $repository): UpgradeService {
+        $elapsed = 0.0;
+        $budget = new UpgradeBudget(10, static function () use (&$elapsed): float {
+            return $elapsed += 3.0;
+        });
+        return new UpgradeService($case['config'], $case['root'] . '/cms', $now, launcherSource: (string) file_get_contents($repository . '/tools/conventional-release-launcher.php'), budget: $budget);
+    };
+    $repeat = static function (Closure $invocation, string $incomplete, int &$invocations = 0): array {
+        for ($invocations = 1; $invocations <= 500; ++$invocations) {
+            $result = $invocation();
+            if ($result['status'] !== $incomplete) {
+                return $result;
+            }
+            assertSameValue(true, $result['incomplete'], 'unfinished work says so');
+        }
+        throw new RuntimeException('Resumable operation did not finish');
+    };
+    // An unfinished upload's parts are not written once; the backup copies them.
+    $upload = static function (array $case): string {
+        mkdir($case['root'] . '/private/media/uploads/' . str_repeat('5', 32), 0700, true);
+        file_put_contents($case['root'] . '/private/media/uploads/' . str_repeat('5', 32) . '/part-000001', str_repeat('u', 4096));
+        return 'uploads/' . str_repeat('5', 32) . '/part-000001';
+    };
+    $case = $fixture('resumable-backup', 'in_place');
+    $upload($case);
+    $backed = $repeat(fn(): array => $resumable($case)->backup($case['backup']), 'backing_up', $invocations);
+    assertSameValue('backup_verified', $backed['status'], 'a backup stopped at its checkpoints completes');
+    assertTrueValue($invocations > 3, 'the short budget split the backup into ' . $invocations . ' invocations');
+    $document = UpgradeFiles::json($case['backup'] . '/backup.json');
+    $media = array_filter(UpgradeFiles::inventory($case['root'] . '/private/media'), static fn(string $path): bool => !MediaBackup::excluded($path), ARRAY_FILTER_USE_KEY);
+    $copied = is_dir($case['backup'] . '/media') ? UpgradeFiles::inventory($case['backup'] . '/media') : [];
+    $expectedCopies = array_filter($media, static fn(string $path): bool => !MediaBackup::referenced($path), ARRAY_FILTER_USE_KEY);
+    assertSameValue([2, count($media), $expectedCopies], [$document['formatVersion'], $document['media']['files'], $copied], 'write-once media is referenced and only the rest is copied');
+    assertTrueValue($document['media']['referencedFiles'] > 0 && $copied !== [], 'the fixture has both kinds of media file');
+    assertSameValue($backupFingerprint($case), (new DatabaseBackup($pdo))->fingerprint(), 'the backup pages hold the exact table set');
+    assertSameValue('backup_verified', $resumable($case)->backup($case['backup'])['status'], 'repeating a completed backup verifies it again');
+    $original = array_key_first(array_filter($media, static fn(string $path): bool => str_starts_with($path, 'originals/'), ARRAY_FILTER_USE_KEY));
+    rename($case['root'] . '/private/media/' . $original, $case['root'] . '/private/media/' . $original . '.away');
+    $bundle = $withMigration($case, $proof);
+    upgradeRefused('backup_stale_or_installed_bytes_changed', fn() => $case['service']->apply($bundle, $case['backup'], $bundle->checksum, null));
+    rename($case['root'] . '/private/media/' . $original . '.away', $case['root'] . '/private/media/' . $original);
+
+    $case = $fixture('backup-source-changed', 'in_place');
+    $repeat(fn(): array => ($step = $resumable($case)->backup($case['backup']))['status'] === 'backing_up' && in_array($step['phase'], ['media', 'seal'], true) ? ['status' => 'database_captured'] : $step, 'backing_up');
+    $pdo->exec("UPDATE cms_record_revisions SET body_json = JSON_SET(body_json, '$.title.en', 'Changed during the backup') WHERE record_id = '10000000000000000000000000000002'");
+    upgradeRefused('backup_source_changed_create_new_backup', fn() => $repeat(fn(): array => $resumable($case)->backup($case['backup']), 'backing_up'));
+    assertTrueValue(!is_file($case['backup'] . '/backup.json'), 'a backup of a changing installation never completes');
+    fwrite(STDOUT, "PASS a resumable backup references write-once media, copies the rest, completes across invocations and refuses a source that changed meanwhile\n");
+
+    $case = $fixture('resumable-restore', 'in_place');
+    $journalFile = $upload($case);
+    $case['service']->backup($case['backup']);
+    $journalBytes = (string) file_get_contents($case['root'] . '/private/media/' . $journalFile);
+    $bundle = $withMigration($case, $failing);
+    try {
+        $resumable($case)->apply($bundle, $case['backup'], $bundle->checksum, null);
+        throw new RuntimeException('Failing migration accepted');
+    } catch (UpgradeFailure $error) {
+        assertSameValue(['upgrade_preparation_failed', 'recover'], [$error->codeName, $error->next], 'a restore left unfinished by the budget names recover as the next step');
+    }
+    assertSameValue('restoring', $journal($case)['status'], 'the unfinished restore is journaled');
+    assertTrueValue($maintenance($case) && $closed($case), 'the CMS stays closed until the restore finishes');
+    file_put_contents($case['root'] . '/private/media/' . $journalFile, '{"changed": true}');
+    assertSameValue('previous_release_retained', $repeat(fn(): array => $resumable($case)->recover(), 'restoring', $invocations)['status'], 'recover continues the restore to completion');
+    assertTrueValue($invocations > 1, 'the restore resumed across ' . $invocations . ' invocations');
+    assertSameValue($backupFingerprint($case), (new DatabaseBackup($pdo))->fingerprint(), 'the resumed restore is exact');
+    assertSameValue($journalBytes, file_get_contents($case['root'] . '/private/media/' . $journalFile), 'copied media is put back byte for byte');
+    assertTrueValue(!$maintenance($case), 'the CMS reopens once the restore is verified');
+
+    $case = $fixture('resumable-rollback', 'in_place');
+    $case['service']->backup($case['backup']);
+    $bundle = $withMigration($case, $proof);
+    // Successful applies run in their own process: each loads the incoming profile's site builder.
+    $upgraded = $applyCommand($case, $bundle);
+    assertSameValue([0, 'upgraded'], [$upgraded['code'], json_decode($upgraded['out'], true)['status'] ?? null], 'the in-place upgrade activates: ' . $upgraded['err']);
+    assertSameValue('rolled_back', $repeat(fn(): array => $resumable($case)->rollback(), 'rolling_back')['status'], 'repeated rollback continues the restore');
+    assertSameValue(['initial', $backupFingerprint($case)], [$activeRelease($case), (new DatabaseBackup($pdo))->fingerprint()], 'the resumed rollback serves the exact previous release');
+    assertTrueValue(!$maintenance($case), 'the CMS reopens after the resumed rollback');
+    fwrite(STDOUT, "PASS in-place restores after a refusal and for rollback continue across invocations, keep the CMS closed meanwhile and put copied media back\n");
+
+    $case = $fixture('referenced-media', 'table_set');
+    $case['service']->backup($case['backup']);
+    $bundle = $withMigration($case, $proof);
+    $applied = json_decode($applyCommand($case, $bundle)['out'], true, flags: JSON_THROW_ON_ERROR);
+    rename($case['root'] . '/private/media/' . $original, $case['root'] . '/private/media/' . $original . '.away');
+    upgradeRefused('retained_media_changed_rollback_refused', fn() => $case['service']->rollback());
+    assertSameValue($applied['releaseId'], $activeRelease($case), 'a rollback that could not find its media keeps the new release');
+    rename($case['root'] . '/private/media/' . $original . '.away', $case['root'] . '/private/media/' . $original);
+    assertSameValue('rolled_back', $case['service']->rollback()['status'], 'with the file back, rollback proceeds');
+    $retired = $journal($case)['tableSet'];
+    $case['service']->cleanupTableSet($retired, $retired);
+
+    // A backup written by an engine before referenced media: a full media copy and format 1.
+    $case = $fixture('format-one-backup', 'in_place');
+    $case['service']->backup($case['root'] . '/current-backup');
+    $active = UpgradeFiles::json($case['root'] . '/private/upgrade/active.json');
+    $legacy = $case['backup'];
+    mkdir($legacy, 0700);
+    (new DatabaseBackup($pdo))->capture($legacy . '/database');
+    UpgradeFiles::copy($case['root'] . '/private/media', $legacy . '/media', UpgradeFiles::inventory($case['root'] . '/private/media'));
+    UpgradeFiles::copy($active['runtime'], $legacy . '/release/runtime', UpgradeFiles::inventory($active['runtime']));
+    UpgradeFiles::copy($case['root'] . '/private/profile', $legacy . '/release/profile', UpgradeFiles::inventory($case['root'] . '/private/profile'));
+    UpgradeFiles::copy($case['root'] . '/cms', $legacy . '/cms', UpgradeFiles::inventory($case['root'] . '/cms'));
+    copy($case['config'], $legacy . '/cms.json');
+    UpgradeFiles::writeJson($legacy . '/backup.json', ['formatVersion' => 1, 'createdAt' => $now->format(DATE_ATOM), 'active' => $active, 'cmsRoot' => $case['root'] . '/cms',
+        'mediaRoot' => $case['root'] . '/private/media', 'publicReleaseSha256' => UpgradeChecks::publicRelease(RuntimeConfiguration::load($case['config'])), 'files' => UpgradeFiles::inventory($legacy)]);
+    $bundle = $withMigration($case, $failing);
+    upgradeRefused('upgrade_preparation_failed', fn() => $case['service']->apply($bundle, $legacy, $bundle->checksum, null));
+    assertSameValue([$backupFingerprint($case), 'failed'], [(new DatabaseBackup($pdo))->fingerprint(), $journal($case)['status']], 'a format 1 backup restores the exact tables after a refusal');
+    $bundle = $withMigration($case, $proof);
+    $upgraded = $applyCommand($case, $bundle);
+    assertSameValue([0, 'upgraded'], [$upgraded['code'], json_decode($upgraded['out'], true)['status'] ?? null], 'a format 1 backup qualifies an upgrade: ' . $upgraded['err']);
+    assertSameValue('rolled_back', $repeat(fn(): array => $resumable($case)->rollback(), 'rolling_back')['status'], 'a format 1 backup rolls back, in resumable steps too');
+    assertSameValue($backupFingerprint($case), (new DatabaseBackup($pdo))->fingerprint(), 'the format 1 rollback is exact');
+    fwrite(STDOUT, "PASS rollback refuses while referenced media is missing, and backups written before referenced media still restore, qualify and roll back\n");
 
     $case = $fixture('web-gate');
     $socket = stream_socket_server('tcp://127.0.0.1:0');

@@ -20,6 +20,15 @@ use Utsuri\PortableCms\Conventional\RuntimeConfiguration;
 
 final class UpgradeChecks
 {
+    /**
+     * The 0.16.0 export tier: 10,000 records and 100,000 retained revisions, plus the one new
+     * revision a database-changing upgrade adds to each record.
+     */
+    public const MAX_RECORDS = 10_000;
+    public const MAX_REVISIONS = 110_000;
+    /** Rows read at a time; one decoded body at a time is validated. */
+    private const PAGE = 256;
+
     /** @param array<string, mixed> $report */
     public static function migrateContent(UpgradeBundle $bundle, PDO $pdo, array $report, \DateTimeImmutable $now): void
     {
@@ -43,44 +52,36 @@ final class UpgradeChecks
             return;
         }
         // Only the isolated database is touched. Original history remains in the verified backup.
-        $rows = $pdo->query('SELECT v.id, r.type_id, v.body_json FROM cms_record_revisions v JOIN cms_records r ON r.id = v.record_id ORDER BY v.id LIMIT 5001')->fetchAll(PDO::FETCH_ASSOC);
-        if (count($rows) > 5000) {
-            throw new UpgradeFailure('profile_upgrade_revision_limit');
-        }
         $pdo->beginTransaction();
         try {
             WebsiteIdentityUpgrade::migrate($pdo, $bundle->profile->manifest ?? ProfileManifest::gateZero(), $report['identitySources'] ?? []);
-            $update = $pdo->prepare('UPDATE cms_record_revisions SET body_json = :body, profile_version = :version WHERE id = :id');
-            foreach ($rows as $row) {
-                if ($migration === null) {
-                    continue;
-                }
-                $body = json_decode((string) $row['body_json'], true, 32, JSON_THROW_ON_ERROR);
-                if (!is_array($body)) {
-                    throw new UpgradeFailure('profile_migration_content_invalid');
-                }
-                $mapped = $migration((string) $row['type_id'], $body);
-                if (!is_array($mapped) || ($mapped !== [] && array_is_list($mapped))) {
-                    throw new UpgradeFailure('profile_migration_content_invalid');
-                }
-                $update->execute(['id' => $row['id'], 'version' => $report['profile']['to'], 'body' => json_encode($mapped, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
+            if ($migration !== null) {
+                $update = $pdo->prepare('UPDATE cms_record_revisions SET body_json = :body, profile_version = :version WHERE id = :id');
+                self::pages($pdo, 'SELECT v.id, r.type_id, v.body_json FROM cms_record_revisions v JOIN cms_records r ON r.id = v.record_id WHERE v.id > :after ORDER BY v.id LIMIT ' . self::PAGE, self::MAX_REVISIONS, 'profile_upgrade_revision_limit', static function (array $row) use ($migration, $update, $report): void {
+                    $body = json_decode((string) $row['body_json'], true, 32, JSON_THROW_ON_ERROR);
+                    if (!is_array($body)) {
+                        throw new UpgradeFailure('profile_migration_content_invalid');
+                    }
+                    $mapped = $migration((string) $row['type_id'], $body);
+                    if (!is_array($mapped) || ($mapped !== [] && array_is_list($mapped))) {
+                        throw new UpgradeFailure('profile_migration_content_invalid');
+                    }
+                    $update->execute(['id' => $row['id'], 'version' => $report['profile']['to'], 'body' => json_encode($mapped, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
+                });
             }
             // Invalidate forms opened before either SQL or profile changes through ordinary revision checks.
-            $current = $pdo->query('SELECT r.id, r.type_id, r.current_revision_id, r.published_revision_id, r.current_revision_number, r.updated_by, v.body_json, v.profile_id FROM cms_records r JOIN cms_record_revisions v ON v.id = r.current_revision_id ORDER BY r.id LIMIT 501')->fetchAll(PDO::FETCH_ASSOC);
-            if (count($current) > 500) {
-                throw new UpgradeFailure('profile_upgrade_record_limit');
-            }
             $insert = $pdo->prepare('INSERT INTO cms_record_revisions (id, record_id, revision_number, profile_id, profile_version, body_json, created_by, created_at) VALUES (:id, :record, :number, :profile, :version, :body, :actor, :time)');
             $advance = $pdo->prepare('UPDATE cms_records SET published_revision_id = CASE WHEN published_revision_id = current_revision_id THEN :published ELSE published_revision_id END, current_revision_id = :revision, current_revision_number = :number, updated_at = :time WHERE id = :id');
             $time = $now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
-            foreach ($current as $record) {
+            $sequence = new \Utsuri\PortableCms\Conventional\Database\MariaDbSiteSequence($pdo);
+            $records = self::pages($pdo, 'SELECT r.id, r.type_id, r.current_revision_id, r.published_revision_id, r.current_revision_number, r.updated_by, v.body_json, v.profile_id FROM cms_records r JOIN cms_record_revisions v ON v.id = r.current_revision_id WHERE r.id > :after ORDER BY r.id LIMIT ' . self::PAGE, self::MAX_RECORDS, 'profile_upgrade_record_limit', static function (array $record) use ($bundle, $insert, $advance, $sequence, $report, $time, $now): void {
                 $revision = substr(hash('sha256', 'installation-upgrade-v1:' . $bundle->checksum . ':' . $record['id'] . ':' . $record['current_revision_id']), 0, 32);
                 $number = (int) $record['current_revision_number'] + 1;
                 $insert->execute(['id' => $revision, 'record' => $record['id'], 'number' => $number, 'profile' => $record['profile_id'], 'version' => $report['profile']['to'], 'body' => $record['body_json'], 'actor' => $record['updated_by'], 'time' => $time]);
                 $advance->execute(['id' => $record['id'], 'revision' => $revision, 'published' => $revision, 'number' => $number, 'time' => $time]);
-                (new \Utsuri\PortableCms\Conventional\Database\MariaDbSiteSequence($pdo))->revision($record['type_id'], $record['id'], $revision, $number, $now);
-            }
-            self::audit($bundle, $pdo, $report, $now, count($current));
+                $sequence->revision($record['type_id'], $record['id'], $revision, $number, $now);
+            });
+            self::audit($bundle, $pdo, $report, $now, $records);
             $pdo->commit();
         } catch (\Throwable $error) {
             $pdo->rollBack();
@@ -106,7 +107,8 @@ final class UpgradeChecks
         \Utsuri\PortableCms\Conventional\Content\AdministrationMenuLabels::assert($profile, $bundle->profile?->administrationLabels, $terminology);
         $clock = new SystemClock();
         $random = new SystemRandomSource();
-        $media = new MediaLibrary(new MariaDbMediaLibrary($pdo), new FilesystemMediaStore($configuration->mediaRoot), $clock, $random);
+        // Each record and media item revisions point at is read once for the whole check.
+        $media = new MediaLibrary(new CandidateMedia(new MariaDbMediaLibrary($pdo)), new FilesystemMediaStore($configuration->mediaRoot), $clock, $random);
         $design = $profile->designRegistries === null ? null : (new \Utsuri\PortableCms\Conventional\Design\MariaDbRegistryRepository($pdo))->load($profile->designRegistries);
         // Text in languages in preparation or off is never required, as when editors save.
         $languages = (new \Utsuri\PortableCms\Conventional\Content\MariaDbSiteLanguages($pdo))->load($profile);
@@ -114,40 +116,33 @@ final class UpgradeChecks
         // envelope that no longer admits such a language refuses the upgrade instead of hiding its text.
         $profile = $languages->installed($profile);
         $records = new MariaDbRecordRepository($pdo);
-        $service = new ContentService($records, $profile, $clock, $random, $media, publicLocales: static fn(): array => $languages->public());
+        $service = new ContentService(new CandidateRecordTargets($records), $profile, $clock, $random, $media, publicLocales: static fn(): array => $languages->public());
         // Only the current and ready versions must find their targets. An older revision keeps the identity of a
         // record deleted since, as restore reads it; its deleted files were already accepted as saved.
-        $historical = new ContentService($records->withDeletedTargets(), $profile, $clock, $random, $media, publicLocales: static fn(): array => $languages->public());
-        $rows = $pdo->query('SELECT v.id, r.id AS record_id, r.type_id, r.current_revision_id, r.published_revision_id, v.body_json FROM cms_record_revisions v JOIN cms_records r ON r.id = v.record_id ORDER BY v.id LIMIT 5001')->fetchAll(PDO::FETCH_ASSOC);
-        if (count($rows) > 5000) {
-            throw new UpgradeFailure('profile_upgrade_revision_limit');
-        }
-        foreach ($rows as $row) {
-            $role = match ($row['id']) {
-                $row['current_revision_id'] => 'current',
-                $row['published_revision_id'] => 'published',
-                default => 'older',
-            };
-            $live = $role !== 'older';
-            $where = ['recordId' => $row['record_id'], 'typeId' => $row['type_id'], 'revisionId' => $row['id'], 'revision' => $role];
-            $body = json_decode((string) $row['body_json'], true, 32, JSON_THROW_ON_ERROR);
-            if (!is_array($body)) {
-                throw new UpgradeFailure('profile_migration_content_invalid', $where);
+        $historical = new ContentService(new CandidateRecordTargets($records->withDeletedTargets()), $profile, $clock, $random, $media, publicLocales: static fn(): array => $languages->public());
+        $delete = $pdo->prepare('DELETE FROM cms_record_relationship_index WHERE record_id = :id AND revision_id = :revision');
+        $insert = $pdo->prepare('INSERT INTO cms_record_relationship_index (record_id, revision_id, field_id, relation_kind, target_record_id, position) VALUES (:record, :revision, :field, :kind, :target, :position)');
+        // Each page of rebuilt relationship rows commits together rather than one statement at a time.
+        $page = static function (bool $open) use ($pdo, $rebuildRelationships): void {
+            if (!$rebuildRelationships) {
+                return;
             }
-            try {
-                $validated = ($live ? $service : $historical)->validateCanonical((string) $row['type_id'], $body, $design);
-            } catch (CanonicalContentRejected $error) {
-                // Field identifiers and reasons only: the content itself stays in the database.
-                throw new UpgradeFailure('candidate_revision_invalid', [...$where, 'issues' => $error->issues], $error);
+            if ($pdo->inTransaction()) {
+                $pdo->commit();
             }
-            if ($rebuildRelationships && $live) {
-                $delete = $pdo->prepare('DELETE FROM cms_record_relationship_index WHERE record_id = :id AND revision_id = :revision');
-                $delete->execute(['id' => $row['record_id'], 'revision' => $row['id']]);
-                $insert = $pdo->prepare('INSERT INTO cms_record_relationship_index (record_id, revision_id, field_id, relation_kind, target_record_id, position) VALUES (:record, :revision, :field, :kind, :target, :position)');
-                foreach ($validated->relationships as $relationship) {
-                    $insert->execute(['record' => $row['record_id'], 'revision' => $row['id'], 'field' => $relationship->fieldId, 'kind' => $relationship->kind, 'target' => $relationship->targetRecordId, 'position' => $relationship->position]);
-                }
+            if ($open) {
+                $pdo->beginTransaction();
             }
+        };
+        try {
+            self::pages($pdo, 'SELECT v.id, r.id AS record_id, r.type_id, r.current_revision_id, r.published_revision_id, v.body_json FROM cms_record_revisions v JOIN cms_records r ON r.id = v.record_id WHERE v.id > :after ORDER BY v.id LIMIT ' . self::PAGE, self::MAX_REVISIONS, 'profile_upgrade_revision_limit', static function (array $row) use ($service, $historical, $design, $rebuildRelationships, $delete, $insert): void {
+                self::checkRevision($row, $service, $historical, $design, $rebuildRelationships, $delete, $insert);
+            }, $page);
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
         }
         if ($bundle->profile !== null) {
             $bundle->profile->siteBuilder();
@@ -162,6 +157,61 @@ final class UpgradeChecks
         $response = ApplicationFactory::identity($configuration)->handle(new Request('GET', '/login', remoteAddress: '127.0.0.1'));
         if ($response->status !== 200 || !str_contains($response->body, '<form')) {
             throw new UpgradeFailure('candidate_cms_check_failed');
+        }
+    }
+
+    /**
+     * Rows of a keyset query, one page at a time, refused beyond a bound; returns how many were read.
+     * @param \Closure(array<string, mixed>): void $visit
+     * @param \Closure(bool): void|null $page Called before each page (true) and after the last (false).
+     */
+    private static function pages(PDO $pdo, string $sql, int $maximum, string $limitCode, \Closure $visit, ?\Closure $page = null): int
+    {
+        $select = $pdo->prepare($sql);
+        $after = '';
+        $count = 0;
+        do {
+            $page?->__invoke(true);
+            $select->execute(['after' => $after]);
+            $rows = $select->fetchAll(PDO::FETCH_ASSOC);
+            $select->closeCursor();
+            foreach ($rows as $row) {
+                if (++$count > $maximum) {
+                    throw new UpgradeFailure($limitCode);
+                }
+                $visit($row);
+                $after = (string) $row['id'];
+            }
+        } while (count($rows) === self::PAGE);
+        $page?->__invoke(false);
+        return $count;
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function checkRevision(array $row, ContentService $service, ContentService $historical, ?\Utsuri\PortableCms\Conventional\Design\RegistryDocument $design, bool $rebuildRelationships, \PDOStatement $delete, \PDOStatement $insert): void
+    {
+        $role = match ($row['id']) {
+            $row['current_revision_id'] => 'current',
+            $row['published_revision_id'] => 'published',
+            default => 'older',
+        };
+        $live = $role !== 'older';
+        $where = ['recordId' => $row['record_id'], 'typeId' => $row['type_id'], 'revisionId' => $row['id'], 'revision' => $role];
+        $body = json_decode((string) $row['body_json'], true, 32, JSON_THROW_ON_ERROR);
+        if (!is_array($body)) {
+            throw new UpgradeFailure('profile_migration_content_invalid', $where);
+        }
+        try {
+            $validated = ($live ? $service : $historical)->validateCanonical((string) $row['type_id'], $body, $design);
+        } catch (CanonicalContentRejected $error) {
+            // Field identifiers and reasons only: the content itself stays in the database.
+            throw new UpgradeFailure('candidate_revision_invalid', [...$where, 'issues' => $error->issues], $error);
+        }
+        if ($rebuildRelationships && $live) {
+            $delete->execute(['id' => $row['record_id'], 'revision' => $row['id']]);
+            foreach ($validated->relationships as $relationship) {
+                $insert->execute(['record' => $row['record_id'], 'revision' => $row['id'], 'field' => $relationship->fieldId, 'kind' => $relationship->kind, 'target' => $relationship->targetRecordId, 'position' => $relationship->position]);
+            }
         }
     }
 

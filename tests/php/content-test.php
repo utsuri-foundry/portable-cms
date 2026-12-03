@@ -133,6 +133,11 @@ final class MemoryPreviewRepository implements PreviewRepository
         throw new LogicException('not used by HTTP test');
     }
 
+    public function release(PreviewJob $job, array $progress, DateTimeImmutable $now): void
+    {
+        throw new LogicException('not used by HTTP test');
+    }
+
     public function delete(
         string $previewId,
         string $actorUserId,

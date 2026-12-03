@@ -69,7 +69,7 @@ $tests['release producer contract rejects drafts wrong rules context and unsafe 
     }
 };
 
-$tests['release size contract allows large prepared videos while retaining ordinary asset and total bounds'] = static function (): void {
+$tests['release size contract allows large prepared videos and image libraries within the total bound'] = static function (): void {
     $original = publicationFixture()->document;
     $video = ['path' => 'media/' . str_repeat('e', 32) . '-prepared_video.mp4', 'mime' => 'video/mp4', 'byteSize' => 250 * 1048576, 'sha256' => str_repeat('a', 64), 'cachePolicy' => 'immutable'];
     $document = $original;
@@ -84,18 +84,22 @@ $tests['release size contract allows large prepared videos while retaining ordin
         } catch (PublicationFailure|InvalidArgumentException) {
         }
     }
+    $image = static fn(int $number): array => [...$video, 'path' => 'media/image-' . $number . '.webp', 'mime' => 'image/webp', 'byteSize' => 40 * 1048576];
+    $document = $original;
+    array_push($document['files'], ...array_map($image, range(0, 5)));
+    assertTrueValue(count(publicationFixture($document)->files) > count($original['files']), 'a library of images is not held to the former 200 MiB ceiling');
     foreach (['video', 'image'] as $kind) {
         $document = $original;
-        for ($number = 0; $number < ($kind === 'video' ? 33 : 6); $number++) {
+        for ($number = 0; $number < ($kind === 'video' ? 33 : 205); $number++) {
             $document['files'][] = $kind === 'video'
                 ? [...$video, 'path' => 'media/' . str_pad(dechex($number), 32, '0', STR_PAD_LEFT) . '-prepared_video.mp4', 'byteSize' => \Utsuri\PortableCms\Conventional\Media\VideoSupport::MAX_BYTES]
-                : [...$video, 'path' => 'media/image-' . $number . '.webp', 'mime' => 'image/webp', 'byteSize' => 40 * 1048576];
+                : $image($number);
         }
         try {
             publicationFixture($document);
             throw new RuntimeException('Unbounded release was accepted');
         } catch (PublicationFailure $failure) {
-            assertSameValue('release_size_limit', $failure->codeName, 'total and non-video ceilings remain enforced');
+            assertSameValue('release_size_limit', $failure->codeName, 'the 8 GiB total ceiling remains enforced');
         }
     }
 };

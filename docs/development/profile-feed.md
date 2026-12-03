@@ -45,6 +45,7 @@ These copies enter the verified artifact even when HTML does not select them.
 | Record types | At most 64 |
 | Fields per type | At most 32 |
 | Each feed JSON document | At most 8 MiB |
+| Images in one snapshot | At most 10,000 (formerly 5,000) |
 
 Empty collections have one empty page. Snapshot and artifact limits still apply.
 

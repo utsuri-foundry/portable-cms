@@ -33,23 +33,26 @@ try {
     $headers = [];
     $body = HostIo::attempt(static function () use ($endpoint, $context, &$headers) {
         $http_response_header = [];
-        $body = file_get_contents($endpoint, false, $context, 0, 131_073);
+        $body = file_get_contents($endpoint, false, $context, 0, 4_194_305);
         $headers = $http_response_header;
         return $body;
     })->value;
     $status = isset($headers[0]) && preg_match('/\s(\d{3})\s/', $headers[0], $matches) === 1 ? (int) $matches[1] : 0;
-    if ($status === 500 && is_string($body) && strlen($body) <= 131_072) {
+    if ($status === 500 && is_string($body) && strlen($body) <= 4_194_304) {
         // The endpoint's refusal: its code, the step and cause of a refused apply, and the reference it logged.
         $refusal = json_decode($body, true, 64);
         if (is_array($refusal) && is_string($refusal['error'] ?? null)) {
             $failure = is_array($refusal['failure'] ?? null) ? $refusal['failure'] : [];
             fwrite(STDERR, sprintf("Upgrade refused: %s%s (reference %s)\n", $refusal['error'], is_string($failure['step'] ?? null) ? ' at step ' . $failure['step'] : '', is_string($refusal['reference'] ?? null) ? $refusal['reference'] : 'none'));
+            if (is_string($refusal['next'] ?? null)) {
+                fwrite(STDERR, sprintf("The CMS stays closed: open a gate for %s and repeat it until it completes\n", $refusal['next']));
+            }
             if ($failure !== []) {
                 fwrite(STDERR, json_encode($failure, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
             }
         }
     }
-    if (!is_string($body) || strlen($body) > 131_072 || !in_array($status, [200, 422], true)) {
+    if (!is_string($body) || strlen($body) > 4_194_304 || !in_array($status, [200, 202, 422], true)) {
         throw new RuntimeException('Upgrade endpoint failed; inspect the private journal and recover before retrying');
     }
     $decoded = json_decode($body, true, 64, JSON_THROW_ON_ERROR);
@@ -57,7 +60,10 @@ try {
         throw new RuntimeException('Upgrade response is invalid');
     }
     fwrite(STDOUT, json_encode($decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
-    exit($status === 422 ? 2 : 0);
+    if ($status === 202) {
+        fwrite(STDERR, "Not finished yet: repeat the same request; the gate stays open until the operation completes\n");
+    }
+    exit($status === 422 || $status === 202 ? 2 : 0);
 } catch (Throwable $error) {
     fwrite(STDERR, $error->getMessage() . "\n");
     exit(1);

@@ -26,7 +26,7 @@ final class UpgradeService
     private ?\PDO $lockedConnection = null;
 
     /** @param \Closure(string): void|null $checkpoint Injected interruption boundary for acceptance. */
-    public function __construct(private readonly string $configPath, string $cmsRoot, private readonly \DateTimeImmutable $now, private readonly ?\Closure $checkpoint = null, private readonly ?string $launcherSource = null)
+    public function __construct(private readonly string $configPath, string $cmsRoot, private readonly \DateTimeImmutable $now, private readonly ?\Closure $checkpoint = null, private readonly ?string $launcherSource = null, private readonly ?UpgradeBudget $budget = null)
     {
         $this->privateRoot = UpgradeFiles::root(dirname($configPath));
         $this->cmsRoot = UpgradeFiles::root($cmsRoot);
@@ -68,7 +68,7 @@ final class UpgradeService
     {
         return $this->locked(function () use ($destination): array {
             $parent = UpgradeFiles::root(dirname($destination));
-            if (UpgradeFiles::within($parent, $this->cmsRoot) || UpgradeFiles::within($parent, $this->stateRoot) || file_exists($destination) || is_link($destination)) {
+            if (UpgradeFiles::within($parent, $this->cmsRoot) || UpgradeFiles::within($parent, $this->stateRoot)) {
                 throw new UpgradeFailure('backup_destination_unsafe_or_exists');
             }
             $active = $this->active();
@@ -80,19 +80,13 @@ final class UpgradeService
             if ($configuration->publicationRoot !== null && UpgradeFiles::within($parent, $configuration->publicationRoot)) {
                 throw new UpgradeFailure('backup_destination_must_be_private');
             }
-            $public = UpgradeChecks::publicRelease($configuration);
-            HostIo::required(fn() => mkdir($destination, 0700));
-            (new DatabaseBackup($configuration->connect()))->capture($destination . '/database');
-            UpgradeFiles::copy($configuration->mediaRoot, $destination . '/media', UpgradeFiles::inventory($configuration->mediaRoot));
-            UpgradeFiles::copy($active['runtime'], $destination . '/release/runtime', UpgradeFiles::inventory($active['runtime']));
-            if ($configuration->profileRoot !== null) {
-                UpgradeFiles::copy($configuration->profileRoot, $destination . '/release/profile', UpgradeFiles::inventory($configuration->profileRoot));
+            // A backup this installation started continues where its last invocation stopped.
+            $public = file_exists($destination) || is_link($destination) ? '' : UpgradeChecks::publicRelease($configuration);
+            InstallationBackup::open($destination, $active, $configuration, $this->cmsRoot, $public, $this->now);
+            $document = InstallationBackup::step($destination, $active, $configuration, $this->cmsRoot, $this->now, $this->budget());
+            if (($document['incomplete'] ?? false) === true) {
+                return ['status' => 'backing_up', ...$document];
             }
-            UpgradeFiles::copy($this->cmsRoot, $destination . '/cms', UpgradeFiles::inventory($this->cmsRoot));
-            HostIo::createPrivateFile($destination . '/cms.json', (string) file_get_contents($active['config']));
-            $inventory = UpgradeFiles::inventory($destination);
-            $document = ['formatVersion' => 1, 'createdAt' => $this->now->format(DATE_ATOM), 'active' => $active, 'cmsRoot' => $this->cmsRoot, 'mediaRoot' => $configuration->mediaRoot, 'publicReleaseSha256' => $public, 'files' => $inventory];
-            UpgradeFiles::writeJson($destination . '/backup.json', $document);
             $this->verifyBackup($destination, false);
             // Install the stable dispatcher only after the legacy release/configuration have a verified backup.
             $this->launcher($active);
@@ -121,7 +115,7 @@ final class UpgradeService
             $oldDatabase = new DatabaseBackup($oldConfiguration->connect());
             $databaseBackup = UpgradeFiles::json($backup . '/database/database.json');
             if ($oldDatabase->identity() !== $databaseBackup['identity'] || $oldDatabase->fingerprint() !== $databaseBackup['fingerprint']
-                || UpgradeFiles::inventory($oldConfiguration->mediaRoot) !== UpgradeFiles::inventory($backup . '/media')
+                || !InstallationBackup::mediaUnchanged($backup, $saved, $oldConfiguration->mediaRoot)
                 || UpgradeFiles::inventory($previous['runtime']) !== UpgradeFiles::inventory($backup . '/release/runtime')
                 || ($oldConfiguration->profileRoot !== null && UpgradeFiles::inventory($oldConfiguration->profileRoot) !== UpgradeFiles::inventory($backup . '/release/profile'))
                 || UpgradeChecks::publicRelease($oldConfiguration) !== $saved['publicReleaseSha256']) {
@@ -247,7 +241,10 @@ final class UpgradeService
                         // A failed restore leaves the marker and this status for recovery to finish.
                         $journal['status'] = 'restoring';
                         $this->journal($journal);
-                        $this->restoreServing($journal);
+                        if (!$this->restoreServing($journal, true)) {
+                            // Out of budget: the CMS stays closed and recover continues the restore.
+                            throw new UpgradeFailure($journal['errorCode'], $error->context, $error->getPrevious(), $cause, 'recover');
+                        }
                     } elseif ($tableSet !== null && $staged !== null) {
                         // The candidate table set never served; free its space for the next attempt.
                         $staged->drop();
@@ -270,7 +267,7 @@ final class UpgradeService
         return $this->locked(function (): array {
             $journal = UpgradeFiles::json($this->stateRoot . '/journal.json');
             if (($journal['status'] ?? null) === 'rolling_back') {
-                return $this->finishInPlaceRollback($journal);
+                return $this->finishInPlaceRollback($journal, false);
             }
             if (isset($journal['candidate']) && $this->active() === $journal['candidate']) {
                 $bundle = UpgradeBundle::load($journal['stage'] . '/bundle');
@@ -288,9 +285,12 @@ final class UpgradeService
                 throw new UpgradeFailure('upgrade_pointer_conflict');
             }
             if (self::mode($journal) === RuntimeConfiguration::UPGRADE_IN_PLACE && ($this->underMaintenance() || !in_array($journal['status'], ['failed', 'rolled_back'], true))) {
+                $fresh = $journal['status'] !== 'restoring';
                 $journal['status'] = 'restoring';
                 $this->journal($journal);
-                $this->restoreServing($journal);
+                if (!$this->restoreServing($journal, $fresh)) {
+                    return ['status' => 'restoring', 'incomplete' => true];
+                }
                 $journal['status'] = 'failed';
                 $journal['errorCode'] = 'interrupted_in_place_upgrade_backup_restored';
                 $this->journal($journal);
@@ -313,6 +313,10 @@ final class UpgradeService
     {
         return $this->locked(function (): array {
             $journal = UpgradeFiles::json($this->stateRoot . '/journal.json');
+            if (($journal['status'] ?? null) === 'rolling_back') {
+                // An in-place rollback already checked and started continues its restore.
+                return $this->finishInPlaceRollback($journal, false);
+            }
             $backup = $this->verifyBackup($journal['backup'], false);
             if (hash_file('sha256', $journal['backup'] . '/backup.json') !== $journal['backupSha256']) {
                 throw new UpgradeFailure('rollback_backup_identity_changed');
@@ -354,10 +358,17 @@ final class UpgradeService
             if ($currentPublic !== $previousPublic || ($mode !== null && $currentPublic !== $backup['publicReleaseSha256'])) {
                 throw new UpgradeFailure('public_release_changed_rollback_refused');
             }
+            // The previous database refers to media the backup inventoried; each file must still be there.
+            if ($mode !== null && MediaBackup::missing($previous->mediaRoot, $journal['backup'], $backup) !== 0) {
+                throw new UpgradeFailure('retained_media_changed_rollback_refused');
+            }
             if ($mode === RuntimeConfiguration::UPGRADE_IN_PLACE) {
                 $journal['status'] = 'rolling_back';
                 $this->journal($journal);
-                return $this->finishInPlaceRollback($journal);
+                return $this->finishInPlaceRollback($journal, true);
+            }
+            if ($mode !== null) {
+                InstallationBackup::restoreMedia($journal['backup'], $previous->mediaRoot);
             }
             UpgradeFiles::writeJson($this->stateRoot . '/active.json', $journal['previous']);
             $journal['status'] = 'rolled_back';
@@ -412,24 +423,41 @@ final class UpgradeService
 
     /**
      * Restores the verified backup into the serving table set of the previous release behind
-     * the maintenance marker; the caller reopens the CMS once the outcome is journaled.
-     * Interrupted, it is repeated by recovery from the beginning.
+     * the maintenance marker, then puts back the media the backup recorded; the caller reopens
+     * the CMS once the outcome is journaled. Returns false when the invocation's budget ran out:
+     * the next recover or rollback continues from the restore's checkpoint, and a fresh restore
+     * (a new refusal or rollback) starts from the beginning.
      * @param array<string, mixed> $journal
      */
-    private function restoreServing(array $journal): void
+    private function restoreServing(array $journal, bool $fresh): bool
     {
         $this->maintenance(true);
+        $progress = $this->stateRoot . '/restore-progress.json';
+        if ($fresh && is_file($progress)) {
+            HostIo::required(fn() => unlink($progress));
+        }
         $previous = RuntimeConfiguration::load($journal['previous']['config'], $this->cmsRoot);
-        (new DatabaseBackup($previous->connect()))->restore($journal['backup'] . '/database', true, $this->checkpoint);
+        if (!(new DatabaseBackup($previous->connect()))->restore($journal['backup'] . '/database', true, $this->checkpoint, $this->budget(), $progress)) {
+            return false;
+        }
+        InstallationBackup::restoreMedia($journal['backup'], $previous->mediaRoot);
+        return true;
+    }
+
+    private function budget(): UpgradeBudget
+    {
+        return $this->budget ?? UpgradeBudget::unlimited();
     }
 
     /**
      * @param array<string, mixed> $journal
      * @return array<string, mixed>
      */
-    private function finishInPlaceRollback(array $journal): array
+    private function finishInPlaceRollback(array $journal, bool $fresh): array
     {
-        $this->restoreServing($journal);
+        if (!$this->restoreServing($journal, $fresh)) {
+            return ['status' => 'rolling_back', 'incomplete' => true];
+        }
         UpgradeFiles::writeJson($this->stateRoot . '/active.json', $journal['previous']);
         $journal['status'] = 'rolled_back';
         $this->journal($journal);
@@ -474,12 +502,11 @@ final class UpgradeService
         }
         UpgradeFiles::root($root);
         $document = UpgradeFiles::json($root . '/backup.json');
-        $inventory = UpgradeFiles::inventory($root);
-        unset($inventory['backup.json']);
         $created = strtotime((string) ($document['createdAt'] ?? ''));
-        if (($document['formatVersion'] ?? null) !== 1 || ($document['cmsRoot'] ?? null) !== $this->cmsRoot || ($document['files'] ?? null) !== $inventory) {
+        if (($document['cmsRoot'] ?? null) !== $this->cmsRoot) {
             throw new UpgradeFailure('backup_verification_failed');
         }
+        InstallationBackup::verify($root, $document);
         if ($fresh && ($created === false || $created > $this->now->getTimestamp() || $created < $this->now->getTimestamp() - 3600)) {
             throw new UpgradeFailure('fresh_verified_backup_required');
         }

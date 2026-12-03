@@ -45,7 +45,13 @@ try {
         throw new UpgradeFailure('upgrade_intent_must_be_owner_only_and_private');
     }
     $intent = UpgradeFiles::json($intentPath);
-    $service = new UpgradeService($intent['config'], $intent['cmsRoot'], new DateTimeImmutable('now', new DateTimeZone('UTC')), launcherSource: (string) file_get_contents(__DIR__ . '/conventional-release-launcher.php'));
+    // Resumable work stops at a checkpoint before the host's request limit; 120 seconds by default.
+    $limit = (int) ini_get('max_execution_time');
+    $seconds = $intent['maximumSeconds'] ?? ($limit > 0 ? max(1, min(120, $limit - 10)) : 120);
+    if (!is_int($seconds) || $seconds < 1 || $seconds > 600) {
+        throw new UpgradeFailure('upgrade_budget_invalid');
+    }
+    $service = new UpgradeService($intent['config'], $intent['cmsRoot'], new DateTimeImmutable('now', new DateTimeZone('UTC')), launcherSource: (string) file_get_contents(__DIR__ . '/conventional-release-launcher.php'), budget: new \Utsuri\PortableCms\Conventional\Upgrade\UpgradeBudget($seconds));
     $bundle = in_array($intent['action'], ['dry-run', 'apply'], true) ? UpgradeBundle::load($intent['bundle']) : null;
     if ($bundle !== null && (realpath(dirname(__DIR__)) !== realpath($bundle->root . '/private/runtime') || $bundle->engineVersion !== \Utsuri\PortableCms\Conventional\Content\ProfileManifest::ENGINE_VERSION)) {
         throw new UpgradeFailure('run_the_new_bundles_upgrade_endpoint');
@@ -59,6 +65,10 @@ try {
         'cleanup-table-set' => $service->cleanupTableSet(is_string($intent['tablePrefix'] ?? null) ? $intent['tablePrefix'] : '', is_string($intent['confirmTablePrefix'] ?? null) ? $intent['confirmTablePrefix'] : ''),
         default => throw new UpgradeFailure('upgrade_action_invalid'),
     };
+    if (($result['incomplete'] ?? false) === true) {
+        // The gate stays open: the same request continues from the operation's checkpoint.
+        upgradeResponse(202, $result, $correlationId);
+    }
     $gate->close(new DateTimeImmutable('now', new DateTimeZone('UTC')));
     upgradeResponse(($result['blocked'] ?? false) === true ? 422 : 200, $result, $correlationId);
 } catch (RequestBodyTooLarge) {
@@ -68,5 +78,6 @@ try {
 } catch (Throwable $error) {
     // A refused apply names its step and cause, as the private journal records them.
     $failure = $error instanceof UpgradeFailure ? $error->cause?->document() : null;
-    upgradeResponse(500, ['error' => $error instanceof UpgradeFailure ? $error->codeName : 'upgrade_failed_recover_or_rollback', 'reference' => $correlationId, ...($failure === null ? [] : ['failure' => $failure])], $correlationId);
+    $next = $error instanceof UpgradeFailure ? $error->next : null;
+    upgradeResponse(500, ['error' => $error instanceof UpgradeFailure ? $error->codeName : 'upgrade_failed_recover_or_rollback', 'reference' => $correlationId, ...($failure === null ? [] : ['failure' => $failure]), ...($next === null ? [] : ['next' => $next])], $correlationId);
 }

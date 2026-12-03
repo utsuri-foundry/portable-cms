@@ -393,14 +393,36 @@ SQL)->fetch(PDO::FETCH_ASSOC);
         (int) $pdo->query('SELECT COUNT(*) FROM cms_jobs')->fetchColumn(),
         'preview should reuse the durable job table',
     );
+    // A build that prepares in steps hands its job back while preparing, spending no attempt.
+    $preparing = new class (new GateZeroPreviewCompiler($mediaRoot)) implements \Utsuri\PortableCms\Conventional\Preview\PreparedPreviewCompiler {
+        public int $preparations = 0;
+
+        public function __construct(private readonly GateZeroPreviewCompiler $compiler) {}
+
+        public function prepare(\Utsuri\PortableCms\Conventional\Preview\PreviewSnapshot $snapshot, Closure $continue): bool
+        {
+            return ++$this->preparations > 1 && $continue();
+        }
+
+        public function compile(\Utsuri\PortableCms\Conventional\Preview\PreviewSnapshot $snapshot, string $outputRoot): \Utsuri\PortableCms\Conventional\Preview\PreviewBuild
+        {
+            return $this->compiler->compile($snapshot, $outputRoot);
+        }
+    };
     $previewRunner = new PreviewJobRunner(
         $previewRepository,
         $previewStore,
-        new GateZeroPreviewCompiler($mediaRoot),
+        $preparing,
         $clock,
         $random,
     );
+    $pending = $previewRunner->runOne('mariadb-preview');
+    assertTrueValue($pending->claimed && $pending->pending && !$pending->completed && $pending->errorCode === null, 'unfinished preparation is neither completed nor failed');
+    assertSameValue('queued', $previewService->find($queuedPreview->id)?->status, 'the preview waits for the next invocation');
+    $handedBack = $pdo->query("SELECT status, attempts, lease_token, JSON_UNQUOTE(JSON_EXTRACT(progress_json, '$.phase')) AS phase FROM cms_jobs WHERE job_type = 'preview_build'")->fetch(PDO::FETCH_ASSOC);
+    assertSameValue(['status' => 'queued', 'attempts' => 0, 'lease_token' => null, 'phase' => 'preparing'], ['status' => $handedBack['status'], 'attempts' => (int) $handedBack['attempts'], 'lease_token' => $handedBack['lease_token'], 'phase' => $handedBack['phase']], 'the job returns to the queue without its lease or an attempt');
     $previewResult = $previewRunner->runOne('mariadb-preview');
+    assertSameValue(2, $preparing->preparations, 'the next claim resumes preparation, then builds');
     assertSameValue(true, $previewResult->completed, 'durable preview job should compile successfully');
     $readyPreview = $previewService->find($queuedPreview->id);
     assertSameValue('ready', $readyPreview?->status, 'verified preview should become ready');

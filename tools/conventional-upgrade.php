@@ -11,7 +11,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 require_once dirname(__DIR__) . '/engine/src/cms/conventional/bootstrap.php';
-$options = getopt('', ['action:', 'bundle:', 'config:', 'cms-root:', 'backup:', 'confirm-bundle:', 'standby-config:', 'table-prefix:', 'confirm-table-prefix:', 'help']);
+$options = getopt('', ['action:', 'bundle:', 'config:', 'cms-root:', 'backup:', 'confirm-bundle:', 'standby-config:', 'table-prefix:', 'confirm-table-prefix:', 'maximum-seconds:', 'help']);
 if (isset($options['help'])) {
     fwrite(STDOUT, <<<'HELP'
 Usage: php NEW-BUNDLE/private/runtime/tools/conventional-upgrade.php
@@ -19,11 +19,16 @@ Usage: php NEW-BUNDLE/private/runtime/tools/conventional-upgrade.php
   --action=dry-run|backup|apply|recover|rollback|cleanup-table-set
   [--bundle=/private/uploaded-bundle] [--backup=/private/new-backup]
   [--confirm-bundle=MANIFEST-SHA256] [--standby-config=/private/standby.json]
-  [--table-prefix=PREFIX --confirm-table-prefix=PREFIX]
+  [--table-prefix=PREFIX --confirm-table-prefix=PREFIX] [--maximum-seconds=120]
 
 Dry run is read-only and reports the installation's database upgrade mode.
-Backup captures and verifies the installation's table set, private media and
-current runtime/configuration. Apply requires that unchanged backup (at most
+Backup captures and verifies the installation's table set, an inventory of the
+private media (copying only files that are not written once) and the current
+runtime/configuration. A large installation takes several invocations: repeat
+the identical backup command while it prints "backing_up" and exits 2; each
+invocation stops at a checkpoint within --maximum-seconds (1 to 600, default
+120). Restores during apply, recover and rollback continue the same way:
+repeat recover or rollback while they exit 2. Apply requires that unchanged backup (at most
 one hour old) and explicit bundle identity confirmation. Schema/profile changes
 follow database.upgradeMode in the configuration: table_set (default) builds a
 new table set in the same database, in_place pauses the CMS and changes the
@@ -46,7 +51,11 @@ try {
     if (!is_string($config) || !is_string($cmsRoot) || $config === '' || $cmsRoot === '') {
         throw new UpgradeFailure('private_configuration_and_cms_root_required');
     }
-    $service = new UpgradeService($config, $cmsRoot, new DateTimeImmutable('now', new DateTimeZone('UTC')), launcherSource: (string) file_get_contents(__DIR__ . '/conventional-release-launcher.php'));
+    $seconds = filter_var($options['maximum-seconds'] ?? '120', FILTER_VALIDATE_INT);
+    if (!is_int($seconds) || $seconds < 1 || $seconds > 600) {
+        throw new UpgradeFailure('upgrade_budget_invalid');
+    }
+    $service = new UpgradeService($config, $cmsRoot, new DateTimeImmutable('now', new DateTimeZone('UTC')), launcherSource: (string) file_get_contents(__DIR__ . '/conventional-release-launcher.php'), budget: new \Utsuri\PortableCms\Conventional\Upgrade\UpgradeBudget($seconds));
     $bundle = null;
     if (in_array($action, ['dry-run', 'apply'], true)) {
         if (!is_string($options['bundle'] ?? null)) {
@@ -68,7 +77,8 @@ try {
         default => throw new UpgradeFailure('upgrade_action_invalid'),
     };
     fwrite(STDOUT, json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
-    exit(($result['blocked'] ?? false) === true ? 2 : 0);
+    // Blocked dry runs and resumable work that stopped at a checkpoint both exit 2.
+    exit(($result['blocked'] ?? false) === true || ($result['incomplete'] ?? false) === true ? 2 : 0);
 } catch (Throwable $error) {
     if ($error instanceof \Utsuri\PortableCms\Conventional\Content\ProfileEngineMismatch) {
         fwrite(STDERR, json_encode($error->document(), JSON_THROW_ON_ERROR) . "\n");
@@ -76,6 +86,7 @@ try {
     }
     $code = $error instanceof UpgradeFailure ? $error->codeName : 'upgrade_failed_previous_release_retained_or_recovery_required';
     $failure = $error instanceof UpgradeFailure ? $error->cause?->document() : null;
-    fwrite(STDERR, json_encode(['error' => $code, ...($failure === null ? [] : ['failure' => $failure])], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+    $next = $error instanceof UpgradeFailure ? $error->next : null;
+    fwrite(STDERR, json_encode(['error' => $code, ...($failure === null ? [] : ['failure' => $failure]), ...($next === null ? [] : ['next' => $next])], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
     exit(1);
 }

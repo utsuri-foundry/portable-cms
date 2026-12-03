@@ -97,8 +97,11 @@ Each installation owns one table set: InnoDB tables with primary keys named with
 its `database.tablePrefix` (default `cms_`), and no views, triggers, routines or
 events in the database. Backups record canonical `cms_` names and ignore other
 table sets, so a backup restores into any prefix. The PHP backup
-streams at most 100,000 rows, 512 MiB and 8 MiB per encoded row; a tree inventory
-allows at most 20,000 files and 2 GiB. Exceeding a bound refuses the operation.
+streams at most 2,000,000 rows, 3 GiB of encoded rows and 8 MiB per encoded row,
+room for the [export tier](export-capacity.md#supported-envelope) with its jobs and
+audit history. The media inventory lists at most 500,000 files; the copied part
+of the media tree, the runtime, the profile and the CMS root each stay within
+20,000 files and 2 GiB. Exceeding a bound refuses the operation.
 The account needs its ordinary table creation/insertion permissions and named
 database locks; request-length and storage limits must be measured on the host.
 Unqualified hosts fail closed rather than use an in-place upgrade fallback.
@@ -168,14 +171,17 @@ a reviewed declared profile migration. A prior declaration is not reapplied
 to an unchanged or content-neutral profile. Even a no-op apply requires a
 verified backup.
 
-Backup copies database schemas and rows (including binary hashes), the whole
-private media tree, current engine, installed profile, configuration and CMS
-document root. Every copied file is rehashed before the completion manifest is
-written. A missing manifest, changed byte, older-than-one-hour backup, changed
-database/media/release or different installation refuses apply. If an editor,
-session or worker changes the database after backup, create another backup in
-a new directory. Partial backups never qualify; do not overwrite them to hide
-an interruption.
+Backup copies database schemas and rows (including binary hashes), current
+engine, installed profile, configuration and CMS document root, and records an
+inventory of the private media tree that copies only the files an upgrade could
+need back (see [what the backup holds](#what-the-backup-holds)). Every copied
+file is rehashed before the completion manifest is written. A missing manifest,
+changed byte, older-than-one-hour backup, changed database/media/release or
+different installation refuses apply. If an editor, session or worker changes
+the database after backup, create another backup in a new directory. Partial
+backups never qualify; do not overwrite them to hide an interruption. A large
+installation's backup takes several invocations of the same command; see
+[large installations](#large-installations).
 
 Apply copies the verified bundle beside the current release. For a database
 change it restores the backup into the new table set or empty standby and
@@ -268,6 +274,152 @@ the content validator. A lossy mapping must be explicitly reviewed as a data
 migration with that backup and compatibility plan, not disguised as a renderer
 change. This upgrade command does not invent conversions for changed fields.
 
+## What the backup holds
+
+The backup copies what an upgrade could need back and references what no
+upgrade changes:
+
+| Part | In the backup | Put back by |
+| --- | --- | --- |
+| Table set | schemas and every row in primary-key order, under `database/` | rebuilding the tables and checking the exact fingerprint |
+| Runtime, profile, configuration and CMS root | copies with checksums | rollback selecting the retained release, checked against these copies |
+| Originals, derivatives (including prepared video) and uploaded fonts | path, size and SHA-256 in `media-inventory.jsonl` | checking that each file is still there at its size |
+| The rest of the media tree: upload parts, working files, publication journals | copies under `media/`, listed in the same inventory | replacing each file that differs with its verified copy |
+| Previews (`previews/`) and cached video frames (`video-frames/`) | left out | the engine, which rebuilds them from the database and media |
+
+The engine writes each referenced media file once, under a name derived from
+its identity (a media ID or a font's checksum), refuses to replace it with
+different bytes, and removes it only together with a recorded database change
+such as deleting media. No upgrade step writes to the media tree. Previews and
+video frames are caches: a preview can hold tens of thousands of files, and
+listing them would only repeat what the database and the originals already
+determine. Creating or deleting a preview is a database change, which a stale
+backup check or a rollback still sees. The worker heartbeat and lock files
+carry no content and are left out too.
+Backup reads every file once to record its checksum, so the inventory also
+proves the library was readable. Apply, recovery and rollback check presence and
+size, which takes about a second for a large library, rather than reading it again.
+
+These guarantees are the ones the full copy gave:
+
+- **A failed or interrupted in-place upgrade restores the exact previous
+  state.** The table set returns to the backup's fingerprint, every referenced
+  file is checked, and the copied files are put back. The CMS stays closed until
+  both are done. Files added since stay where they are; the restored rows do not
+  refer to them.
+- **Rollback of a database change** needs the durable state unchanged since
+  activation, so no upload, derivative or deletion can have been recorded in
+  between. It checks every referenced file before changing anything and refuses
+  with `retained_media_changed_rollback_refused` if one is missing or has another
+  size. It then restores the table set (in place) or selects the retained table
+  set or database, and puts back the copied files. Engine-only rollback keeps the
+  shared database and changes no media.
+- **Apply refuses a stale backup**: a missing, added or resized file, or a
+  copied file with other bytes, is a changed installation.
+
+The upgrade backup is no longer a second copy of the library. A disk failure or
+a file removed outside the CMS cannot be repaired from it: keep the independent
+verified installation backup that every migration needs. A restore that finds a
+referenced file missing stops with `backup_media_reference_missing` and keeps
+the CMS closed; put the file back from that backup and run `recover`.
+
+Backups written by engine 0.16.0 and earlier (`formatVersion: 1`) hold a copy of
+the whole media tree. This engine still verifies them, accepts them for apply
+within the hour and restores, recovers and rolls back with them as before.
+
+## Large installations
+
+Backup and every restore of the backup work in bounded steps with checkpoints,
+so a site with thousands of images and the full export tier upgrade through
+the same commands. Each invocation stops at a checkpoint within
+`--maximum-seconds` (1 to 600, default 120) and the identical command continues:
+
+- **Backup** prints `"status": "backing_up"` with `"incomplete": true` and the
+  phase it reached, and exits 2, until it prints `backup_verified`. It captures
+  the table set in key pages, copies the release, then reads the media tree.
+  Because the CMS keeps serving between invocations, the last invocation
+  compares the whole backup with the live installation again and refuses with
+  `backup_source_changed_create_new_backup` if anything changed meanwhile:
+  keep editors and workers out and start again in a new directory.
+- **Apply** is one invocation. In place, a refused apply restores the backup in
+  the same invocation; if the budget runs out first, it stops with
+  `"next": "recover"` and the CMS stays closed. Repeat `recover` while it prints
+  `restoring` and exits 2.
+- **Rollback** in place repeats while it prints `rolling_back` and exits 2; an
+  interrupted one is also finished by `recover`.
+
+Restores insert committed batches and record each in
+`<private-root>/upgrade/restore-progress.json`, so an interruption costs at most
+one batch. The table set never serves before its full fingerprint matches.
+Through the HTTPS endpoint, unfinished work answers `202 Accepted` and the gate
+stays open: run the client again with the same token until it answers `200`.
+Set `maximumSeconds` in the private request below the host's request limit; it
+defaults to 120 seconds, or ten seconds less than a lower `max_execution_time`.
+A step finishes the file or batch in hand, so an invocation can run a few
+seconds past its budget; set the budget below a hard request limit.
+
+Apply itself is not split. At the export tier's count limits it reads, checks
+and rewrites 110,000 revisions in one invocation of about two minutes on the
+measuring machine; qualify a host for that tier with room for one such
+invocation, as for an export capture. If a request limit stops it in place, the
+CMS stays closed and `recover` restores the backup.
+
+### Measured budget
+
+One observed run per row on the [export capacity](export-capacity.md#resource-budgets-and-measured-limits)
+measuring machine (MariaDB 11.4 with its default buffer pool, PHP 8.3 with
+256 MiB), each invocation in its own process, repeated while it reported
+unfinished work. In place, with a migration that changes the database. Pinned
+local observations, not hosting promises.
+
+```sh
+CMS_TEST_UPGRADE_CAPACITY_ONLY=1 nix develop -c sh tests/php/run-mariadb-integration.sh
+```
+
+`CMS_TEST_UPGRADE_CAPACITY_SHAPES` selects `site`, `limit` or `smoke`;
+`CMS_TEST_UPGRADE_CAPACITY_SECONDS` shortens the budget.
+
+**A site with about 6,000 images**: 5,891 originals and 21,796 widths (27,688
+files with one unfinished upload, 9.1 GB), 1,696 records and 6,172 revisions.
+The backup holds 59 MB: 48 MB of table rows, a 5.5 MB inventory and the one
+64 KiB upload part, instead of a second 9.1 GB. Backup read the library right
+after the fixture wrote it, from a cold cache at about 70 MB/s; a run with the
+library still cached finished in two invocations (111 s).
+
+| Operation, 120-second budget | Invocations | Total | Slowest | Peak PHP | Peak resident |
+| --- | --- | --- | --- | --- | --- |
+| Backup | 3 | 277 s | 126 s | 20 MiB | 70 MiB |
+| Dry run | 1 | 2 s | 2 s | 24 MiB | 75 MiB |
+| Apply in place | 1 | 7 s | 7 s | 54 MiB | 106 MiB |
+| Rollback in place | 1 | 19 s | 19 s | 30 MiB | 73 MiB |
+| Refused apply, including its restore | 1 | 19 s | 19 s | 38 MiB | 81 MiB |
+| Recover after an interrupted apply | 1 | 16 s | 16 s | 30 MiB | 73 MiB |
+
+**The export tier at its count limits**: 10,000 records, 100,000 revisions,
+100,000 relationship projections, 20,000 media with 80,000 derivatives
+(100,001 files, 756 MB). The backup holds 550 MB, almost all of it the 524 MB
+of table rows (more than 430,000 rows, beyond the earlier 100,000-row bound),
+and a 20 MB inventory.
+
+| Operation | Budget | Invocations | Total | Slowest | Peak PHP | Peak resident |
+| --- | --- | --- | --- | --- | --- | --- |
+| Backup | 120 s | 1 | 40 s | 40 s | 20 MiB | 70 MiB |
+| Dry run | 120 s | 1 | 3 s | 3 s | 24 MiB | 75 MiB |
+| Apply in place | 120 s | 1 | 111 s | 111 s | 130 MiB | 181 MiB |
+| Rollback in place | 120 s | 1 | 73 s | 73 s | 32 MiB | 75 MiB |
+| Refused apply, including its restore | 120 s | 1 | 84 s | 84 s | 38 MiB | 81 MiB |
+| Recover after an interrupted apply | 120 s | 1 | 75 s | 75 s | 30 MiB | 72 MiB |
+| Backup | 30 s | 3 | 73 s | 30 s | 20 MiB | 70 MiB |
+| Rollback in place | 30 s | 3 | 70 s | 30 s | 28 MiB | 71 MiB |
+| Refused apply, then recover | 30 s | 1 + 3 | 110 s | 31 s | 36 MiB | 79 MiB |
+| Recover after an interrupted apply | 30 s | 3 | 71 s | 30 s | 28 MiB | 71 MiB |
+
+Every restore ended with the exact fingerprint of the backup. A restore spends
+most of its time rebuilding the schema and inserting rows in committed batches
+of up to 256 rows; its last invocation rereads the table set to verify it.
+Peak memory in apply comes from the candidate check, which keeps each record
+and media item that revisions point at after reading it once.
+
 ## Recovery and rollback
 
 ```sh
@@ -293,7 +445,8 @@ before the pointer switch leaves the old bundle serving. In the table set and
 separate database modes its tables were never changed; recovery aborts the
 preparation and reports the interrupted table set (`interruptedTableSet`) or
 standby. In place, recovery restores the verified backup into the serving
-tables and reopens the CMS. Retry with a fresh
+tables and reopens the CMS, continuing an unfinished restore from its
+checkpoint. Retry with a fresh
 backup and a new incoming release directory after inspecting the journal. A
 stop after the atomic switch leaves the already checked candidate selected;
 recovery settles its journal and reopens the CMS. Repeated
@@ -351,7 +504,8 @@ operator window, alongside a private owner-only `upgrade-request.json`:
 ```
 
 For backup add `backup`; for apply add `backup`, `confirmBundle` and, in
-`separate_database` mode, `standbyConfig`. Recovery/rollback need only
+`separate_database` mode, `standbyConfig`. Any request may set
+`maximumSeconds` (see [large installations](#large-installations)). Recovery/rollback need only
 action/config/cmsRoot; `cleanup-table-set` adds `tablePrefix` and
 `confirmTablePrefix`. In place, a request limit that stops the operation keeps
 the CMS closed until `recover` finishes, so measure the restore time first.
@@ -383,7 +537,8 @@ the operation still comes from the private intent, not the request body. The
 migration client uses the same header, while the installer declares its form
 body as `application/x-www-form-urlencoded`.
 
-Remove the temporary endpoint, gate and token when finished. A browser reload
+A gate closes after the operation completes, not after a `202` answer that
+leaves work to continue. Remove the temporary endpoint, gate and token when finished. A browser reload
 or client timeout does not establish failure: inspect/recover the journal first.
 If the host's PHP request limit cannot accommodate the measured bounded work,
 use its PHP cron control panel or refuse qualification; no persistent daemon is
@@ -397,7 +552,11 @@ failure in all three modes, process death while copying, migrating, before and
 after the switch and while restoring, an interrupted in-place rollback, the
 closed CMS behind the maintenance marker, recovery, rollback, a refused table
 set over the declared quota, changed-field profile mapping in a new table set,
-retained and removable table sets, and refusal to lose later edits. Pinned
+retained and removable table sets, refusal to lose later edits, a backup
+resumed across many short invocations that references write-once media and
+copies the rest, a backup refused when the installation changed meanwhile,
+in-place restores and rollbacks resumed across invocations, rollback refused
+while referenced media is missing, and backups written by earlier engines. Pinned
 Apache serves exact public bytes across every interruption and rollback. The unit lane covers
 hostile inventories and runtime leases; loopback TLS proves the operator client.
 Run the focused lane with:
