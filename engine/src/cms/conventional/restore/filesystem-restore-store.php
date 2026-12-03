@@ -435,6 +435,17 @@ final class FilesystemRestoreStore
         $this->present($file->key, $file);
     }
 
+    /** Whether earlier invocations staged and verified every file of this chunked restore. */
+    public function staged(RestorePlan $plan): bool
+    {
+        if (!$plan->export instanceof \Utsuri\PortableCms\Conventional\Export\ChunkedExport) {
+            return false;
+        }
+        $prefix = 'restore-stage/' . $plan->export->metadata()['exportId'];
+        return (new FilesystemBatchCursor($this, $prefix . '/files.json', $plan->sha256, count($plan->files)))->read() === count($plan->files)
+            && (new FilesystemBatchCursor($this, $prefix . '/verified.json', $plan->sha256, count($plan->files)))->read() === count($plan->files);
+    }
+
     /** Presence and exact size only, for a library whose bytes verified in bounded steps. */
     public function present(string $key, RestoreFile $file): void
     {

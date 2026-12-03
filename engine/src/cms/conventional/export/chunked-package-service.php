@@ -42,7 +42,9 @@ final readonly class ChunkedPackageService
             $capture = $this->output->path('capture.json');
             if (!is_file($capture)) {
                 // The lock is owned here, not pre-existing source content.
-                $manifest = $this->capture($actorId, $budget);
+                // Capture is one snapshot transaction bounded by the package limits. It starts each export
+                // and runs to completion within ten minutes instead of failing at the invocation's deadline.
+                $manifest = $this->capture($actorId, new ExportBudget($this->clock, 600));
             } else {
                 if (filesize($capture) > ExportCapacity::MANIFEST_BYTES) {
                     throw new RestoreRejected('export_manifest_capacity_exceeded');

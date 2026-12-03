@@ -27,7 +27,7 @@ final class ChunkedExport implements ExportDataset
     private const RECENT_BYTES = 1_048_576;
 
     /** @param array<string, mixed> $manifest */
-    public function __construct(private readonly FilesystemRestoreStore $store, array $manifest, private readonly ExportBudget $budget = new ExportBudget())
+    public function __construct(private readonly FilesystemRestoreStore $store, array $manifest, private ExportBudget $budget = new ExportBudget())
     {
         ExportMemory::chunked(0);
         if (array_diff(array_keys($manifest), ['formatVersion', 'metadata', 'collections']) !== [] || count($manifest) !== 3
@@ -75,6 +75,12 @@ final class ChunkedExport implements ExportDataset
         }
         ExportGraph::validate($this->header, $this->rows(...), ExportCapacity::LIMITS, true);
         $this->wanted = [];
+    }
+
+    /** Reads that follow, such as one restore commit, check this budget instead. */
+    public function within(ExportBudget $budget): void
+    {
+        $this->budget = $budget;
     }
 
     public function metadata(): array

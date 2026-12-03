@@ -12,12 +12,18 @@ final readonly class ExportBudget
 {
     private \DateTimeImmutable $deadline;
 
-    public function __construct(private Clock $clock = new SystemClock(), int $seconds = 120)
+    public function __construct(private Clock $clock = new SystemClock(), private int $seconds = 120)
     {
         if ($seconds < 1 || $seconds > 600) {
             throw new \InvalidArgumentException('Invalid export runtime budget');
         }
         $this->deadline = $clock->now()->modify('+' . $seconds . ' seconds');
+    }
+
+    /** Whether at least half of this invocation's budget is still available. */
+    public function halfLeft(): bool
+    {
+        return $this->deadline->getTimestamp() - $this->clock->now()->getTimestamp() >= $this->seconds / 2;
     }
 
     public function check(): void
