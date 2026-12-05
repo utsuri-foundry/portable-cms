@@ -5,6 +5,54 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.19.0
+
+Tags and other taxonomy terms are found, reused and created in the record's own
+field, and a new term can become ready with its record.
+
+- Taxonomy fields: one visible box, **Find or add a tag** (named after the
+  namespace), replaces the Add and Create panels. Typing lists matches under it
+  (a combobox and listbox, keyboard and screen reader operable): the term named
+  exactly by the text apart from case and spacing first, then names starting
+  with it, then words starting with it, then the rest, labels and aliases in
+  every language. Each match says how many records use it; attached terms are
+  marked, not offered twice. Choosing one attaches its chip at once, kept like
+  any other value. Without scripts, Search lists the same ranked matches with
+  native Add buttons. Removing a chip still detaches the term from that record
+  only.
+- No accidental twins: Create is offered only when no existing term has the same
+  label in any language apart from case and spacing, or the same public page;
+  that term leads the matches instead, and creating a look-alike adds the
+  existing term and says so. Nothing existing is merged or changed. New term
+  labels are stored without spaces at either end and with single spaces. In a
+  one-language website Create makes the term from the typed text in one step;
+  with several languages the form asks for the label in each.
+- Ready together: a taxonomy namespace may set `"workflow": "with_referrer"`
+  (profile schemas v1, v2 and v3; default `"separate"`, today's behaviour). Mark
+  as ready and Mark changes as ready on a record then also mark as ready the new
+  terms of that namespace it refers to (drafts never marked as ready before,
+  with valid labels), in the same transaction, by the same person under the same
+  permission, each audited. Published-only exact previews and releases take
+  them with the record, not before. Archived terms and terms that were ready
+  before keep the record waiting. A ready term with unpublished changes, such
+  as a pending rename, never blocks a record: releases use its ready version
+  until the change is marked as ready on the term's own page.
+- A term's own page says under its label how many records use it and that a new
+  label changes it on all of them, and, when the profile says where terms'
+  pages are, what the label does to the page in each public language as it is
+  typed: it stays, moves (saying whether the old address leads to the new
+  one), stays for other terms with the same address, or joins another term's
+  page.
+- Profile API: `Content\TaxonomyTermAddresses`, an optional interface of a
+  profile's site builder (`taxonomyTermPath()` and `taxonomyTermRedirects()`),
+  registered in `engine-release-policy.json`; `RecordTypeDefinition::$workflow`.
+  Reference Studio implements the addresses for disciplines and sectors.
+  Profiles using `workflow` require engine 0.19.0. A change to `workflow` alone
+  is content neutral on upgrade.
+- Read-only JSON for signed-in editors: `GET /records/<namespace>?_matches=1&q=`
+  and `GET /records/<namespace>/<id>?_rename_note=1&label__<language>=`. No
+  migration or export format change.
+
 ## 0.18.1
 
 - A new record no longer reloads after its first automatic keep. The page becomes

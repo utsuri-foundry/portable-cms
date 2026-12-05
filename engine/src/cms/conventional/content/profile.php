@@ -453,7 +453,7 @@ final readonly class PrivacyDeclaration
 
 final readonly class ProfileManifest
 {
-    public const ENGINE_VERSION = '0.18.1';
+    public const ENGINE_VERSION = '0.19.0';
 
     /** @var array<string, RecordTypeDefinition> */
     private array $typesById;
