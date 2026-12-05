@@ -524,7 +524,8 @@ preview remains the shareable check before publication.
   the split: Preview covers the window and Edit keeps only the switch at the
   bottom of the form.
 - The workspace stays open in that tab across server round trips such as
-  adding a reference. Without scripts, a Preview unsaved changes button posts
+  adding a reference, and when a new record's first keep makes the page the
+  record's own. Without scripts, a Preview unsaved changes button posts
   the form to the same endpoint in a new tab.
 
 After a 0.4 s pause in typing, the island posts the form's values to

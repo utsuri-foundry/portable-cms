@@ -421,7 +421,9 @@ final class EditorialRecordHttp
             }
             $errors[$fieldId] = \Utsuri\PortableCms\Conventional\View\EditorialRecordLayout::fieldMessage($message, $field, $t);
         }
-        return Response::json(['id' => $result->record->id, 'path' => '/records/' . $type->id . '/' . $result->record->id, 'revision' => $result->record->revisionNumber, 'sequence' => $result->record->editSequence, 'savedAt' => $result->record->updatedAt->format(DATE_ATOM), 'state' => $result->record->workflowState, 'pending' => $result->record->hasUnpublishedChanges(), 'statusLabel' => \Utsuri\PortableCms\Conventional\View\AdminShell::stateLabel($result->record->hasUnpublishedChanges() ? 'published_changes' : $result->record->workflowState, $t), 'errors' => $errors, 'retryable' => $result->retryable]);
+        // A new record's page becomes the record's own in place: it names the record as its page would.
+        $label = $type->kind === 'singleton' ? $type->label : \Utsuri\PortableCms\Conventional\Content\RecordLabels::label($result->record, $this->profile);
+        return Response::json(['id' => $result->record->id, 'path' => '/records/' . $type->id . '/' . $result->record->id, 'label' => $label, 'revision' => $result->record->revisionNumber, 'sequence' => $result->record->editSequence, 'savedAt' => $result->record->updatedAt->format(DATE_ATOM), 'savedText' => \Utsuri\PortableCms\Conventional\View\AdminShell::timeText($result->record->updatedAt, $this->chrome?->now, $t), 'state' => $result->record->workflowState, 'pending' => $result->record->hasUnpublishedChanges(), 'statusLabel' => \Utsuri\PortableCms\Conventional\View\AdminShell::stateLabel($result->record->hasUnpublishedChanges() ? 'published_changes' : $result->record->workflowState, $t), 'errors' => $errors, 'retryable' => $result->retryable]);
     }
 
     /** Renders the profile's page from unsaved values. It validates like Save and never saves. */

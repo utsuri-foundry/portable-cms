@@ -473,6 +473,8 @@ details > summary { cursor: pointer; }
 .admin-editor__rail { position: sticky; top: var(--admin-space-4); display: grid; min-width: 0; gap: var(--admin-space-3); }
 .admin-editor__rail .admin-save-bar { position: static; display: grid; justify-content: stretch; box-shadow: none; }
 .admin-editor__rail .admin-save-bar button { width: 100%; white-space: normal; }
+/* What only a kept record offers, drawn on a new record's page for the Draft it becomes on its first keep. */
+.admin-after-create { display: contents; }
 /* The state and what it means; Mark as ready becomes the primary action once scripts hide the native Save. */
 .admin-rail-state { display: grid; gap: 0.125rem; padding-top: var(--admin-space-2); border-top: 1px solid var(--admin-border); }
 .admin-rail-state__label { color: var(--admin-subtle); font-size: var(--admin-text-xs); }

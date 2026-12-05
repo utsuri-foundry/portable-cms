@@ -519,10 +519,7 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 	} else if (button) button.hidden = false;
 	const posterMissing = () =>
 		videoField?.querySelector('[data-video-value="poster"]')?.value === "";
-	// An upload that ends without a round trip lets the page go on as it would have.
-	const settle = () => owner.dispatchEvent(new Event("upload-settled"));
 	const refuse = (message) => {
-		settle();
 		owner.removeAttribute("data-upload-busy");
 		status.classList.remove("admin-visually-hidden");
 		// A refusal is a problem to fix, said where the upload button is.
@@ -651,10 +648,8 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 				: t.plural("upload.pending", files.length);
 			input.value = "";
 			// Without a round trip to a page that asks, this page asks for what remains.
-			if (!submitUploadSelection(panel, sessions)) {
-				settle();
-				if (panel.dataset.mediaWake) watchPreparation(document);
-			}
+			if (!submitUploadSelection(panel, sessions) && panel.dataset.mediaWake)
+				watchPreparation(document);
 		} catch (error) {
 			// A dropped connection is a TypeError in the browser's own words; the server explains the rest.
 			const reason =
@@ -665,7 +660,7 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 			// Files that did not finish say so in their own row; finished ones still join the field.
 			for (const entry of rows?.slice(sessions.length) ?? [])
 				failUploadRow(entry, `${reason} ${t("upload.again")}`);
-			if (!submitUploadSelection(panel, sessions, true)) settle();
+			submitUploadSelection(panel, sessions, true);
 		} finally {
 			owner.removeAttribute("data-upload-busy");
 			for (const start of starts) start.disabled = false;

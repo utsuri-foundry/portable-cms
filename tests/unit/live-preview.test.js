@@ -481,6 +481,33 @@ test("the separator follows a drag and remembers where it was let go", () => {
 	assert.equal(live.shell.style.values.get("--admin-live-form"), "60vw");
 });
 
+test("a new record's first keep moves the open workspace to the record without closing it", () => {
+	const live = fixture();
+	live.root.dataset.endpoint = "/records/project/new/live-preview";
+	mountLivePreview(live.root, live.form);
+	live.toggle.dispatchEvent(new Event("click"));
+	assert.deepEqual(
+		[...live.stored.keys()],
+		["portable-cms.live-preview.open:/records/project/new/live-preview"],
+	);
+	const kept = (path) =>
+		live.form.dispatchEvent(
+			Object.assign(new Event("record-kept"), { detail: { path } }),
+		);
+	kept("/records/project/2");
+	assert.equal(live.root.dataset.endpoint, "/records/project/2/live-preview");
+	assert.equal(live.root.hidden, false, "the workspace stays open");
+	assert.deepEqual(
+		[...live.stored.keys()],
+		["portable-cms.live-preview.open:/records/project/2/live-preview"],
+		"the record's page opens it again in this tab; another new record does not",
+	);
+	kept("/records/project/2");
+	assert.equal(live.stored.size, 1, "later keeps change nothing");
+	live.toggle.dispatchEvent(new Event("click"));
+	assert.equal(live.stored.size, 0, "closing forgets it under the record");
+});
+
 test("form fields and page elements are linked both ways", async () => {
 	const live = fixture({ wide: false });
 	const control = (value) =>

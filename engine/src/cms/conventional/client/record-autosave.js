@@ -59,15 +59,10 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 	let path = form.action;
 	let needsContext = false;
 	let failed = false;
-	let created = false;
 	let navigating = false;
 	let allowSubmit = false;
 	let allowUpload = false;
 	let openingExact = false;
-	// A local action waits for keeping; the record this page creates then answers it with its page.
-	let acting = false;
-	// An upload is under way: on a new record its round trip answers with the record's page.
-	let uploading = false;
 	// What the last keeping refused, by field: those values remain only on this page.
 	let refused = {};
 	const blocked = document.querySelector("[data-action-blocked]");
@@ -144,6 +139,39 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 	/** Everything is kept but values keeping refused; the page holds them, the record does not. */
 	const onlyRefused = () =>
 		!keeper.unacknowledged() && refusedFields(form, refused).length > 0;
+	/**
+	 * The first keep of a new record makes this page the record's own, in place: no reload leaves an
+	 * older page keeping while the next one is drawn. Addresses under the new record's name the
+	 * record, the heading names it, and what only a kept record offers appears.
+	 */
+	const newAddress = form.dataset.newAddress;
+	const becomeRecord = (result) => {
+		if (newAddress)
+			for (const node of document.querySelectorAll("form[action], [formaction]"))
+				for (const name of ["action", "formaction"]) {
+					const value = node.getAttribute(name);
+					if (!value) continue;
+					const url = new window.URL(value, window.location.href);
+					if (url.pathname.startsWith(`${newAddress}/`))
+						node.setAttribute(
+							name,
+							`${result.path}${url.pathname.slice(newAddress.length)}${url.search}`,
+						);
+				}
+		for (const node of document.querySelectorAll("[data-before-create]"))
+			node.hidden = true;
+		for (const node of document.querySelectorAll("[data-after-create]"))
+			node.hidden = false;
+		for (const node of document.querySelectorAll("[data-record-saved-time]")) {
+			node.dateTime = result.savedAt;
+			node.textContent = result.savedText;
+		}
+		for (const node of document.querySelectorAll(
+			'.admin-page-header h1, .admin-breadcrumbs [aria-current="page"]',
+		))
+			node.textContent = result.label;
+		document.title = result.label;
+	};
 	/** Says in place why an action waits, naming each refused field as a way to it. */
 	const explain = (node, pattern) => {
 		if (!node) return;
@@ -196,7 +224,7 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 		},
 		onSaved: (result) => {
 			sequence = String(result.sequence);
-			created ||= !form.elements.namedItem("_revision");
+			const creating = !form.elements.namedItem("_revision");
 			path = result.path;
 			try {
 				window.sessionStorage.setItem(sessionKey(path), session);
@@ -249,6 +277,7 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 				document.documentElement.lang,
 				clock,
 			);
+			if (creating) becomeRecord(result);
 			fieldErrors(result.errors);
 			refused = result.errors;
 			if (refusedFields(form, refused).length === 0) {
@@ -279,10 +308,6 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 				if (failed && announce)
 					announce.textContent = t("keep.saved", { time: savedAt || "" });
 				failed = false;
-				if (created && !navigating && !openingExact && !acting && !uploading) {
-					navigating = true;
-					window.location.replace(path);
-				}
 			}
 		},
 		onConflict: (result) => {
@@ -330,9 +355,7 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 		"click",
 		(event) => {
 			const start = event.target.closest?.("[data-media-upload-start]");
-			if (!start || allowUpload) return;
-			uploading = true;
-			if (!keeper.dirty()) return;
+			if (!start || allowUpload || !keeper.dirty()) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			void keeper.flush().then((clean) => {
@@ -343,24 +366,14 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 					} finally {
 						allowUpload = false;
 					}
-				} else settleUpload();
+				}
 			});
 		},
 		true,
 	);
-	/** An upload that ends without its round trip lets a record this page created open its own page. */
-	const settleUpload = () => {
-		uploading = false;
-		if (created && !navigating && !openingExact && !acting && !keeper.dirty()) {
-			navigating = true;
-			window.location.replace(path);
-		}
-	};
-	listen(form, "upload-settled", settleUpload);
 	// A new record's first upload asks for the record: the page's values are kept now, and the
 	// panels learn the record they upload into.
 	listen(form, "record-needed", (event) => {
-		uploading = true;
 		event.detail?.wait?.push(keeper.keepNow());
 	});
 	listen(window, "online", () => {
@@ -436,10 +449,6 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 					} finally {
 						allowSubmit = false;
 					}
-					if (created) {
-						navigating = true;
-						window.location.replace(path);
-					}
 				});
 				return;
 			}
@@ -474,9 +483,7 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 					"_upload_field",
 					"_ai_action",
 				].includes(event.submitter?.name);
-			if (localAction) acting = true;
 			void keeper.flush().then((clean) => {
-				acting = false;
 				const kept = clean || !keeper.unacknowledged();
 				// Duplicate, a status change or Mark as ready would leave the page and its refused
 				// values; they say so instead. Discarding throws them away with every other change.
@@ -484,7 +491,7 @@ export function mountRecordAutosave(form, window = form.ownerDocument.defaultVie
 					if (onlyRefused()) explain(blocked, t("keep.blocked"));
 					return;
 				}
-				if (!kept || (created && !localAction)) return;
+				if (!kept) return;
 				// The page's values go with the action, refused ones too: leaving asks nothing.
 				navigating = !clean || navigating;
 				allowSubmit = true;
