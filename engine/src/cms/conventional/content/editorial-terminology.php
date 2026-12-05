@@ -129,6 +129,7 @@ final readonly class EditorialTerminology
                 $type->archetype,
                 $type->renderer,
                 $type->route,
+                $type->workflow,
             );
         }
         $navigation = [];

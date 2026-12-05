@@ -81,11 +81,57 @@ Browsing or reordering must not silently dismiss the conflict just because the
 explicit save button is now targeting the newer revision.
 
 Inline taxonomy creation explicitly saves the term to the shared namespace,
-then selects it in the still-unsaved parent form. The interface explains this
-boundary. Authentication, origin and CSRF precede either mutation. A full
+then selects it in the still-unsaved parent form; the field says so in one
+line. Authentication, origin and CSRF precede either mutation. A full
 selection prevents term creation rather than saving an unselected term. The
 label-only shortcut uses the profile's localized `label` field; other required
 term fields can reject creation and need the complete taxonomy form.
+
+### Taxonomy fields
+
+A taxonomy field shows its terms as chips and one box, **Find or add a tag**
+(named after the namespace), always visible. Typing a label and **Search**
+(or Enter) is the native path; with scripts, matches appear under the box while
+typing, as a WAI-ARIA combobox and listbox: the arrows move, Enter chooses the
+highlighted option, Escape closes the list and a polite status says how many
+match and what was added. Choosing a match attaches its chip at once, without a
+round trip; the record keeps it like any other value. Removing a chip detaches
+the term from this record only.
+
+Matches come in this order: a term named exactly by the text apart from case and
+spacing, then names that start with it or equal it apart from accents and
+punctuation, then names with a word that starts with it, then names that
+contain it, each tier alphabetical. Labels and aliases in every language
+count. Each match says how many records use it; attached terms are marked and
+cannot be chosen again; deprecated ones are marked and cannot be chosen. With an
+empty box the most used terms come first.
+
+Create is the last option, offered only when no term is the same: one whose label
+in any language is the typed text apart from case and spacing, or, when the
+profile says where terms' pages are
+([`TaxonomyTermAddresses`](profile-rendering.md#say-where-a-taxonomy-terms-page-is)),
+one whose page would be the same. Such a term leads the matches instead, with a
+line saying why when its label differs. Creating repeats the check on the
+server: a look-alike adds the existing term and says so, and nothing existing is
+merged or changed, so terms that already share a page stay distinct. Stored
+labels have no space at either end and one space between words. In a
+one-language website Create makes the term from the typed text; with several
+languages the native form asks for the label in each, the typed text in the
+first.
+
+While typing, the field reads `GET /records/<namespace>?_matches=1&q=<text>`,
+which answers JSON for a signed-in editor and changes nothing. Namespaces of up
+to 5,000 terms are ranked and checked whole; a larger one keeps the plain search
+page and checks look-alikes on that page only.
+
+A term's own page shows, under its label, how many records use it and that a new
+label changes it on all of them. With `TaxonomyTermAddresses` it also says what
+the label does to the term's page in each public language: the page stays, moves
+from one address to another (and whether the old address leads to the new one),
+stays for other terms that keep that address, or joins another term's page. It
+follows the label as it is typed (`GET /records/<namespace>/<id>?_rename_note=1`).
+While a ready term has unpublished changes, it says that records keep its ready
+label until those changes are marked as ready there.
 
 Rendered structured controls have an engine-owned `_present_<field>` marker.
 It distinguishes clearing a selection from clients that omit an editor.
@@ -133,7 +179,9 @@ SQL `LIKE`, not an indexed search service. It does not load complete collections
 into browser or PHP memory.
 
 Taxonomies remain profile-owned records. Reference Studio adds localized
-`aliases` and a `deprecated` boolean. Search includes aliases and labels.
+`aliases` and a `deprecated` boolean. Search includes aliases and labels;
+taxonomy fields rank their matches as described under
+[taxonomy fields](#taxonomy-fields).
 Deprecated entries cannot be newly saved into relationships; existing
 relationships may retain them while editors migrate their content.
 

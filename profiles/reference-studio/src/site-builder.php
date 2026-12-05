@@ -12,7 +12,7 @@ use Utsuri\PortableCms\Conventional\Compiler\LanguageLayout;
 use Utsuri\PortableCms\Conventional\Compiler\ProfileSiteBuild;
 use Utsuri\PortableCms\Conventional\Content\ProfilePackage;
 
-final class ReferenceStudioSiteBuilder extends \Utsuri\PortableCms\Conventional\Compiler\AssetSiteBuilder implements \Utsuri\PortableCms\Conventional\Preview\PreviewStartupRequirements
+final class ReferenceStudioSiteBuilder extends \Utsuri\PortableCms\Conventional\Compiler\AssetSiteBuilder implements \Utsuri\PortableCms\Conventional\Preview\PreviewStartupRequirements, \Utsuri\PortableCms\Conventional\Content\TaxonomyTermAddresses
 {
     /** @var array<string, \Closure> */
     private array $renderers = [];
@@ -39,6 +39,28 @@ final class ReferenceStudioSiteBuilder extends \Utsuri\PortableCms\Conventional\
             }
             $this->renderers[$definition->id] = $renderer;
         }
+    }
+
+    /**
+     * A discipline or sector page: its index address in the default wording, then the label's slug,
+     * as ReferenceContent routes it. Pages are per record, so a renamed term's old address redirects.
+     */
+    public function taxonomyTermPath(string $typeId, string $recordId, array $body, string $locale): ?string
+    {
+        $index = ['discipline' => 'disciplines', 'sector' => 'sectors'][$typeId] ?? null;
+        $label = $body['label'][$locale] ?? null;
+        $slug = is_string($label) ? \Utsuri\PortableCms\Conventional\TextNormalizer::slug(trim($label)) : '';
+        if ($index === null || $slug === '') {
+            return null;
+        }
+        $manifest = $this->package->manifest;
+        $segment = $manifest->wording('address.' . $index)?->defaults[$locale] ?? $index;
+        return $this->layout->path('/' . $segment . '/' . $slug . '/', $locale, $manifest->defaultLocale);
+    }
+
+    public function taxonomyTermRedirects(string $typeId): bool
+    {
+        return true;
     }
 
     protected function sharingSelections(FrozenSnapshot $snapshot): \Utsuri\PortableCms\Conventional\Compiler\SharingSelections

@@ -49,6 +49,8 @@ final class ContentService
         private readonly ?\Closure $publicLocales = null,
         /** @var null|\Closure(): WebsiteIdentity */
         private readonly ?\Closure $identity = null,
+        /** @var null|\Closure(): ?TaxonomyTermAddresses Where the website puts a term's page, from the profile. */
+        private readonly ?\Closure $termAddresses = null,
     ) {}
 
     public function websiteIdentity(): WebsiteIdentity
@@ -64,6 +66,12 @@ final class ContentService
     {
         return $this->required ??= $this->publicLocales === null ? $this->profile->locales
             : array_values(array_intersect($this->profile->locales, ($this->publicLocales)()));
+    }
+
+    /** Finding, reusing and creating taxonomy terms, and what renaming one changes; each call reads them afresh. */
+    public function terms(): TaxonomyTerms
+    {
+        return new TaxonomyTerms($this->repository, $this->profile, $this->requiredLocales(), $this->termAddresses);
     }
 
     public function workflow(): RecordWorkflowService
@@ -386,7 +394,7 @@ final class ContentService
         $names = $this->profile->contentFeed?->types[$typeId] ?? throw new \InvalidArgumentException('Type is not declared for public content feeds');
         $type = $this->requiredType($typeId);
         $fields = array_values(array_filter($type->fields, static fn(FieldDefinition $field): bool => in_array($field->id, $names, true)));
-        $projection = new RecordTypeDefinition($type->id, $type->label, $type->singularLabel, $fields, $type->kind, $type->archetype, $type->renderer, $type->route);
+        $projection = new RecordTypeDefinition($type->id, $type->label, $type->singularLabel, $fields, $type->kind, $type->archetype, $type->renderer, $type->route, $type->workflow);
         return $this->validateCanonicalType($projection, array_intersect_key($body, array_fill_keys($names, true)));
     }
 
@@ -537,6 +545,10 @@ final class ContentService
                 foreach ($this->profile->locales as $locale) {
                     $value = is_string($raw[$locale] ?? null) ? (string) $raw[$locale] : '';
                     $localized[$locale] = str_replace("\r\n", "\n", $value);
+                    if (!$canonical && $type?->kind === 'taxonomy' && $field->id === 'label') {
+                        // A term's label is stored without stray spaces, so look-alikes compare and display alike.
+                        $localized[$locale] = TaxonomyTerms::clean($localized[$locale]);
+                    }
                 }
                 $values[$field->id] = $localized;
                 $missing = array_filter($localized, fn(string $value, string $locale): bool => trim($value) === '' && $this->enforced($locale), ARRAY_FILTER_USE_BOTH);
@@ -912,7 +924,7 @@ final class ContentService
                     $savedValues = $candidate['values'];
                 }
             }
-            $blockType = $type === null ? null : new RecordTypeDefinition($type->id, $type->label, $type->singularLabel, $entry['field']->fields, $type->kind, $type->archetype, $type->renderer, $type->route);
+            $blockType = $type === null ? null : new RecordTypeDefinition($type->id, $type->label, $type->singularLabel, $entry['field']->fields, $type->kind, $type->archetype, $type->renderer, $type->route, $type->workflow);
             $values = $this->validateGroup($entry['field'], $item['values'], $relationships, $savedValues, $canonical, $blockType, $design, $issues);
             if ($values === null) {
                 $failed = true;

@@ -1107,6 +1107,12 @@
                 },
                 "fields": {
                     "$ref": "#/$defs/fields"
+                },
+                "workflow": {
+                    "enum": [
+                        "separate",
+                        "with_referrer"
+                    ]
                 }
             }
         },

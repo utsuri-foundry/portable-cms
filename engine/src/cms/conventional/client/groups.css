@@ -1,4 +1,4 @@
-/* Group fields of the record editor: cards, and rows for short repeatable groups. */
+/* Fields of the record editor beyond the base stylesheet: group cards, rows for short repeatable groups, and taxonomy terms. */
 .admin-group-card { display: grid; min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); align-items: end; gap: var(--admin-space-2) var(--admin-space-3); margin: 0; padding: var(--admin-space-3); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-small); background: var(--admin-panel); }
 .admin-group-card > legend { padding: 0 var(--admin-space-1); color: var(--admin-subtle); font-size: var(--admin-text-xs); }
 .admin-group-card > :is(.admin-group-actions, fieldset, .admin-picker) { grid-column: 1 / -1; }
@@ -78,3 +78,24 @@
 .admin-block-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--admin-space-1); width: 100%; }
 .admin-block-add label { color: var(--admin-muted); font-size: var(--admin-text-xs); }
 .admin-block-add select { flex: 1 1 10rem; min-width: 0; }
+
+/* Taxonomy fields: one box finds, reuses and creates; matches list under it while typing. */
+.admin-term-search { display: grid; gap: var(--admin-space-1); }
+.admin-term-search label { font-size: var(--admin-text-xs); }
+.admin-term-search__box { display: flex; gap: var(--admin-space-2); }
+.admin-term-search__box input[type="search"] { flex: 1; min-width: 0; }
+.admin-term-options { display: grid; max-height: 18rem; margin: 0; padding: var(--admin-space-1); overflow: auto; border: 1px solid var(--admin-border-strong); border-radius: var(--admin-radius-small); background: var(--admin-panel); box-shadow: var(--admin-shadow); list-style: none; }
+.admin-term-option { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.125rem var(--admin-space-2); padding: 0.375rem var(--admin-space-2); border-radius: var(--admin-radius-small); cursor: pointer; font-size: var(--admin-text-sm); overflow-wrap: anywhere; }
+.admin-term-option > span { flex: 1 1 8rem; min-width: 0; }
+.admin-term-option[aria-selected="true"] { background: var(--admin-accent-soft); outline: 1px solid var(--admin-accent); outline-offset: -1px; }
+.admin-term-option[aria-disabled="true"] { cursor: default; color: var(--admin-muted); }
+.admin-term-option--create { border-top: 1px solid var(--admin-border); border-radius: 0 0 var(--admin-radius-small) var(--admin-radius-small); color: var(--admin-accent); font-weight: 600; }
+.admin-term-option--create:first-child { border-top: 0; }
+.admin-term-hint, .admin-picker__notice { margin: 0; }
+.admin-term-results { display: grid; gap: var(--admin-space-2); }
+.admin-term-results[hidden] { display: none; }
+.admin-term-create { display: grid; justify-items: start; gap: var(--admin-space-1); min-width: 0; margin: 0; padding: 0; border: 0; }
+.admin-term-create > legend { padding: 0; font-size: var(--admin-text-xs); font-weight: 600; }
+.admin-term-create > button { min-height: var(--admin-control-small); max-width: 100%; padding: 0 0.625rem; font-size: var(--admin-text-xs); overflow-wrap: anywhere; white-space: normal; }
+.admin-term-note { display: grid; gap: var(--admin-space-1); margin-top: var(--admin-space-2); padding: var(--admin-space-2) var(--admin-space-3); border-left: 0.1875rem solid var(--admin-border-strong); background: var(--admin-panel-muted); color: var(--admin-muted); font-size: var(--admin-text-sm); overflow-wrap: anywhere; }
+.admin-term-note > p { margin: 0; }

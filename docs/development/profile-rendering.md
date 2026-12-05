@@ -54,6 +54,40 @@ optional settings and collection content do not belong here. The hook neither
 loads content nor performs effects. Preflight remains authoritative for fields,
 translations, relationships, media and the completed site build.
 
+### Say where a taxonomy term's page is
+
+A builder whose website gives taxonomy terms pages of their own may implement
+`Utsuri\PortableCms\Conventional\Content\TaxonomyTermAddresses`, so the
+administration can say what renaming a term does to its address and can offer
+an existing term when a new label would give the same page:
+
+```php
+public function taxonomyTermPath(string $typeId, string $recordId, array $body, string $locale): ?string
+{
+    if ($typeId !== 'tag') {
+        return null;
+    }
+    $label = is_string($body['label'][$locale] ?? null) ? trim($body['label'][$locale]) : '';
+    $slug = Slugs::normalize($label);
+    return $label === '' ? null : '/tags/' . ($slug === '' ? 'tag-' . substr($recordId, 0, 8) : $slug) . '/';
+}
+
+public function taxonomyTermRedirects(string $typeId): bool
+{
+    return false;
+}
+```
+
+Return the path exactly as your route plan builds it, or null when such a term
+has no page. Terms whose bodies give the same path share that page. The engine
+calls it with saved, typed and not yet created bodies (a new term's ID is 32
+zeros); read only the body, never content or files. `taxonomyTermRedirects`
+says whether the published route history leads a renamed term's old address to
+the new one: true when the page's translation group is the term's record
+(`record:<id>`), false when it is derived from the label. Reference Studio
+implements both. Without the interface the administration says nothing about
+addresses and compares labels only.
+
 ### Select an optional sharing image
 
 `SharingSelections::setting($records, $settingsType, $fieldId)` reads an optional

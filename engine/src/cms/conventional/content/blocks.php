@@ -147,7 +147,7 @@ final class Blocks
             }
             foreach (self::items($field, $body[$field->id] ?? null, $locales, requiredIn: []) as $entry) {
                 $children = $entry['field']->fields;
-                $block = new RecordTypeDefinition($type->id, $type->label, $type->singularLabel, $children, $type->kind, $type->archetype, $type->renderer, $type->route);
+                $block = new RecordTypeDefinition($type->id, $type->label, $type->singularLabel, $children, $type->kind, $type->archetype, $type->renderer, $type->route, $type->workflow);
                 foreach ($children as $child) {
                     if ($child->type !== 'composition') {
                         continue;

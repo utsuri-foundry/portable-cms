@@ -3,6 +3,7 @@
   "profileApiPaths": [
     "engine/src/cms/conventional/content/profile.php",
     "engine/src/cms/conventional/content/profile-package.php",
+    "engine/src/cms/conventional/content/taxonomy-term-addresses.php",
     "engine/src/cms/conventional/content/blocks.php",
     "engine/src/cms/conventional/compiler/site-contract.php",
     "engine/src/cms/conventional/compiler/structured-data.php",

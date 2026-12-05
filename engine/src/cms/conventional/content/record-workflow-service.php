@@ -9,6 +9,15 @@ use Utsuri\PortableCms\Conventional\Identity\Clock;
 use Utsuri\PortableCms\Conventional\Identity\RandomSource;
 use Utsuri\PortableCms\Conventional\Identity\SessionContext;
 
+/** Refusal that rolls back a record and the terms marked ready with it. */
+final class ReadyTogetherConflict extends \RuntimeException
+{
+    public function __construct(public readonly RecordSnapshot $current)
+    {
+        parent::__construct('A record changed while it was marked as ready together');
+    }
+}
+
 /** Editorial selection only. No public filesystem or release authority exists here. */
 final class RecordWorkflowService
 {
@@ -37,8 +46,10 @@ final class RecordWorkflowService
         if ($record->revisionNumber !== $revision || ($expectedSequence !== null && $record->editSequence !== $expectedSequence)) {
             return new RecordConflict($record);
         }
+        // New terms the record brings along become ready with it, in the same transaction.
+        $companions = [];
         if ($state === 'published') {
-            $errors = $this->validate($record);
+            $errors = $this->validate($record, $companions);
             if ($errors !== []) {
                 return new ValidationFailure($record->body, $errors);
             }
@@ -49,7 +60,25 @@ final class RecordWorkflowService
         if ($state === $record->workflowState && !($state === 'published' && $record->hasUnpublishedChanges())) {
             return $record;
         }
-        return $this->repository->transition($record, $state, bin2hex($this->random->bytes(16)), $this->profile->id, $this->profile->version, $actor->userId, bin2hex($this->random->bytes(16)), $this->clock->now());
+        if ($companions === [] || !$this->repository instanceof RecordReadyTogether) {
+            return $this->repository->transition($record, $state, bin2hex($this->random->bytes(16)), $this->profile->id, $this->profile->version, $actor->userId, bin2hex($this->random->bytes(16)), $this->clock->now());
+        }
+        $repository = $this->repository;
+        $actorId = $actor->userId;
+        try {
+            return $repository->atomically(function () use ($repository, $record, $state, $companions, $actorId): RecordSnapshot {
+                $now = $this->clock->now();
+                foreach ($companions as $term) {
+                    if ($repository->transition($term, 'published', bin2hex($this->random->bytes(16)), $this->profile->id, $this->profile->version, $actorId, bin2hex($this->random->bytes(16)), $now) instanceof RecordConflict) {
+                        throw new ReadyTogetherConflict($this->content->find($record->typeId, $record->id) ?? $record);
+                    }
+                }
+                $result = $repository->transition($record, $state, bin2hex($this->random->bytes(16)), $this->profile->id, $this->profile->version, $actorId, bin2hex($this->random->bytes(16)), $now);
+                return $result instanceof RecordConflict ? throw new ReadyTogetherConflict($result->current) : $result;
+            });
+        } catch (ReadyTogetherConflict $conflict) {
+            return new RecordConflict($conflict->current);
+        }
     }
 
     public function discard(string $typeId, string $recordId, int $revision, SessionContext $actor, ?int $expectedSequence = null): RecordSnapshot|RecordConflict
@@ -110,8 +139,12 @@ final class RecordWorkflowService
         return $result;
     }
 
-    /** @return array<string, Message> */
-    private function validate(RecordSnapshot $record): array
+    /**
+     * @param array<string, RecordSnapshot>|null $companions Collects the new terms that become ready with
+     *     the record; null where nothing may come along.
+     * @return array<string, Message>
+     */
+    private function validate(RecordSnapshot $record, ?array &$companions = null): array
     {
         $type = $this->profile->type($record->typeId);
         try {
@@ -138,10 +171,29 @@ final class RecordWorkflowService
                 $target ??= $this->content->find($targetType, $relationship->targetRecordId);
             }
             if ($target === null || ($target->id !== $record->id && $target->workflowState !== 'published')) {
+                if ($companions !== null && $target !== null && $this->comesAlong($field, $target)) {
+                    $companions[$target->id] = $target;
+                    continue;
+                }
                 $errors[$relationship->fieldId] = new Message('workflow.relationship');
             }
         }
         return $errors;
+    }
+
+    /**
+     * A term a record's field refers to becomes ready with the record when its namespace opts in and it
+     * is new: a draft never marked as ready, which would itself pass Mark as ready. An archived term,
+     * or one that was ready before and went back to draft, stays a decision for the term's own page.
+     */
+    private function comesAlong(FieldDefinition $field, RecordSnapshot $term): bool
+    {
+        return $field->type === 'taxonomy_references'
+            && $term->workflowState === 'draft'
+            && $this->profile->type($term->typeId)?->workflow === 'with_referrer'
+            && $this->repository instanceof RecordReadyTogether
+            && !$this->repository->everReady($term->id)
+            && $this->validate($term) === [];
     }
 
     /**
@@ -230,7 +282,7 @@ final class RecordWorkflowService
                 if (in_array($field->type, ['group', 'repeatable_group'], true) && is_array($value)) {
                     foreach ($field->type === 'group' ? [$value] : $value as $item) {
                         if (is_array($item)) {
-                            $nested = new RecordTypeDefinition($type->id, $type->label, $type->singularLabel, $field->fields, $type->kind, $type->archetype, $type->renderer, $type->route);
+                            $nested = new RecordTypeDefinition($type->id, $type->label, $type->singularLabel, $field->fields, $type->kind, $type->archetype, $type->renderer, $type->route, $type->workflow);
                             $this->fields($field->fields, $item, $nested, $errors, $id, $recordId);
                         }
                     }
