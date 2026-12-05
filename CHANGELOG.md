@@ -5,6 +5,22 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.18.1
+
+- A new record no longer reloads after its first automatic keep. The page becomes
+  the record's own in place: its address, heading, title and save time name
+  the record, and the state, Mark as ready, Change status, Duplicate and the
+  record's library upload appear, with the latest revision and edit sequence.
+  On a host that serves requests concurrently (PHP-FPM), words typed while the
+  reload was drawn were kept by the leaving page after the record's page had
+  been drawn, so the next keep was refused with "This record changed while you
+  were editing" although only that editor, in that tab, had written. Changes by
+  another tab or person are still refused exactly as before.
+- The live preview stays open across a new record's first keep, and when the
+  record's page is opened again in the same tab.
+- Keep responses also carry the record's `label` and its `savedText`. No
+  migration, format or profile change.
+
 ## 0.18.0
 
 Editors describe an image where it is used, at any time, and a decorative
