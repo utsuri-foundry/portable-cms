@@ -241,6 +241,125 @@ try {
 		await evaluate("document.querySelector('[name=title__en]').value"),
 		"First tab wins",
 	);
+	// A new record: the first keep creates it, and one editor in one tab goes on typing at once.
+	// Were the page replaced by the record's own after that keep, the words typed meanwhile would
+	// be kept by the leaving page only after the new one was drawn, with an older edit sequence,
+	// and its next keep would be refused as a conflict although nobody else wrote. The page types
+	// them itself the moment the record is saved; the mark on the first document tells documents
+	// apart.
+	const creator = await connectLocalBrowser(origin, debug);
+	try {
+		await creator.command("Page.enable");
+		await creator.command("Runtime.enable");
+		await creator.command("Emulation.setDeviceMetricsOverride", {
+			width: 1440,
+			height: 900,
+			deviceScaleFactor: 1,
+			mobile: false,
+		});
+		await creator.navigate("/records/article/new", '[data-keeping="true"]');
+		await creator.evaluate("document.querySelector('[data-live-toggle]').click()");
+		await creator.ready("!document.querySelector('[data-live-preview]').hidden");
+		await creator.evaluate(`(() => {
+			document.documentElement.setAttribute('data-first-document', '');
+			document.querySelector('[data-editorial-form]').addEventListener('record-saved', () => setTimeout(() => {
+				const input = document.querySelector('[name=excerpt__en]');
+				input.value = 'Typed as soon as the record was created.';
+				input.dispatchEvent(new Event('input', { bubbles: true }));
+			}), { once: true });
+		})()`);
+		await type(creator, "title__en", "A newly kept draft");
+		await creator.ready(
+			"document.readyState==='complete' && /^\\/records\\/article\\/[a-f0-9]{32}$/.test(location.pathname) && document.querySelector('[data-keeping=true]') && document.querySelector('[data-save-status]').textContent.startsWith('Saved at ') && (!document.documentElement.hasAttribute('data-first-document') || document.querySelector('[name=excerpt__en]').value !== '')",
+		);
+		const created = await creator.evaluate("location.pathname");
+		const second = await creator.evaluate(
+			"document.querySelector('[name=_edit_sequence]').value",
+		);
+		await type(creator, "excerpt__en", "And the editor goes on typing.");
+		await creator.ready(
+			`!!document.querySelector('[data-conflict-summary]') || (document.querySelector('[name=_edit_sequence]')?.value !== ${JSON.stringify(second)} && document.querySelector('[data-save-status]')?.textContent.startsWith('Saved at '))`,
+		);
+		assert.equal(
+			await creator.evaluate("!!document.querySelector('[data-conflict-summary]')"),
+			false,
+			"one editor in one tab never meets a conflict while creating a record",
+		);
+		assert.deepEqual(
+			await creator.evaluate(
+				"[document.documentElement.hasAttribute('data-first-document'), location.pathname]",
+			),
+			[true, created],
+			"the first keep gives the page the record's address without replacing it",
+		);
+		// The page is the record's own: its heading, actions and previews name the record.
+		assert.deepEqual(
+			await creator.evaluate(`(() => {
+				const path = (node, name) => new URL(node.getAttribute(name), location.href).pathname;
+				const state = document.querySelector('[data-record-state]');
+				return {
+					heading: document.querySelector('h1').textContent,
+					title: document.title,
+					crumb: document.querySelector('.admin-breadcrumbs [aria-current=page]').textContent,
+					meta: [...document.querySelectorAll('.admin-page-header .admin-status')].find((node) => node.checkVisibility())?.textContent,
+					// Beside the open live preview the narrow rail folds the state away, as on any record.
+					state: state && !state.closest('[hidden]') ? state.textContent : null,
+					ready: document.querySelector('button[form=record-publish-form]')?.checkVisibility(),
+					status: path(document.getElementById('record-status-form'), 'action'),
+					duplicate: path(document.getElementById('record-duplicate-form'), 'action'),
+					exact: path(document.getElementById('record-exact-preview-form'), 'action'),
+					live: document.querySelector('[data-live-preview]').dataset.endpoint,
+					open: !document.querySelector('[data-live-preview]').hidden,
+					uploads: [...document.querySelectorAll('[data-media-upload]')].every((panel) => panel.dataset.recordId === location.pathname.split('/')[3]),
+					sequences: new Set([...document.querySelectorAll('[name=_edit_sequence]')].map((input) => input.value)).size,
+				};
+			})()`),
+			{
+				heading: "A newly kept draft",
+				title: "A newly kept draft",
+				crumb: "A newly kept draft",
+				meta: "Draft",
+				state: "Draft",
+				ready: true,
+				status: `${created}/status`,
+				duplicate: `${created}/duplicate`,
+				exact: `${created}/exact-preview`,
+				live: `${created}/live-preview`,
+				open: true,
+				uploads: true,
+				sequences: 1,
+			},
+			"the page is the record's own",
+		);
+		await other.navigate(created, '[data-keeping="true"]');
+		assert.deepEqual(
+			await other.evaluate(
+				"[document.querySelector('[name=title__en]').value, document.querySelector('[name=excerpt__en]').value]",
+			),
+			["A newly kept draft", "And the editor goes on typing."],
+			"every keep reached MariaDB",
+		);
+		// The live preview stays open across a reload of the record's page.
+		await creator.reload();
+		await creator.ready(
+			"document.querySelector('[data-keeping=true]') && !document.querySelector('[data-live-preview]').hidden",
+		);
+		// A rail action works at once, with the sequence of the latest keep.
+		await creator.evaluate(
+			"document.querySelector('.admin-rail-more:has([form=record-status-form]) > summary').click()",
+		);
+		await creator.evaluate(
+			"document.documentElement.setAttribute('data-first-document', '')",
+		);
+		await creator.evaluate(
+			"(() => { const select=document.querySelector('[form=record-status-form][name=_workflow_state]'); select.value='archived'; document.querySelector('button[form=record-status-form]').click(); })()",
+		);
+		await creator.ready(
+			`!document.documentElement.hasAttribute('data-first-document') && document.readyState==='complete' && location.pathname===${JSON.stringify(created)} && document.querySelector('[data-record-state]')?.textContent==='Archived'`,
+		);
+	} finally {
+		await creator.close();
+	}
 	await command("Emulation.setDeviceMetricsOverride", {
 		width: 360,
 		height: 780,
@@ -248,16 +367,17 @@ try {
 		mobile: false,
 	});
 	await navigate("/records/article/new", '[data-keeping="true"]');
-	// The keeper first rewrites the address of the new draft in place, then replaces the
-	// page with the saved record; the mark on the old document tells the two apart.
-	await evaluate("document.documentElement.setAttribute('data-browser-reloading', '')");
-	await type(browser, "title__en", "A newly kept draft");
+	await evaluate("document.documentElement.setAttribute('data-first-document', '')");
+	await type(browser, "title__en", "A second newly kept draft");
 	await ready(
-		"!document.documentElement.hasAttribute('data-browser-reloading') && /^\\/records\\/article\\/[a-f0-9]{32}$/.test(location.pathname) && document.querySelector('[data-keeping=true]') && document.readyState==='complete'",
+		"/^\\/records\\/article\\/[a-f0-9]{32}$/.test(location.pathname) && document.querySelector('[data-save-status]')?.textContent.startsWith('Saved at ')",
 	);
-	assert.equal(
-		await evaluate("document.querySelector('[name=title__en]').value"),
-		"A newly kept draft",
+	assert.deepEqual(
+		await evaluate(
+			"[document.documentElement.hasAttribute('data-first-document'), document.querySelector('[name=title__en]').value]",
+		),
+		[true, "A second newly kept draft"],
+		"a new draft keeps itself in place",
 	);
 	assert.equal(
 		await evaluate("document.documentElement.scrollWidth <= innerWidth"),
@@ -284,7 +404,7 @@ try {
 		"Explicit native save still works",
 	);
 	process.stdout.write(
-		"PASS automatic record keeping browser: debounce/reload, one editing revision, partial validation, offline retry, expired session and other-tab sign-in, stale-tab conflict with retained input, new drafts, phone layout and native no-script save.\n",
+		"PASS automatic record keeping browser: debounce/reload, one editing revision, partial validation, offline retry, expired session and other-tab sign-in, stale-tab conflict with retained input, new drafts kept in place without a concurrent-host conflict, phone layout and native no-script save.\n",
 	);
 } finally {
 	await command("Network.emulateNetworkConditions", {

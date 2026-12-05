@@ -67,8 +67,9 @@ try {
 		"the title proposes the slug",
 	);
 	assert.equal(await value("slug__es"), "", "only the language being written");
-	await fresh(
-		`${recordPath} && document.querySelector("${editor}") && document.querySelector('[name=slug__ca]').value === 'casa-nova-del-port'`,
+	// The first keep makes the page the record's own in place.
+	await ready(
+		`${recordPath} && document.documentElement.dataset.journeyPrevious && document.querySelector("${editor}") && document.querySelector('[name=slug__ca]').value === 'casa-nova-del-port' && document.querySelector('[data-save-status]')?.textContent.startsWith('Saved at ')`,
 	);
 	const first = await evaluate("location.pathname");
 

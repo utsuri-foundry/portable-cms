@@ -164,7 +164,7 @@ export function mountLivePreview(
 	const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 	const session = attempt(() => window.sessionStorage);
 	const local = attempt(() => window.localStorage);
-	const recordKey = `${OPEN_KEY}:${root.dataset.endpoint}`;
+	let recordKey = `${OPEN_KEY}:${root.dataset.endpoint}`;
 	const placeholder = document.createComment("record language switch");
 	const removers = [];
 	const listen = (target, type, handler, options) => {
@@ -644,6 +644,18 @@ export function mountLivePreview(
 		});
 	listen(form, "record-saved", () => {
 		if (opened) void request();
+	});
+	// A new record's first keep makes the page the record's own: the workspace renders the record
+	// and stays open, now and when the record's page is opened again in this tab.
+	listen(form, "record-kept", (event) => {
+		const endpoint = `${event.detail.path}/live-preview`;
+		if (root.dataset.endpoint === endpoint) return;
+		const previous = recordKey;
+		root.dataset.endpoint = endpoint;
+		recordKey = `${OPEN_KEY}:${endpoint}`;
+		if (!opened) return;
+		attempt(() => session?.removeItem(previous));
+		attempt(() => session?.setItem(recordKey, "1"));
 	});
 	listen(form, "input", later);
 	listen(form, "change", later);

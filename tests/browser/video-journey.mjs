@@ -505,7 +505,7 @@ try {
 	await new Promise((resolve) => setTimeout(resolve, 2000));
 	assert.deepEqual(
 		await evaluate(
-			"[location.pathname, !!document.querySelector('[name=_revision]'), document.querySelector('#field-trailer [data-media-upload]').dataset.recordId]",
+			"[location.pathname, !!document.querySelector('[data-editorial-form]').elements.namedItem('_revision'), document.querySelector('#field-trailer [data-media-upload]').dataset.recordId]",
 		),
 		["/records/project/new", false, ""],
 		"opening a new entry keeps nothing",

@@ -26,8 +26,31 @@ $tests['an action that waits for a refused value says so beside the record actio
             assertTrueValue(substr_count($t->catalog()[$key], '{fields}') === 1, 'the field names are buttons placed in the sentence: ' . $locale . ' ' . $key);
         }
     }
-    $new = Pages::recordForm('csrf', $profile, $type, [], null, chrome: new AdminChrome('csrf', 'Fictional editor'));
-    assertTrueValue(!str_contains($new, 'data-action-blocked'), 'a record not yet kept has no such actions');
+    $new = quietEditorDom(Pages::recordForm('csrf', $profile, $type, [], null, chrome: new AdminChrome('csrf', 'Fictional editor')));
+    $shown = '[not(ancestor-or-self::*[@hidden])]';
+    assertSameValue(0, $new->query('//*[@data-action-blocked or @data-record-state or @form="record-status-form" or @form="record-duplicate-form" or @form="record-publish-form"]' . $shown)->length, 'a record not yet kept shows no such actions');
+    assertSameValue(1, $new->query('//*[contains(@class, "admin-save-bar")]//*[@data-after-create][@hidden]//*[@data-action-blocked]')->length, 'its first keep reveals them in place, without a reload');
+};
+
+$tests['a new record\'s page holds what its first keep reveals, under the new record\'s address'] = static function (): void {
+    $profile = ProfileManifest::gateZero();
+    $type = $profile->type('portfolio-entry');
+    $xpath = quietEditorDom(Pages::recordForm('csrf', $profile, $type, [], null, chrome: new AdminChrome('csrf', 'Fictional editor')));
+    $base = '/records/portfolio-entry/new';
+    assertSameValue($base, quietEditorElement($xpath, '//form[@data-editorial-form]')->getAttribute('data-new-address'), 'the keeper knows which addresses name the new record');
+    foreach (['record-publish-form' => '/status', 'record-status-form' => '/status', 'record-duplicate-form' => '/duplicate', 'record-exact-preview-form' => '/exact-preview'] as $id => $suffix) {
+        assertSameValue($base . $suffix, quietEditorElement($xpath, '//form[@id="' . $id . '"]')->getAttribute('action'), 'the keeper gives this form the record\'s address: ' . $id);
+    }
+    assertSameValue(['1', '0'], [quietEditorElement($xpath, '//form[@id="record-status-form"]/input[@name="_revision"]')->getAttribute('value'), quietEditorElement($xpath, '//form[@id="record-status-form"]/input[@name="_edit_sequence"]')->getAttribute('value')], 'the keeper gives every form the latest revision and sequence');
+    assertSameValue('Draft', trim(quietEditorElement($xpath, '//*[@data-after-create][@hidden]//*[@data-record-state]')->textContent), 'the state a new record is kept in');
+    $header = quietEditorElement($xpath, '//header[contains(@class, "admin-page-header")]');
+    assertSameValue(1, $xpath->query('.//p[@data-before-create][not(ancestor-or-self::*[@hidden])]', $header)->length, 'until then the header says nothing is kept');
+    assertSameValue(1, $xpath->query('.//*[@data-after-create][@hidden]//time[@data-record-saved-time]', $header)->length, 'then when it was saved');
+    $editor = quietEditorDom(Pages::recordForm('csrf', $profile, $type, [], null, chrome: new AdminChrome('csrf', 'Fictional editor', role: 'editor')));
+    assertSameValue(0, $editor->query('//form[@id="record-status-form"] | //*[@form="record-status-form"]')->length, 'an editor is offered no status change, as on a kept record');
+    $record = new RecordSnapshot(str_repeat('a', 32), $type->id, 'draft', str_repeat('b', 32), 3, ['title' => 'Fictional record'], new DateTimeImmutable('2026-10-30T12:00:00Z'));
+    $kept = quietEditorDom(Pages::recordForm('csrf', $profile, $type, $record->body, $record, chrome: new AdminChrome('csrf', 'Fictional editor')));
+    assertSameValue(0, $kept->query('//*[@data-after-create or @data-before-create or @data-new-address]')->length, 'a kept record\'s page shows everything at once');
 };
 
 $tests['a refused status change names each field and leads to it without scripts'] = static function (): void {

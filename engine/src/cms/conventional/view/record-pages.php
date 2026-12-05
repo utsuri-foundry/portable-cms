@@ -182,7 +182,12 @@ final class RecordPages
             }
             $videoTiles = $videoTiles || $candidate->type === 'video_reference';
         }
-        $unbound = $editing && $uploads && $tileFields === [] && !$videoTiles;
+        // A new record becomes its own page in place when automatic keeping creates it, never by a
+        // reload a later keep could race: what only a kept record offers is drawn for the Draft it
+        // will be, hidden, at addresses under the new record's, which keeping turns into the record's.
+        $kept = $record ?? new RecordSnapshot('new', $type->id, 'draft', '', 1, [], new \DateTimeImmutable('@0'));
+        $later = static fn(string $markup): string => $record === null && $markup !== '' ? '<div class="admin-after-create" data-after-create hidden>' . $markup . '</div>' : $markup;
+        $unbound = $uploads && $tileFields === [] && !$videoTiles;
         $describing = $referenceControls !== null || $unbound;
         // The slug is edited inside the address it makes; a draft's slug follows its title until the editor writes one.
         $slugField = \Utsuri\PortableCms\Conventional\Content\RecordSlugs::field($type);
@@ -201,7 +206,7 @@ final class RecordPages
             },
             $technicalData,
             $errors !== [] || $conflict !== null ? ($record === null ? [] : $record->body) : null,
-            [...($unbound ? ['media' => self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls?->videoUploads(), wake: $referenceControls?->pageWake())] : [])],
+            [...($unbound ? ['media' => $later(self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls?->videoUploads(), wake: $referenceControls?->pageWake()))] : [])],
             $t,
         );
         $revision = $editing
@@ -218,7 +223,7 @@ final class RecordPages
             : ($pendingControls ? $t->text('editor.status.pending')
             : ($editing ? $t->text('editor.status.saved', ['time' => self::lowered(AdminShell::timeText($record->updatedAt, $chrome?->now, $t))]) : $t->text('editor.status.new')))));
         // The state with one sentence on what it means; the header already says when the record was saved.
-        $state = $record === null ? '' : ($record->hasUnpublishedChanges() ? 'published_changes' : $record->workflowState);
+        $state = $kept->hasUnpublishedChanges() ? 'published_changes' : $kept->workflowState;
         $stateHelp = match ($state) {
             'draft' => $t->html('editor.state_help.draft'),
             'published' => $t->html('editor.state_help.published'),
@@ -226,13 +231,11 @@ final class RecordPages
             'archived' => $t->html('editor.state_help.archived'),
             default => '',
         };
-        $facts = $editing
-            ? '<div class="admin-rail-state"><span class="admin-rail-state__label">' . $t->html('editor.state') . '</span><strong data-record-state>' . Html::text(AdminShell::stateLabel($state, $t)) . '</strong>'
-                . '<span class="admin-meta" data-record-state-help>' . $stateHelp . '</span></div>'
-            : '';
+        $facts = '<div class="admin-rail-state"><span class="admin-rail-state__label">' . $t->html('editor.state') . '</span><strong data-record-state>' . Html::text(AdminShell::stateLabel($state, $t)) . '</strong>'
+                . '<span class="admin-meta" data-record-state-help>' . $stateHelp . '</span></div>';
         $localized = count($profile->locales) > 1 && LocaleCoverage::localized($type);
         $live = $chrome !== null && !in_array('live-preview', $chrome->unavailable, true);
-        $liveEndpoint = '/records/' . $type->id . '/' . ($editing ? $record->id : 'new') . '/live-preview';
+        $liveEndpoint = '/records/' . $type->id . '/' . $kept->id . '/live-preview';
         // Without scripts the fallback opens the same render in a new tab; the island swaps it for the workspace toggle.
         $liveControls = $live ? '<button type="button" data-live-toggle data-script-control="editor" aria-pressed="false" aria-controls="live-preview" aria-describedby="record-live-help" hidden>' . $t->html('live.toggle') . '</button>'
             . '<button type="submit" class="admin-button--quiet" data-live-fallback data-script-fallback="editor" formaction="' . Html::url($liveEndpoint) . '" formtarget="_blank" formnovalidate aria-describedby="record-live-help">' . $t->html('live.fallback') . '</button><span id="record-live-help" class="admin-visually-hidden">' . $t->html('exact.live_help') . '</span>' : '';
@@ -248,14 +251,14 @@ final class RecordPages
         $statusMarkup = $scriptStatus === null ? Html::text($status)
             : '<span data-script-fallback="editor">' . Html::text($status) . '</span><span data-script-control="editor" hidden>' . Html::text($scriptStatus) . '</span>';
         // One card for saving and the state with its next step, one for the two previews, then the sections and languages.
-        $duplicable = $record !== null && $type->kind !== 'singleton' && $conflict === null;
+        $duplicable = $type->kind !== 'singleton' && $conflict === null;
         $rail = '<aside class="admin-editor__rail" aria-label="' . $t->html('editor.rail') . '"><div class="admin-save-bar"><p id="record-save-status" tabindex="-1" class="admin-save-bar__status" role="status" data-save-status>' . $statusMarkup . '</p>'
             . '<button type="submit" class="admin-button--primary" data-record-save' . ($conflict === null ? ' data-script-fallback="editor"' : '') . '>' . ($conflict === null ? $t->html($record !== null && $record->workflowState !== 'draft' ? 'workflow.save' : 'editor.save') : $t->html('editor.save_over', ['revision' => (string) $conflict->revisionNumber])) . '</button>'
             . '<button type="button" data-keep-retry hidden>' . $t->html('client.keep.retry') . '</button><span class="admin-visually-hidden" role="status" aria-live="polite" data-keep-announcement></span>'
-            . $facts . ($record === null || $chrome?->role === 'editor' ? '' : RecordWorkflowPage::controls($record, $t, allowDelete: $type->kind === 'collection'))
+            . $later($facts . ($chrome?->role === 'editor' ? '' : RecordWorkflowPage::controls($kept, $t, allowDelete: $type->kind === 'collection'))
             . ($duplicable ? '<button type="submit" class="admin-rail-action" form="record-duplicate-form">' . $t->html('records.duplicate') . '</button>' : '')
             // With scripts, an action that would leave a value keeping refused says here why it waits.
-            . ($record === null ? '' : '<p class="admin-help" role="status" data-action-blocked></p>') . '</div>'
+            . '<p class="admin-help" role="status" data-action-blocked></p>') . '</div>'
             . ($previewControls === '' ? '' : '<div class="admin-rail-card admin-preview-card">' . $previewControls . '</div>') . $parts['properties']
             . '<nav class="admin-outline admin-rail-card" aria-label="' . $t->html('editor.sections') . '"><h2>' . $t->html('editor.outline') . '</h2><ul>' . $parts['outline'] . '</ul></nav>'
             . ($localized ? self::coverageCard($type, $values, $profile, $t) : '') . '</aside>';
@@ -267,30 +270,31 @@ final class RecordPages
             }
             $switcher = '<div class="admin-segmented admin-record-locales" role="group" aria-label="' . $t->html('editor.language') . '" data-record-locale-switcher data-script-control="editor" hidden>' . $switcher . '</div>';
         }
-        $meta = $editing
-            ? '<p class="admin-meta-line">' . AdminShell::status($state, null, $t) . '<span aria-hidden="true">·</span><span>'
-                . $t->markup('editor.meta.saved', [], ['time' => AdminShell::time($record->updatedAt, $chrome?->now, $t)]) . '</span></p>'
-            : '<p class="admin-meta-line">' . $t->html('editor.meta.unsaved', ['type' => $type->singularLabel]) . '</p>';
+        $meta = '<p class="admin-meta-line">' . AdminShell::status($state, null, $t) . '<span aria-hidden="true">·</span><span>'
+            . $t->markup('editor.meta.saved', [], ['time' => $editing ? AdminShell::time($record->updatedAt, $chrome?->now, $t) : '<time data-record-saved-time></time>']) . '</span></p>';
+        if (!$editing) {
+            $meta = '<p class="admin-meta-line" data-before-create>' . $t->html('editor.meta.unsaved', ['type' => $type->singularLabel]) . '</p>' . $later($meta);
+        }
         $trail = [[self::groupLabel($type, $t), null]];
         if ($type->kind !== 'singleton') {
             $trail[] = [$type->label, '/records/' . $type->id];
         }
         $trail[] = [$label, null];
-        $upload = $unbound ? '<form id="media-upload-form" method="post" enctype="multipart/form-data" action="' . Html::url('/records/' . $type->id . '/' . $record->id . '/upload') . '">'
-            . '<input type="hidden" name="_csrf" value="' . Html::attribute($csrfToken) . '"><input type="hidden" name="_revision" value="' . $record->revisionNumber . '"></form>' : '';
+        $upload = $unbound ? '<form id="media-upload-form" method="post" enctype="multipart/form-data" action="' . Html::url('/records/' . $type->id . '/' . $kept->id . '/upload') . '">'
+            . '<input type="hidden" name="_csrf" value="' . Html::attribute($csrfToken) . '"><input type="hidden" name="_revision" value="' . $kept->revisionNumber . '"></form>' : '';
         if ($unbound && !in_array('media', $parts['placed'], true)) {
-            $upload .= '<section class="admin-section" aria-label="' . $t->html('editor.upload.section') . '">' . self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls?->videoUploads(), wake: $referenceControls?->pageWake()) . '</section>';
+            $upload .= $later('<section class="admin-section" aria-label="' . $t->html('editor.upload.section') . '">' . self::uploadPanel($csrfToken, $type, $record, $t, $profile, $referenceControls?->videoUploads(), wake: $referenceControls?->pageWake()) . '</section>');
         }
         $body = AdminShell::breadcrumbs($trail, $t) . AdminShell::header($label, $meta, $switcher) . $summary . $conflictMarkup
             . ($mediaNotice === null ? '' : '<p class="admin-notice" role="status" data-media-upload-result>' . Html::text($t->message($mediaNotice)) . '</p>')
-            . '<form class="admin-form" data-editorial-form data-autosave="true" data-saved-at="' . ($record === null ? '' : Html::attribute($record->updatedAt->format(DATE_ATOM))) . '" data-messages="' . $t->bundleAttribute('client') . '" data-pending-input="' . ($errors !== [] || $conflict !== null || $pendingControls || $structureChanged ? 'true' : 'false') . '" method="post" action="' . Html::url($action) . '">'
+            . '<form class="admin-form" data-editorial-form data-autosave="true" data-saved-at="' . ($record === null ? '' : Html::attribute($record->updatedAt->format(DATE_ATOM))) . '" data-messages="' . $t->bundleAttribute('client') . '"' . ($editing ? '' : ' data-new-address="' . Html::url('/records/' . $type->id . '/' . $kept->id) . '"') . ' data-pending-input="' . ($errors !== [] || $conflict !== null || $pendingControls || $structureChanged ? 'true' : 'false') . '" method="post" action="' . Html::url($action) . '">'
             . '<input type="hidden" name="_csrf" value="' . Html::attribute($csrfToken) . '">' . $revision
             . '<div class="admin-editor"><div class="admin-editor__main">' . $parts['sections'] . $assistancePanel . '</div>' . $rail . '</div>'
             . (array_filter($type->fields, static fn(FieldDefinition $field): bool => $field->required) === [] ? '' : FieldHelp::requiredLegend($t))
             . '<input type="hidden" name="_editorial_end" value="1"></form>'
-            . ($exact ? '<form id="record-exact-preview-form" method="post" action="' . Html::url('/records/' . $type->id . '/' . ($record->id ?? 'new') . '/exact-preview') . '" target="_blank" rel="noopener"><input type="hidden" name="_csrf" value="' . Html::attribute($csrfToken) . '"><input type="hidden" name="_exact_locale" value="' . Html::attribute($profile->defaultLocale) . '"></form>' : '')
-            . ($live ? self::livePane($liveEndpoint, $profile, $t) : '') . ($record === null || $chrome?->role === 'editor' ? '' : RecordWorkflowPage::form($record, $csrfToken)) . $upload
-            . ($duplicable ? '<form id="record-duplicate-form" method="post" action="' . Html::url('/records/' . $type->id . '/' . $record->id . '/duplicate') . '"><input type="hidden" name="_csrf" value="' . Html::attribute($csrfToken) . '"></form>' : '')
+            . ($exact ? '<form id="record-exact-preview-form" method="post" action="' . Html::url('/records/' . $type->id . '/' . $kept->id . '/exact-preview') . '" target="_blank" rel="noopener"><input type="hidden" name="_csrf" value="' . Html::attribute($csrfToken) . '"><input type="hidden" name="_exact_locale" value="' . Html::attribute($profile->defaultLocale) . '"></form>' : '')
+            . ($live ? self::livePane($liveEndpoint, $profile, $t) : '') . ($chrome?->role === 'editor' ? '' : RecordWorkflowPage::form($kept, $csrfToken)) . $upload
+            . ($duplicable ? '<form id="record-duplicate-form" method="post" action="' . Html::url('/records/' . $type->id . '/' . $kept->id . '/duplicate') . '"><input type="hidden" name="_csrf" value="' . Html::attribute($csrfToken) . '"></form>' : '')
             // Descriptions are media data: they keep themselves through their own form, never with the record.
             . ($describing ? MediaDescriptionsForm::host($profile, $t, $csrfToken) . '<script type="module" src="' . Html::url(AdminAssets::url('media-descriptions.js')) . '"></script>' : '')
             . '<script type="module" data-admin-enhancement="editor" src="' . Html::url(AdminAssets::url('editorial-form.js')) . '"></script>'
