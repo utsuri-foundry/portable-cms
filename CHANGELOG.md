@@ -5,6 +5,47 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.18.0
+
+Editors describe an image where it is used, at any time, and a decorative
+video asks for no description.
+
+- Describe in place: in a record's image fields, a video's poster and a Vimeo
+  video's still, the line that says an image still needs a description is the
+  control that opens the image's description card in its row, on saved and new
+  records, after an upload or on any later visit. The card keeps itself like
+  the record, with no Save button; activating the line again or Escape closes
+  it, and the line updates at once (it offers to close the card once the image
+  is described). Images just uploaded, including a video's first frame, open
+  their cards by themselves. Without scripts the line links to the image's
+  page. The cards that appeared only after an upload, under the field, are
+  gone: one mechanism describes every row. Images beyond a field's maximum are
+  described from the Media library. A full field no longer keeps its upload
+  panel after an upload. The website icon's row no longer asks for a
+  description, which publishing never required.
+- Media pages opened from a record (a row's details link or its description
+  line) lead back to it at the top, "← Back to “Title”", in place of the
+  trail, also after saving and on a conflict. The way back is accepted only for
+  the page of a record of this CMS (`?from=/records/{type}/{id}`), and rebuilt
+  from it.
+- Decorative video fields: the optional `video_reference.settings.decorative`
+  (boolean, default `false`) says a field's video and poster are decoration over
+  the record's own described image. Uploads and choices into it ask for no
+  description, Publish does not require one for its files, the Media library
+  does not count an image only decorative fields use, and publication accepts
+  `alt=""` for those files. The rule is per use: the same image in another field
+  still needs its description, and its own text is never changed.
+- Profile API: `FieldDefinition::decorative()` and
+  `FieldDefinition::describesMedia()` (false for a decorative video field and
+  the website icon), `FrozenSnapshot::$decorativeMedia` (files held by
+  decorative fields of the rendered records) and
+  `VideoReference::decorativeMedia()`. Profiles using `decorative` require
+  engine 0.18.0.
+- Schemas: profile v1, v2 and v3 `videoSettings` accept `decorative`. No
+  migration.
+- Interface messages: `media.back` and `media.descriptions.close` are new;
+  `media.descriptions.keep_record` is removed.
+
 ## 0.17.0
 
 A site with about 6,000 images can now be previewed, published and upgraded,

@@ -100,6 +100,7 @@ return [
     'media.name.conflict' => 'Jemand hat die Details dieser Datei während Ihrer Bearbeitung geändert. Ihr Text ist noch da; prüfen Sie ihn und speichern Sie erneut.',
     'media.name.invalid' => 'Geben Sie einen Namen mit höchstens 180 Zeichen ein.',
     'media.save' => 'Speichern',
+    'media.back' => 'Zurück zu „{name}“',
     'media.usage.title' => 'Verwendet in',
     'media.usage.help' => 'Die Seiten, die diese Datei jetzt verwenden. Bereits erstellte Vorschauen und bereits Veröffentlichtes behalten die Datei, mit der sie erstellt wurden.',
     'media.usage.empty' => 'Noch keine Seite verwendet diese Datei.',

@@ -29,8 +29,22 @@ final class ReferenceControls
         private readonly Request $request,
         private readonly ?MediaLibrary $media = null,
         ?Translator $translator = null,
+        /** The page of the saved record these controls edit, which a media link carries as its way back. */
+        private readonly string $from = '',
+        /** @var list<string> Images just uploaded, whose description cards open in their rows. */
+        private readonly array $opened = [],
     ) {
         $this->t = $translator ?? Translator::english();
+    }
+
+    /**
+     * The same controls on a record's page: media links lead back to the saved record, and images
+     * just uploaded open their description cards in their rows.
+     * @param list<string> $opened
+     */
+    public function forRecord(\Utsuri\PortableCms\Conventional\Content\RecordTypeDefinition $type, ?RecordSnapshot $record, array $opened = []): self
+    {
+        return new self($this->content, $this->profile, $this->request, $this->media, $this->t, RecordReturn::path($type, $record), $opened);
     }
 
     public function translator(): Translator
@@ -64,10 +78,10 @@ final class ReferenceControls
     {
         $t = $this->t;
         if ($field->type === 'vimeo_video') {
-            return VimeoVideoControl::field($field, $value, $error, $this->profile, $this->request, $this->media, $t);
+            return VimeoVideoControl::field($field, $value, $error, $this->profile, $this->request, $this->media, $t, $this->from);
         }
         if ($field->type === 'video_reference') {
-            return VideoReferenceControl::field($field, $value, $error, $this->profile, $this->request, $this->media, $t, $tile);
+            return VideoReferenceControl::field($field, $value, $error, $this->profile, $this->request, $this->media, $t, $tile, $this->from, $this->opened);
         }
         $selected = EditorialControls::selections($value, $field);
         $query = mb_substr($this->request->formValue('_query_' . $field->id), 0, 100);
@@ -100,9 +114,6 @@ final class ReferenceControls
         foreach ($selected as $index => $id) {
             $record = !$mediaField ? $this->selectedRecord($field, $id) : null;
             $media = $mediaField ? $this->media?->find($id) : null;
-            // An image's row is the one place that says what its description still needs; the line
-            // stays in place, hidden once described, so a description kept on this page updates it.
-            $descriptionWarning = $media === null || MediaPreparation::failed($media) || !str_starts_with($media->mime, 'image/') ? null : MediaDescriptionsForm::warning($media, $this->profile, $t);
             $name = $mediaField ? ($media->name ?? $t->text('picker.unavailable_image')) : ($record === null ? $t->text('picker.unavailable_record') : RecordLabels::label($record, $this->profile));
             // An image is one row: thumbnail, name, the way to its details, then the remove control.
             // A record row shows the picture its type shares, when it has one.
@@ -111,9 +122,9 @@ final class ReferenceControls
             $waiting = $media !== null && $media->status !== 'ready';
             $markup .= '<li class="admin-selection"' . ($waiting && !MediaPreparation::failed($media) ? ' data-media-pending="' . Html::attribute($media->id) . '"' : '') . '>' . ($media === null ? ($cover === null ? '' : self::thumbnail($cover)) : self::thumbnail($media))
                 . '<span>' . Html::text($name) . ($waiting ? $this->preparation($media) : '') . $this->referenceStatus($field, $id, $record) . ($record !== null && ($record->body['deprecated'] ?? false) === true ? ' <small>' . $t->html('picker.deprecated') . '</small>' : '')
-                // While the image is being prepared the missing description is a quiet hint, not an error yet.
-                . ($descriptionWarning === null ? '' : '<small class="' . ($waiting ? 'admin-meta' : 'admin-field__error') . '" data-description-warning="' . Html::attribute($id) . '"' . ($descriptionWarning === '' ? ' hidden' : '') . '>' . Html::text($descriptionWarning) . '</small>')
-                . ($media === null ? '' : '<a class="admin-selection__link" href="' . Html::url('/media/' . $media->id) . '">' . $t->html('picker.image_details') . '</a>') . '</span>'
+                // An image's row is the one place that says what its description still needs, and the way to write it there.
+                . ($media === null ? '' : MediaDescriptionsForm::rowLine($media, $field, $this->profile, $t, $this->from, in_array($media->id, $this->opened, true)))
+                . ($media === null ? '' : '<a class="admin-selection__link" href="' . Html::url(RecordReturn::mediaUrl($media->id, $this->from)) . '">' . $t->html('picker.image_details') . '</a>') . '</span>'
                 . '<input type="hidden" name="' . Html::attribute($field->id . ($field->type === 'record_reference' ? '' : '[]')) . '" value="' . Html::attribute($id) . '">'
                 . '<span class="admin-selection__actions">'
                 . self::button('remove:' . $field->id . ':' . $id, '×', $t->text('picker.remove', ['name' => $name]))
@@ -130,9 +141,9 @@ final class ReferenceControls
             $browsing = false;
         }
         $uploading = $tile !== '' && ($this->request->formValue('_upload_field') === $field->id || ($pageAction[0] === 'uploaded-media' && ($pageAction[1] ?? '') === $field->id));
-        // A full image field offers nothing to add; removing a row is the way to change it. An upload
-        // that has just completed keeps its panel, so its images can still be described.
-        if ($mediaField && !$uploading && $field->maximumItems !== null && count($selected) >= $field->maximumItems) {
+        // A full image field offers nothing to add; removing a row is the way to change it. Its images
+        // are described in their rows, so an upload that has just filled it needs its panel no more.
+        if ($mediaField && $field->maximumItems !== null && count($selected) >= $field->maximumItems) {
             return $markup . '</fieldset>';
         }
         if ($tile !== '') {

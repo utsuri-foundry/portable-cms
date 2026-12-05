@@ -457,6 +457,17 @@ try {
 		],
 		"the video and the poster made from its first frame join the field and wait to be prepared",
 	);
+	// The first frame is an image like any other: its row opens its description card in place.
+	await ready(
+		"!!document.querySelector('#field-trailer [data-video-row=poster] > [data-media-description]')",
+	);
+	assert.deepEqual(
+		await evaluate(
+			"[document.querySelector('#field-trailer [data-video-row=poster] button[data-describe]').getAttribute('aria-expanded'),document.querySelectorAll('#field-trailer [data-video-row=video] [data-describe]').length]",
+		),
+		["true", 0],
+		"the first frame asks for its description where it is, the video for none",
+	);
 	worker();
 	await ready(
 		"!document.querySelector('#field-trailer [data-media-pending]') && document.querySelector('#field-trailer [data-video-thumb=poster] img')",
@@ -564,7 +575,7 @@ try {
 	);
 	assert.deepEqual(browserErrors, []);
 	console.log(
-		"PASS prepared video: no-script uploads into the field, one-step upload with a first-frame poster, preparation states, MP4/WebM names and separate poster, plainly named rows at desktop and phone widths, saved references, private native playback, validation/conflict recovery, persisted fixture restoration, a new entry's first upload as its loop, the Mediateca's video refusal in place and narrow layout.",
+		"PASS prepared video: no-script uploads into the field, one-step upload with a first-frame poster whose description opens in its row, preparation states, MP4/WebM names and separate poster, plainly named rows at desktop and phone widths, saved references, private native playback, validation/conflict recovery, persisted fixture restoration, a new entry's first upload as its loop, the Mediateca's video refusal in place and narrow layout.",
 	);
 } finally {
 	await command("Emulation.setScriptExecutionDisabled", { value: false });

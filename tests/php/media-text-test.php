@@ -162,3 +162,33 @@ $tests['preview preflight identifies missing media descriptions and uses its imm
         staticCompilerRemoveTree($fixture['root']);
     }
 };
+
+$tests['a media page opened from a record leads back to it, also once saved, and only to a record of this CMS'] = static function (): void {
+    $fixture = editorialMediaFixture();
+    try {
+        $state = contentTestApplication(library: $fixture['library']);
+        $app = $state['app'];
+        $cookies = authenticatedTestCookies($app);
+        $record = str_repeat('7', 32);
+        $state['contentRepository']->records[$record] = new \Utsuri\PortableCms\Conventional\Content\RecordSnapshot($record, 'portfolio-entry', 'draft', str_repeat('8', 32), 1, ['title' => 'Hiedra & co'], new DateTimeImmutable('2026-12-03T10:00:00Z'));
+        $id = array_key_first($fixture['repository']->items);
+        $from = '/records/portfolio-entry/' . $record;
+        $page = $app->handle(new Request('GET', '/media/' . $id, cookies: $cookies, query: ['from' => $from]));
+        assertTrueValue(str_contains($page->body, '<p class="admin-back"><a href="' . $from . '"><span aria-hidden="true">←</span> Back to “Hiedra &amp; co”</a></p>') && !str_contains($page->body, 'admin-breadcrumbs'), 'the way back takes the trail\'s place at the top');
+        assertTrueValue(str_contains($page->body, '<input type="hidden" name="_from" value="' . $from . '">'), 'the page\'s form carries the way back');
+        $post = ['_csrf' => $cookies[IdentityService::CSRF_COOKIE], '_revision' => '1', 'name' => 'Renamed', '_from' => $from];
+        $saved = $app->handle(new Request('POST', '/media/' . $id, contentMutationHeaders(), $post, $cookies));
+        assertSameValue([303, '/media/' . $id . '?from=' . rawurlencode($from)], [$saved->status, $saved->headers()['location'][0] ?? null], 'saving keeps the way back');
+        $conflict = $app->handle(new Request('POST', '/media/' . $id, contentMutationHeaders(), $post, $cookies));
+        assertTrueValue($conflict->status === 409 && str_contains($conflict->body, 'class="admin-back"'), 'a conflict keeps it too');
+        foreach (['https://example.com/', '//example.com' . $from, 'javascript:alert(1)', '/records/portfolio-entry/' . str_repeat('f', 32), '/records/nothing/' . $record, '/records/Portfolio-Entry/' . $record, $from . '/delete', $from . "\n", '/media', $from . '?x=1'] as $hostile) {
+            $refused = $app->handle(new Request('GET', '/media/' . $id, cookies: $cookies, query: ['from' => $hostile]));
+            assertTrueValue($refused->status === 200 && !str_contains($refused->body, 'admin-back') && !str_contains($refused->body, 'name="_from"') && str_contains($refused->body, 'admin-breadcrumbs'), 'no way back to ' . json_encode($hostile));
+            $redirect = $app->handle(new Request('POST', '/media/' . $id, contentMutationHeaders(), [...$post, '_revision' => (string) $fixture['library']->find($id)->metadataRevision, '_from' => $hostile], $cookies));
+            assertSameValue([303, '/media/' . $id], [$redirect->status, $redirect->headers()['location'][0] ?? null], 'saving leads nowhere else for ' . json_encode($hostile));
+        }
+        assertSameValue(['Tornar a «Hiedra»', 'Volver a «Hiedra»', 'Retour à « Hiedra »', 'Zurück zu „Hiedra“'], array_map(static fn(string $language): string => \Utsuri\PortableCms\Conventional\I18n\Translator::load($language)->text('media.back', ['name' => 'Hiedra']), ['ca', 'es', 'fr', 'de']), 'the way back in every administration language');
+    } finally {
+        removeUploadTestTree($fixture['root']);
+    }
+};

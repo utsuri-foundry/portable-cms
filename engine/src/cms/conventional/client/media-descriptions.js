@@ -3,13 +3,16 @@ import { messages } from "./messages.js";
 import { createRecordKeeper } from "./record-keeper.js";
 
 const PLACEHOLDER = "00000000000000000000000000000000";
+const ID = /^[a-f0-9]{32}$/;
 const REQUEST_TIMEOUT = 15000;
 // The same 24-hour clock as the record's own "Saved at", whatever the interface language.
 const CLOCK = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 
 /**
  * Descriptions are media data: they keep themselves the way a record does, through their own
- * separate native form and endpoint, so record content never travels with them.
+ * separate native form and endpoint, so record content never travels with them. Cards either
+ * follow one another in the panel's own list (a record's library upload) or open in the row of
+ * the image they describe (`open`), where a closed card is put away once it is kept.
  */
 export function mountMediaDescriptions(
 	panel,
@@ -21,6 +24,7 @@ export function mountMediaDescriptions(
 		entries = (form) => [
 			...new (form.ownerDocument.defaultView?.FormData ?? globalThis.FormData)(form),
 		],
+		onWarning = () => {},
 	} = {},
 ) {
 	const section = panel.querySelector("[data-upload-descriptions]");
@@ -29,7 +33,13 @@ export function mountMediaDescriptions(
 		section?.dataset.descriptionsForm || "media-descriptions-form",
 	);
 	if (!section || !template || !form)
-		return { add: async () => {}, ready: () => {}, dispose: () => {} };
+		return {
+			add: async () => {},
+			open: async () => null,
+			close: () => {},
+			ready: () => {},
+			dispose: () => {},
+		};
 	const document = panel.ownerDocument;
 	const view = document.defaultView ?? null;
 	const t = messages(section);
@@ -38,6 +48,10 @@ export function mountMediaDescriptions(
 	const button = section.querySelector("button[type=submit]");
 	const controllers = new Map();
 	const listeners = [];
+	// Cards opened in a row, the row each was asked for, and those closed but not yet put away.
+	const placed = new Map();
+	const places = new Map();
+	const closing = new Set();
 	let state = descriptionState();
 	state.ids = [...cards.querySelectorAll("[data-media-description]")].map(
 		(card) => card.dataset.mediaDescription,
@@ -46,6 +60,7 @@ export function mountMediaDescriptions(
 	let savedAt = "";
 	let refused = false;
 	let needsContext = false;
+	let lastCard = null;
 
 	async function request(url, options = {}) {
 		const controller = new AbortController();
@@ -73,7 +88,8 @@ export function mountMediaDescriptions(
 		element.textContent = t(id === null ? "title" : "review");
 		return element;
 	}
-	const cardOf = (id) => cards.querySelector(`[data-media-description="${id}"]`);
+	const cardOf = (id) =>
+		placed.get(id) ?? cards.querySelector(`[data-media-description="${id}"]`);
 	/** The edited cards' text; revisions join at send time, so a kept save reads as clean. */
 	function values() {
 		const body = new URLSearchParams();
@@ -93,7 +109,9 @@ export function mountMediaDescriptions(
 	}
 	/** A session renewed in another tab gives this page a new form token, as the record does. */
 	async function renewContext() {
-		const record = panel.closest?.("[data-editorial-form]");
+		const record =
+			panel.closest?.("[data-editorial-form]") ??
+			document.querySelector?.("[data-editorial-form]");
 		if (!record) return;
 		const { response, value } = await request(`${record.action}?_keep_context=1`, {
 			credentials: "same-origin",
@@ -166,11 +184,15 @@ export function mountMediaDescriptions(
 			);
 		}
 	}
-	/** One line per image says what it still needs: its field row's, or its card's on its own. */
+	/**
+	 * One line per image says what it still needs: its row's, or its card's on its own. A row's
+	 * control, which can hold its card open, follows the same news through `onWarning`.
+	 */
 	function describe(id, warning) {
 		for (const node of document.querySelectorAll(
 			`[data-description-warning="${id}"]`,
 		)) {
+			if (node.hasAttribute?.("aria-expanded")) continue;
 			node.hidden = !warning;
 			node.textContent = warning;
 		}
@@ -179,6 +201,7 @@ export function mountMediaDescriptions(
 			own.hidden = !warning;
 			own.textContent = warning;
 		}
+		onWarning(id, warning);
 	}
 	function kept(result) {
 		savedAt = now().toLocaleTimeString(document.documentElement.lang || "en", CLOCK);
@@ -199,9 +222,12 @@ export function mountMediaDescriptions(
 			describe(item.id, item.warning);
 		}
 	}
+	/** Keeping speaks in the row's card last written in, or under the panel's own cards. */
 	function show(name, reason) {
-		if (!status || state.disposed) return;
-		status.textContent =
+		if (state.disposed) return;
+		const line = lastCard?.querySelector?.("[data-card-status]") ?? status;
+		if (!line) return;
+		line.textContent =
 			name === "saving"
 				? t("keep.saving")
 				: name === "saved"
@@ -224,6 +250,21 @@ export function mountMediaDescriptions(
 			cancel: cancelTimer,
 		});
 	let keeper = keep();
+	/** Closed cards go once everything written in them is kept; the next keeping starts afresh. */
+	function putAway() {
+		if (closing.size === 0 || keeper.dirty() || state.loads.length > 0) return;
+		for (const id of closing) {
+			placed.get(id)?.remove();
+			placed.delete(id);
+			places.delete(id);
+			state = reduceDescriptions(state, { type: "forget", id }).state;
+		}
+		closing.clear();
+		if (![...placed.values()].includes(lastCard)) lastCard = null;
+		keeper.stop();
+		keeper = keep();
+		savedAt = "";
+	}
 	function card(item) {
 		const fragment = template.content.cloneNode(true);
 		for (const element of fragment.querySelectorAll("*")) {
@@ -241,6 +282,7 @@ export function mountMediaDescriptions(
 					);
 			}
 		}
+		const root = fragment.querySelector("[data-media-description]");
 		fragment.querySelector("[data-description-name]").textContent = item.name;
 		fragment.querySelector("[data-description-revision]").value = String(item.revision);
 		const prefix = `description_${item.id}__`;
@@ -258,6 +300,16 @@ export function mountMediaDescriptions(
 		if (warning) {
 			warning.hidden = !item.warning;
 			warning.textContent = item.warning;
+		}
+		const place = places.get(item.id);
+		if (place && root) {
+			// In its row the card listens for itself: the panel's own list is elsewhere.
+			placed.set(item.id, root);
+			place.append(fragment);
+			listen(root, "input", onInput);
+			listen(root, "change", onInput);
+			listen(root, "focusout", () => flush());
+			return;
 		}
 		cards.append(fragment);
 		section.hidden = false;
@@ -322,20 +374,22 @@ export function mountMediaDescriptions(
 			await run(effect);
 		}
 	}
-	const listen = (target, type, handler) => {
+	function listen(target, type, handler) {
 		if (typeof target?.addEventListener !== "function") return;
 		target.addEventListener(type, handler);
 		listeners.push(() => target.removeEventListener(type, handler));
-	};
+	}
 	function onInput(event) {
-		const id = event.target?.closest?.("[data-media-description]")?.dataset
-			.mediaDescription;
+		const root = event.target?.closest?.("[data-media-description]");
+		const id = root?.dataset.mediaDescription;
+		if (placed.get(id) === root) lastCard = root;
 		if (id) void send({ type: "edit", id }).catch(() => {});
 		keeper.change();
 	}
-	const flush = (keepalive = false) => {
-		if (!state.disposed && keeper.dirty()) void keeper.flush(keepalive);
-	};
+	function flush(keepalive = false) {
+		if (!state.disposed && keeper.dirty())
+			void keeper.flush(keepalive).then(() => putAway());
+	}
 	// Enter, leaving a card and leaving the page keep what is written, as in the record.
 	listen(form, "submit", (event) => {
 		event.preventDefault();
@@ -352,17 +406,40 @@ export function mountMediaDescriptions(
 	if (button) button.hidden = true;
 	return {
 		async add(media) {
-			if (
-				!media?.declaredType?.startsWith("image/") ||
-				!/^[a-f0-9]{32}$/.test(media.id)
-			)
-				return;
+			if (!media?.declaredType?.startsWith("image/") || !ID.test(media.id)) return;
 			await send({
 				type: "load",
 				id: media.id,
 				requestId: ++sequence,
 				kept: !keeper.dirty(),
 			});
+		},
+		/** Opens an image's card at the end of `place`, its row, moving it there when it is open elsewhere. */
+		async open(id, place) {
+			if (state.disposed || !ID.test(id) || !place) return null;
+			const open = placed.get(id);
+			if (open) {
+				closing.delete(id);
+				places.set(id, place);
+				place.append(open);
+				open.hidden = false;
+				return open;
+			}
+			putAway();
+			places.set(id, place);
+			await send({ type: "load", id, requestId: ++sequence, kept: false });
+			const root = placed.get(id) ?? null;
+			if (!root) places.delete(id);
+			return root;
+		},
+		/** Closes a row's card; what was written in it is kept before it goes. */
+		close(id) {
+			const root = placed.get(id);
+			if (!root || state.disposed) return;
+			root.hidden = true;
+			closing.add(id);
+			if (keeper.dirty()) flush();
+			else putAway();
 		},
 		ready(id) {
 			if (state.disposed || !state.ids.includes(id)) return;
@@ -380,3 +457,128 @@ export function mountMediaDescriptions(
 		},
 	};
 }
+
+/**
+ * Describe in place: an image row's missing description, a link to the image's page without
+ * scripts, becomes the button that opens the image's card in that row. Activating it again, or
+ * Escape in the card, closes the card; the line then says what is still missing, or goes once
+ * the image is described. While the card is open and complete, the button offers to close it.
+ * Images just uploaded open their cards by themselves, without taking the focus.
+ */
+export function mountDescribeInPlace(document, options = {}) {
+	const host = document.querySelector("[data-describe-host]");
+	if (!host) return () => {};
+	const t = messages(host.querySelector("[data-upload-descriptions]"));
+	const warnings = new Map();
+	const openedBy = new Map();
+	const controls = (id) =>
+		[...document.querySelectorAll("button[data-describe]")].filter(
+			(control) => control.dataset.descriptionWarning === id,
+		);
+	/** While its image is being prepared, the line stays a quiet hint. */
+	function paint(control, expanded) {
+		const warning = warnings.get(control.dataset.descriptionWarning) ?? "";
+		const quiet = control.closest("[data-media-pending]") !== null;
+		control.setAttribute("aria-expanded", String(expanded));
+		control.textContent = expanded && !warning ? t("close") : warning;
+		control.hidden = !expanded && !warning;
+		control.classList.toggle("admin-field__error", Boolean(warning) && !quiet);
+		control.classList.toggle("admin-meta", !warning || quiet);
+	}
+	const descriptions = mountMediaDescriptions(host, {
+		...options,
+		onWarning(id, warning) {
+			warnings.set(id, warning);
+			for (const control of controls(id))
+				paint(control, control.getAttribute("aria-expanded") === "true");
+		},
+	});
+	function upgrade(link) {
+		const control = document.createElement("button");
+		control.type = "button";
+		control.className = link.className;
+		control.dataset.describe = "";
+		control.dataset.descriptionWarning = link.dataset.descriptionWarning ?? "";
+		control.dataset.href = link.getAttribute("href") ?? "";
+		if (link.hasAttribute("data-describe-open")) control.dataset.describeOpen = "";
+		if (ID.test(control.dataset.descriptionWarning))
+			warnings.set(
+				control.dataset.descriptionWarning,
+				link.hidden ? "" : link.textContent,
+			);
+		control.textContent = link.textContent;
+		control.hidden = link.hidden;
+		control.setAttribute("aria-expanded", "false");
+		link.replaceWith(control);
+		return control;
+	}
+	async function expand(control, focus) {
+		const id = control.dataset.descriptionWarning;
+		if (!ID.test(id)) return;
+		// A poster chosen on this page brought its own need; the video island wrote it in the line.
+		if (!warnings.has(id)) warnings.set(id, control.hidden ? "" : control.textContent);
+		const card = await descriptions.open(
+			id,
+			control.closest("li") ?? control.parentElement,
+		);
+		if (!card) {
+			// The image's own page describes it too, and leads back here.
+			if (focus && control.dataset.href)
+				document.defaultView?.location.assign(control.dataset.href);
+			return;
+		}
+		const previous = openedBy.get(id);
+		if (previous && previous !== control) paint(previous, false);
+		openedBy.set(id, control);
+		card.id = `describe-${id}`;
+		control.setAttribute("aria-controls", card.id);
+		paint(control, true);
+		if (focus) card.querySelector("input:not([type=hidden])")?.focus();
+	}
+	function collapse(control, focus) {
+		const id = control.dataset.descriptionWarning;
+		descriptions.close(id);
+		if (openedBy.get(id) === control) openedBy.delete(id);
+		control.removeAttribute("aria-controls");
+		paint(control, false);
+		// A described image's line goes; the focus moves to the row's way to its details.
+		if (focus)
+			(control.hidden
+				? control.closest("li")?.querySelector("a[href]")
+				: control
+			)?.focus();
+	}
+	const onClick = (event) => {
+		const control = event.target?.closest?.("button[data-describe]");
+		if (!control) return;
+		event.preventDefault();
+		if (control.getAttribute("aria-expanded") === "true") collapse(control, true);
+		else void expand(control, true);
+	};
+	const onKey = (event) => {
+		if (event.key !== "Escape") return;
+		const card = event.target?.closest?.("[data-media-description]");
+		const control = card ? openedBy.get(card.dataset.mediaDescription) : null;
+		if (!control || control.getAttribute("aria-controls") !== card.id) return;
+		event.preventDefault();
+		collapse(control, true);
+	};
+	document.addEventListener("click", onClick);
+	document.addEventListener("keydown", onKey);
+	const opening = [];
+	for (const link of document.querySelectorAll("a[data-describe]")) {
+		const control = upgrade(link);
+		if (control.dataset.describeOpen !== undefined && !control.hidden)
+			opening.push(control);
+	}
+	void (async () => {
+		for (const control of opening) await expand(control, false);
+	})();
+	return () => {
+		document.removeEventListener("click", onClick);
+		document.removeEventListener("keydown", onKey);
+		descriptions.dispose();
+	};
+}
+
+if (globalThis.document) mountDescribeInPlace(globalThis.document);

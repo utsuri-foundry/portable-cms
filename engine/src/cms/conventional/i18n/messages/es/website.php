@@ -100,6 +100,7 @@ return [
     'media.name.conflict' => 'Alguien cambió los detalles de este archivo mientras editabas. Tu texto sigue aquí; revísalo y guarda de nuevo.',
     'media.name.invalid' => 'Introduce un nombre de 180 caracteres como máximo.',
     'media.save' => 'Guardar',
+    'media.back' => 'Volver a «{name}»',
     'media.usage.title' => 'Dónde se usa',
     'media.usage.help' => 'Las páginas que usan este archivo ahora. Las vistas previas ya hechas y lo que ya está publicado conservan el archivo con el que se hicieron.',
     'media.usage.empty' => 'Todavía no lo usa ninguna página.',

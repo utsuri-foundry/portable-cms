@@ -39,6 +39,43 @@ final class VideoReference
         return $localized ? $values : $values[''];
     }
 
+    /**
+     * The files a record holds in decorative video fields (FieldDefinition::decorative), its groups and
+     * blocks included. Each one is decoration in that use only; elsewhere its own description applies.
+     * @param list<FieldDefinition> $fields
+     * @param array<string, mixed> $body
+     * @param list<string> $locales
+     * @return list<string>
+     */
+    public static function decorativeMedia(array $fields, array $body, array $locales): array
+    {
+        [$fields, $body] = \Utsuri\PortableCms\Conventional\Content\Blocks::expand($fields, $body, $locales);
+        $ids = [];
+        foreach ($fields as $field) {
+            $raw = $body[$field->id] ?? null;
+            if (!is_array($raw) || !($field->decorative() || in_array($field->type, ['group', 'repeatable_group'], true))) {
+                continue;
+            }
+            foreach ($field->localized ? $locales : [''] as $locale) {
+                $value = $field->localized ? ($raw[$locale] ?? null) : $raw;
+                if ($field->type === 'video_reference') {
+                    foreach (['mediaId', 'posterId'] as $key) {
+                        if (is_array($value) && is_string($value[$key] ?? null)) {
+                            $ids[] = $value[$key];
+                        }
+                    }
+                } elseif (is_array($value)) {
+                    foreach ($field->type === 'group' ? [$value] : $value as $item) {
+                        if (is_array($item)) {
+                            $ids = [...$ids, ...self::decorativeMedia(array_map(static fn(FieldDefinition $child): FieldDefinition => EditorialControls::childDefinition($child, $child->id, $locale !== ''), $field->fields), $item, $locales)];
+                        }
+                    }
+                }
+            }
+        }
+        return array_values(array_unique($ids));
+    }
+
     /** Validate references in frozen and restored graphs through an explicit lookup.
      * @param list<FieldDefinition> $fields
      * @param array<string, mixed> $body

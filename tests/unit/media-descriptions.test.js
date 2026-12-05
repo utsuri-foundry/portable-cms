@@ -78,6 +78,41 @@ test("description state bounds pending images and disposal invalidates every com
 	}
 });
 
+test("a card closed in its row and kept is put away and no longer counts against the bound", () => {
+	let state = descriptionState();
+	for (let index = 0; index < 8; index++) {
+		state = reduceDescriptions(state, {
+			type: "load",
+			id: String(index),
+			requestId: index,
+		}).state;
+		state = reduceDescriptions(state, {
+			type: "loaded",
+			id: String(index),
+			requestId: index,
+			item: {},
+		}).state;
+	}
+	state = reduceDescriptions(state, { type: "edit", id: "3" }).state;
+	assert.deepEqual(
+		reduceDescriptions(state, { type: "load", id: "extra", requestId: 9 }).effects,
+		[{ type: "load-failed" }],
+	);
+	state = reduceDescriptions(state, { type: "forget", id: "3" }).state;
+	assert.deepEqual([state.edited, state.ids.includes("3")], [[], false]);
+	const loading = reduceDescriptions(state, {
+		type: "load",
+		id: "extra",
+		requestId: 9,
+	});
+	assert.deepEqual(loading.effects, [{ type: "load", id: "extra", requestId: 9 }]);
+	assert.deepEqual(
+		reduceDescriptions(loading.state, { type: "forget", id: "extra" }).state,
+		loading.state,
+		"a card still being read is not forgotten",
+	);
+});
+
 test("description island disposal aborts reads, clears timers and removes listeners on repeated mounts", async () => {
 	class Target extends EventTarget {
 		listeners = 0;

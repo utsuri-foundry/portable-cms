@@ -218,7 +218,7 @@ final class RecordWorkflowService
                     $media = is_string($mediaId) ? $this->media?->find($mediaId) : null;
                     if ($media === null || $media->status !== 'ready' || $media->thumbnail === null) {
                         $errors[$id] = new Message('workflow.media');
-                    } elseif (str_starts_with($media->mime, 'image/') && ($field->settings['purpose'] ?? null) !== 'website-icon') {
+                    } elseif (str_starts_with($media->mime, 'image/') && $field->describesMedia()) {
                         foreach ($locale === '' ? $this->content->requiredLocales() : [$locale] as $language) {
                             if (!($media->text ?? \Utsuri\PortableCms\Conventional\Media\MediaText::from())->publishable($language, $this->profile->defaultLocale)) {
                                 $errors[$id] = new Message('workflow.media_text', ['field' => $field->label, 'locale' => $language]);

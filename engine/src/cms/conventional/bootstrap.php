@@ -316,6 +316,7 @@ require_once __DIR__ . '/view/focal-point-form.php';
 require_once __DIR__ . '/view/media-library-page.php';
 require_once __DIR__ . '/view/media-deletion-view.php';
 require_once __DIR__ . '/view/media-descriptions-form.php';
+require_once __DIR__ . '/view/record-return.php';
 require_once __DIR__ . '/view/editorial-value-summary.php';
 require_once __DIR__ . '/view/rich-text-editor.php';
 require_once __DIR__ . '/view/composition-view.php';

@@ -219,33 +219,26 @@ try {
 			/^Being prepared\. Ready in (?:a few minutes|about \d+ minutes?)\.$/,
 			"new images say when they will be ready, not an engine state",
 		);
-	// The row is the one place that says an image still needs describing; while it is prepared, quietly.
+	// The row is the one place that says an image still needs describing, and the way to write it
+	// there: the upload opens each new image's card in its row, quietly while it is being prepared.
+	await ready(
+		"document.querySelectorAll('#field-gallery [data-media-pending] > [data-media-description]').length===2",
+	);
 	assert.deepEqual(
 		await evaluate(
-			"Array.from(document.querySelectorAll('#field-gallery [data-media-pending] [data-description-warning]')).map(line=>[line.className,line.hidden])",
+			"Array.from(document.querySelectorAll('#field-gallery [data-media-pending] [data-description-warning]')).map(line=>[line.tagName,line.classList.contains('admin-meta'),line.hidden,line.getAttribute('aria-expanded'),line.getAttribute('aria-controls')===line.closest('li').querySelector('[data-media-description]').id])",
 		),
 		[
-			["admin-meta", false],
-			["admin-meta", false],
+			["BUTTON", true, false, "true", true],
+			["BUTTON", true, false, "true", true],
 		],
 	);
 	assert.equal(
 		await evaluate(
-			"document.querySelectorAll('#field-gallery [data-description-cards] [data-description-warning]').length",
+			"document.querySelectorAll('#field-gallery [data-upload-descriptions], #field-gallery [data-media-description] button[type=submit], #field-gallery [data-media-description] [data-description-warning]').length",
 		),
 		0,
-		"the description cards below do not repeat it",
-	);
-	// The descriptions island hides the Save button once it mounts after the reload.
-	await ready(
-		"document.querySelector('#field-gallery [data-upload-descriptions] button[type=submit]')?.checkVisibility() === false",
-	);
-	assert.equal(
-		await evaluate(
-			"document.querySelector('#field-gallery [data-upload-descriptions] button[type=submit]').checkVisibility()",
-		),
-		false,
-		"descriptions keep themselves without a Save button",
+		"no card list under the field, no Save button and no second warning: descriptions keep themselves in their rows",
 	);
 	// Waiting for preparation is not a failed save: the rest of the record is kept.
 	await ready(
@@ -264,16 +257,30 @@ try {
 	const described = completed.at(-1);
 	const describedLine = `document.querySelector('#field-gallery .admin-selection [data-description-warning="${described}"]')`;
 	assert.deepEqual(
-		await evaluate(`[${describedLine}.className,${describedLine}.hidden]`),
-		["admin-field__error", false],
+		await evaluate(
+			`[${describedLine}.classList.contains('admin-field__error'),${describedLine}.hidden]`,
+		),
+		[true, false],
 		"a ready image without a description asks for one before publishing",
 	);
 	await evaluate(
 		`for(const control of document.querySelectorAll('[name^="description_${described}__alternativeText__"]')){control.value='A described upload';control.dispatchEvent(new Event('input',{bubbles:true}))}`,
 	);
-	// Descriptions keep themselves like the record, and the row reflects them at once.
+	// Descriptions keep themselves like the record, in the card's own words, and the row reflects
+	// them at once: complete, the line offers to close the card, and closing it leaves no line.
 	await ready(
-		`document.querySelector('#field-gallery [data-descriptions-status]').textContent.startsWith('Saved at ') && ${describedLine}.hidden`,
+		`document.querySelector('#describe-${described} [data-card-status]').textContent.startsWith('Saved at ') && ${describedLine}.textContent==='Close the description'`,
+	);
+	await evaluate(`${describedLine}.click()`);
+	await ready(
+		`${describedLine}.hidden && !document.querySelector('#describe-${described}')`,
+	);
+	assert.equal(
+		await evaluate(
+			`document.activeElement===${describedLine}.closest('li').querySelector('.admin-selection__link')`,
+		),
+		true,
+		"the focus moves to the image's details once its line goes",
 	);
 	// Once prepared, the images are kept with the record without any action.
 	await ready(
@@ -340,12 +347,13 @@ try {
 		`location.pathname.endsWith('/upload') && document.querySelector('[data-media-upload-result]') && (${idsExpression}).length===${original.length + 1}`,
 	);
 	const native = await ids();
-	assert.equal(
+	// Without scripts the new image's line is a link to its page, which leads back to this record.
+	assert.deepEqual(
 		await evaluate(
-			"document.querySelectorAll('[data-description-cards] [data-media-description]').length",
+			`(()=>{const line=document.querySelector('#field-gallery a[data-describe][data-description-warning="${native.at(-1)}"]');return line && [line.hidden,new URL(line.href).pathname,new URL(line.href).searchParams.get('from'),document.querySelectorAll('[data-media-description]').length]})()`,
 		),
-		1,
-		"native field uploads retain immediate description controls",
+		[false, `/media/${native.at(-1)}`, path, 0],
+		"native field uploads ask for descriptions in their rows, without cards",
 	);
 	assert.equal(
 		await evaluate(
@@ -353,28 +361,6 @@ try {
 		),
 		false,
 		"description metadata is separate from the pending record",
-	);
-	const targetsBefore = new Set(
-		(await command("Target.getTargets")).targetInfos.map((target) => target.targetId),
-	);
-	await evaluate(
-		`document.querySelector('[name="description_${native.at(-1)}__alternativeText__ca"]').value='Native image alternative';document.querySelector('[data-upload-descriptions]:not([hidden]) button').click()`,
-	);
-	await ready(
-		`fetch('/media/descriptions?ids=${native.at(-1)}',{headers:{Accept:'application/json'}}).then(r=>r.json()).then(v=>v.items?.[0]?.text.translations.some(t=>t.locale==='ca' && t.alternativeText==='Native image alternative'))`,
-	);
-	const descriptionTabs = (await command("Target.getTargets")).targetInfos.filter(
-		(target) =>
-			!targetsBefore.has(target.targetId) &&
-			target.url.startsWith(`${origin}/media/descriptions`),
-	);
-	assert.equal(descriptionTabs.length, 1, "native metadata saves open a separate tab");
-	for (const target of descriptionTabs)
-		await command("Target.closeTarget", { targetId: target.targetId });
-	assert.deepEqual(
-		await ids(),
-		native,
-		"native description saves retain pending field choices",
 	);
 	assert.deepEqual(
 		native.slice(0, original.length),

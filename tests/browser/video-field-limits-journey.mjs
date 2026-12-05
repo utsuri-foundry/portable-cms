@@ -152,6 +152,71 @@ try {
 		true,
 		"the field stays empty and the upload button keeps the focus",
 	);
+	// A decorative loop asks for no description: not for the loop, not for its first frame.
+	await command("Page.setInterceptFileChooserDialog", { enabled: true });
+	const loopOpened = new Promise((done) => {
+		chooserOpened = done;
+	});
+	await evaluate(
+		"document.querySelector('#field-homeLoop [data-media-upload-choose=video]').click()",
+	);
+	const loopChooser = await loopOpened;
+	chooserOpened = null;
+	await command("DOM.setFileInputFiles", {
+		backendNodeId: loopChooser.backendNodeId,
+		files: [resolve("tests/fixtures/video/prepared.webm")],
+	});
+	await command("Page.setInterceptFileChooserDialog", { enabled: false });
+	await ready(
+		"document.readyState==='complete' && document.querySelector('[name=homeLoop__video]')?.value!=='' && document.querySelector('[name=homeLoop__poster]')?.value!==''",
+		40000,
+	);
+	const frame = await evaluate(
+		"document.querySelector('[name=homeLoop__poster]').value",
+	);
+	assert.deepEqual(
+		await evaluate(
+			"[[...document.querySelectorAll('#field-homeLoop [data-video-row]:not([hidden]) [data-video-name]')].map(name=>name.textContent),document.querySelectorAll('#field-homeLoop [data-describe], [data-media-description]').length]",
+		),
+		[["prepared.webm", "prepared-poster.jpg"], 0],
+		"the loop and its first frame join the field, and no line or card asks to describe them",
+	);
+	execFileSync(
+		"php",
+		[
+			"tools/conventional-media-worker.php",
+			`--config=${process.env.CMS_BROWSER_WORKER_CONFIG}`,
+			"--max-jobs=10",
+			"--max-seconds=30",
+			"--worker-id=video-limits-browser",
+		],
+		{ timeout: 40000 },
+	);
+	await ready(
+		"fetch(location.pathname).then(r=>r.text()).then(h=>new DOMParser().parseFromString(h,'text/html').querySelector('[name=homeLoop__poster]').value!=='')",
+		40000,
+	);
+	// Kept with the record, the frame is not counted among the images that need a description.
+	const visit = async (address) => {
+		await command("Page.navigate", { url: process.env.CMS_BROWSER_ORIGIN + address });
+		await ready(
+			`location.pathname+location.search===${JSON.stringify(address)} && document.readyState==='complete' && !!document.querySelector('main')`,
+		);
+	};
+	await visit("/media?show=undescribed");
+	assert.equal(
+		await evaluate(`!!document.querySelector('a[href="/media/${frame}"]')`),
+		false,
+	);
+	await visit("/media?q=prepared-poster");
+	assert.deepEqual(
+		await evaluate(
+			`(()=>{const card=document.querySelector('a[href="/media/${frame}"]')?.closest('li');return card && [card.dataset.mediaCard, !!card.querySelector('.admin-field__error')]})()`,
+		),
+		["ready", false],
+		"the library card asks for nothing",
+	);
+	await navigate(record, "#field-homeLoop");
 	await command("Emulation.setDeviceMetricsOverride", {
 		width: 360,
 		height: 780,
@@ -164,7 +229,7 @@ try {
 	);
 	assert.deepEqual(browserErrors, []);
 	console.log(
-		"PASS video field limits: refusal before upload in the browser, native field uploads, retained library assets, measured unavailable choices, forged saves, silent fitting clip and 360px layout.",
+		"PASS video field limits: refusal before upload in the browser, native field uploads, retained library assets, measured unavailable choices, forged saves, silent fitting clip, a decorative loop asking for no description and 360px layout.",
 	);
 } finally {
 	await command("Emulation.setScriptExecutionDisabled", { value: false });

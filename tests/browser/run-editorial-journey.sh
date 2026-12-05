@@ -169,6 +169,13 @@ if [ "${CMS_TEST_DESCRIPTIONS_ONLY:-0}" = "1" ]; then
   fi
   exit 0
 fi
+if [ "${CMS_TEST_MEDIA_TEXT_ONLY:-0}" = "1" ]; then
+  if ! node tests/browser/media-text-journey.mjs; then
+    cat "$state/server.log" "$state/browser.log" >&2
+    exit 1
+  fi
+  exit 0
+fi
 if [ "${CMS_TEST_SCHEDULES_ONLY:-0}" = "1" ]; then
   if ! node tests/browser/release-schedule-journey.mjs; then
     cat "$state/server.log" "$state/browser.log" >&2

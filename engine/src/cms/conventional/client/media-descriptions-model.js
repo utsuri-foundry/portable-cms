@@ -62,6 +62,13 @@ export function reduceDescriptions(state, event) {
 					])
 				: result({ loads }, [{ type: "load-failed" }]);
 		}
+		case "forget":
+			// A card closed in its row and kept is put away: it no longer counts against the bound.
+			if (state.loads.some((load) => load.id === event.id)) return result();
+			return result({
+				ids: state.ids.filter((id) => id !== event.id),
+				edited: state.edited.filter((id) => id !== event.id),
+			});
 		case "dispose":
 			return result({ disposed: true, loads: [] }, [{ type: "dispose" }]);
 		default:

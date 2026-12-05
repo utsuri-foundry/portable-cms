@@ -115,7 +115,9 @@ final readonly class EditorialMediaFields
             foreach ($uploads ? $chosen : [] as $kind => $mediaId) {
                 $values = EditorialControls::apply(new Request('POST', $request->path, form: ['_editor_action' => 'select-' . $kind . ':' . $id . ':' . $mediaId]), $type, $this->profile, $values, $this->random);
             }
-            return ['values' => $values, 'errors' => $errors, 'notice' => null, 'descriptions' => []];
+            // The poster that joined the field opens its description in its row, unless the field is decoration.
+            $poster = $uploads ? ($chosen['poster'] ?? null) : null;
+            return ['values' => $values, 'errors' => $errors, 'notice' => null, 'descriptions' => $poster !== null && $field->describesMedia() && isset($descriptions[$poster]) ? [$descriptions[$poster]] : []];
         }
         $selected = EditorialControls::selections($nested === null ? ($values[$id] ?? null) : $nested['value']);
         $added = 0;
