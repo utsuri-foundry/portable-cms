@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+	chooseLibraryOwner,
 	recordFor,
+	showPreparation,
 	uploadFileMaximum,
 	uploadThenProcessBatch,
 	wakePreparation,
@@ -507,4 +509,95 @@ test("a new record is kept once before its first upload, and an existing one is 
 		false,
 		"nobody keeps it: no upload",
 	);
+});
+
+test("the Mediateca sends each upload to the owner chosen under Belongs to, with that owner's video allowance", () => {
+	const options = {
+		website: { value: "website", dataset: { videoMaxBytes: "41943040" } },
+		film: {
+			value: `project/${"c".repeat(32)}/4`,
+			dataset: { videoMaxBytes: "10485760" },
+		},
+	};
+	const select = { selectedOptions: [options.website] };
+	const panel = {
+		dataset: { recordType: "", recordId: "", recordRevision: "", videoMaxBytes: "0" },
+		querySelector: (selector) =>
+			selector === "[data-media-upload-owner]" ? select : null,
+	};
+	chooseLibraryOwner(panel);
+	assert.deepEqual(
+		{ ...panel.dataset },
+		{ recordType: "", recordId: "", recordRevision: "", videoMaxBytes: "41943040" },
+		"the website names no record",
+	);
+	select.selectedOptions = [options.film];
+	chooseLibraryOwner(panel);
+	assert.deepEqual(
+		{ ...panel.dataset },
+		{
+			recordType: "project",
+			recordId: "c".repeat(32),
+			recordRevision: "4",
+			videoMaxBytes: "10485760",
+		},
+		"an entry names its type, identity and revision",
+	);
+});
+
+test("a library card of a ready video shows the play sign until it has a frame, and how long it lasts", () => {
+	const made = [];
+	const document = {
+		createElement: (tag) => {
+			const node = {
+				tag,
+				className: "",
+				textContent: "",
+				children: [],
+				append(...nodes) {
+					this.children.push(...nodes);
+				},
+			};
+			made.push(node);
+			return node;
+		},
+		defaultView: { Event: class {} },
+	};
+	const thumbnail = {
+		textContent: "…",
+		className: "admin-thumbnail admin-thumbnail--pending",
+		replacement: null,
+		replaceWith(node) {
+			this.replacement = node;
+		},
+	};
+	const events = [];
+	const card = {
+		dataset: { mediaPending: "e".repeat(32), mediaKind: "video", mediaCard: "pending" },
+		ownerDocument: document,
+		querySelector: (selector) => (selector === ".admin-thumbnail" ? thumbnail : null),
+		dispatchEvent: (event) => events.push(event),
+	};
+	showPreparation(card, {
+		id: "e".repeat(32),
+		state: "ready",
+		text: null,
+		thumbnail: null,
+		kind: "Video",
+		duration: "0:04",
+	});
+	assert.equal(card.dataset.mediaCard, "ready");
+	assert.equal(card.dataset.mediaPending, undefined, "a ready card asks no more");
+	assert.equal(thumbnail.textContent, "▶");
+	assert.equal(thumbnail.className, "admin-thumbnail admin-video-thumbnail");
+	const picture = thumbnail.replacement;
+	assert.equal(picture.className, "admin-media-card__picture");
+	const duration = picture.children[1];
+	assert.equal(duration.className, "admin-media-card__duration");
+	assert.deepEqual(
+		[duration.children[0].textContent, duration.children[1]],
+		["Video, ", "0:04"],
+		"the length is read with what it is",
+	);
+	assert.equal(events.length, 1, "the ready card says so to the page");
 });

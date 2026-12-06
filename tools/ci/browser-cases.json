@@ -257,5 +257,11 @@
       "media-deletion-journey.mjs"
     ],
     "env": {}
+  },
+  "website-video": {
+    "files": [
+      "website-video-journey.mjs"
+    ],
+    "env": {}
   }
 }

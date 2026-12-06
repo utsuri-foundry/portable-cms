@@ -16,6 +16,9 @@ const EXPORT_MAX_JSON_BYTES = 32 * 1024 * 1024;
 
 final readonly class NormalizedExport implements ExportDataset
 {
+    /** What the website itself may own: raster images and prepared videos. */
+    private const WEBSITE_MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'];
+
     /** @param array<string, mixed> $document */
     public function __construct(public array $document)
     {
@@ -311,7 +314,7 @@ final readonly class NormalizedExport implements ExportDataset
         if (
             !self::stringId($media, 'id')
             || ($media['ownerRecordId'] !== null && !self::stringId($media, 'ownerRecordId'))
-            || ($media['ownerRecordId'] === null && !in_array($media['declaredType'] ?? null, ['image/jpeg', 'image/png', 'image/webp'], true))
+            || ($media['ownerRecordId'] === null && !in_array($media['declaredType'] ?? null, self::WEBSITE_MEDIA_TYPES, true))
             || !self::stringId($media, 'createdBy')
             || !in_array($media['status'] ?? null, ['uploaded', 'processing', 'ready', 'needs_attention'], true)
             || !is_string($media['originalName'] ?? null)
@@ -333,9 +336,9 @@ final readonly class NormalizedExport implements ExportDataset
             throw new \InvalidArgumentException('Normalized export media is invalid');
         }
         self::blob($media['original']);
-        if ($media['ownerRecordId'] === null && (!in_array($media['original']['mime'], ['image/jpeg', 'image/png', 'image/webp'], true)
-            || ($media['detectedType'] !== null && !in_array($media['detectedType'], ['image/jpeg', 'image/png', 'image/webp'], true)))) {
-            throw new \InvalidArgumentException('Website-owned media must be images');
+        if ($media['ownerRecordId'] === null && (!in_array($media['original']['mime'], self::WEBSITE_MEDIA_TYPES, true)
+            || ($media['detectedType'] !== null && !in_array($media['detectedType'], self::WEBSITE_MEDIA_TYPES, true)))) {
+            throw new \InvalidArgumentException('Website-owned media must be images or prepared videos');
         }
         $variants = [];
         foreach ($media['derivatives'] as $derivative) {

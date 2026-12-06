@@ -43,7 +43,7 @@ final class MediaLibraryHttp
         if ($request->path === '/media' && $request->method === 'GET') {
             $page = filter_var($request->queryValue('page'), FILTER_VALIDATE_INT);
             $listing = $this->library->browse($request->queryValue('q'), is_int($page) ? $page : 1, $request->queryValue('show'), $this->profile->locales, $this->profile->defaultLocale, $this->decorativeFields());
-            return new Response(200, MediaLibraryPage::listing($listing, $this->profile, $this->chrome, $this->uploadsAvailable ? $this->content : null, $session->csrfToken, $this->library->videoUploads, $this->cronOnly, $this->library->preparation, ['deleted' => max(0, min(20, (int) $request->queryValue('deleted'))), 'kept' => max(0, min(20, (int) $request->queryValue('kept')))], $request->queryValue('refused') === 'video'));
+            return new Response(200, MediaLibraryPage::listing($listing, $this->profile, $this->chrome, $this->uploadsAvailable ? $this->content : null, $session->csrfToken, $this->library->videoUploads, $this->cronOnly, $this->library->preparation, ['deleted' => max(0, min(20, (int) $request->queryValue('deleted'))), 'kept' => max(0, min(20, (int) $request->queryValue('kept')))]));
         }
         $id = explode('/', $request->path)[2] ?? '';
         $media = $this->library->find($id);
@@ -213,6 +213,8 @@ final class MediaLibraryHttp
                 'state' => $failed ? 'failed' : ($ready ? 'ready' : 'preparing'),
                 'text' => $ready ? null : ($failed ? $t->text(\Utsuri\PortableCms\Conventional\View\ReferenceControls::failedKey($media)) : $t->message($this->library->preparation->message($media))),
                 'thumbnail' => $ready && ($media->thumbnail?->mime === 'image/webp' || $media->videoFrame !== null) ? '/media/' . $media->id . '/thumbnail' : null,
+                // A ready video's card shows how long it lasts.
+                ...($ready && \Utsuri\PortableCms\Conventional\View\VideoPreview::ready($media) ? ['kind' => $t->text('video.kind'), 'duration' => \Utsuri\PortableCms\Conventional\View\VideoPreview::duration($media, $t)] : []),
             ];
         }
         return Response::json(['items' => $items, 'poll' => $this->library->preparation->pollSeconds()]);

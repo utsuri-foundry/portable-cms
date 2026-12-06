@@ -168,6 +168,16 @@ final class MediaContract
         return min(VideoSupport::MAX_BYTES, $maximum);
     }
 
+    /** The website's own video can serve any video field of the profile, so the greatest allowance bounds its upload; none means no video. */
+    public static function websiteVideoMaximum(\Utsuri\PortableCms\Conventional\Content\ProfileManifest $profile): int
+    {
+        $maximum = 0;
+        foreach ($profile->types as $type) {
+            $maximum = max($maximum, self::videoFieldMaximum($type->fields));
+        }
+        return $maximum;
+    }
+
     public static function clientUploadId(string $value): string
     {
         if (

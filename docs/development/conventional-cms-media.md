@@ -52,7 +52,9 @@ see [media processing](media-processing.md#cron-recovery-acceptance).
 ## Describing uploaded images
 
 Native library uploads lead directly to one description form for the accepted
-images, even while derivative processing is queued. On a record page, an image
+images, even while derivative processing is queued; with scripts, the
+Mediateca's upload opens a description card under its form for each image it
+sends. On a record page, an image
 in a field is described in its row: the row's missing-description line opens the
 image's card there at any time, and opens it by itself right after an upload;
 without scripts the line links to the image's page, which leads back to the
@@ -106,7 +108,8 @@ Migration `0016-media-focal-point.sql` adds bounded centre-default coordinates t
 ## Website ownership
 
 In **Content → Media**, open **Upload** and choose **The website** under
-"Belongs to" to upload JPEG, PNG or WebP images independently of any collection
+"Belongs to" to upload JPEG, PNG or WebP images, and prepared MP4 or WebM videos
+where the profile declares `preencoded_video`, independently of any collection
 entry. Website settings also offer a
 native upload beside the website icon and both administration logo pickers.
 These uploads preserve pending settings and do not save or select an image.
@@ -119,22 +122,55 @@ an image. Originals and library derivatives remain private; publication copies
 only assets selected by the compiled site. Before sign-in, only the currently
 resolved administration logo derivatives use the existing anonymous logo route.
 
-Existing record-owned images and selections keep working unchanged. To retain
-one independently, an administrator opens its prepared image details and chooses
-**Keep for website**. This one-way action keeps its ID, checksums, files,
-descriptions and selections, checks the metadata revision and records an audit
-event. Pending name, description and focal-point edits remain visible for a
-separate save. It removes the former record dependency from the media and its
-completed upload receipts. Deleting an archived record does the same for its
-images that are still used elsewhere (see [deleting media](#deleting-media)). It offers no
-general move between records. Videos continue to require a collection record.
+Existing record-owned images, videos and selections keep working unchanged. To
+retain one independently, an administrator opens its prepared image or video
+details and chooses **Keep for website**. This one-way action keeps its ID,
+checksums, files, descriptions and selections, checks the metadata revision and
+records an audit event. Pending name, description and focal-point edits remain
+visible for a separate save. It removes the former record dependency from the
+media and its completed upload receipts. A video is offered it for the same
+reason as an image: a clip one entry uploaded often serves other pages, and
+keeping it for the website lets it outlive that entry without another entry
+being made its owner. Deleting an archived record does the same for its files
+that are still used elsewhere (see [deleting media](#deleting-media)). It offers
+no general move between records.
 
 Migration `0026-website-owned-images.sql` makes `owner_record_id` nullable in media,
 upload sessions and import checkpoints. A null owner means the website; no
 placeholder record is created. Website upload sessions also have a null initial
-record revision. Existing nonnull IDs retain their meaning. Database constraints
-limit this ownership to raster images. Export, import, restore and PHP-only
-database backup preserve this scope and checksum-addressed originals.
+record revision. Existing nonnull IDs retain their meaning. Migration
+`0034-website-owned-videos.sql` (engine 0.20.0) widens the database constraints
+from raster images to raster images and MP4/WebM videos; every other ownership
+rule (record owners, the null revision of a website upload) is unchanged.
+Export, restore, PHP-only database backup and the upgrade backup preserve this
+scope and checksum-addressed originals and prepared files. Existing-installation
+import plans a website video for the website and blocks it with
+`prepared_video_import_not_supported`, as it blocks every prepared video.
+
+### Website videos
+
+A website video is uploaded under the installation's video upload policy: the
+`preencoded_video` capability, MP4 or WebM, and a size up to the qualified host
+ceiling and the greatest `maximumBytes` of any video field in the profile (a
+video larger than every field allows could serve nowhere). A profile without
+video fields offers the website no videos. In the Mediateca, with scripts, the
+upload goes in the same resumable 5 MiB parts as a field upload
+(`POST /api/media-uploads`, which names no record and expects no revision, then
+the ordinary part and completion routes); the native form remains the fallback
+under the native per-file ceiling. Each file is a card at the top of the
+library's first page with its progress, then its preparation state ("Being
+prepared…", ready or failed), learnt from `/media/status` as field rows learn
+it; a ready video's card shows its cached frame or a play sign, and its length.
+The library has no field, so no first-frame poster is made there: a field that
+needs a poster asks for one when the video is chosen, as for any library video.
+
+Every video field offers a website video in its **Choose from library** list,
+one activation as for images. The field's own limits decide: a video longer,
+wider, higher, larger or with sound where the field allows none is listed but
+not offered, with the measured value and the field's plain message, and saving,
+publishing, freezing and restoring still check each field's limits. Listing the
+refusal rather than hiding the file tells the editor why a known clip is
+missing from a choice.
 
 ## Deleting media
 
@@ -169,10 +205,11 @@ current and ready versions must still find their files. Content-import
 checkpoints are private provenance and are left as they are.
 
 Deleting an archived collection entry deletes its own files that nothing else
-uses with it. Its own files used elsewhere stay: an image becomes owned by the
-website, as **Keep for website** would make it; a video, which must belong to a
-record, passes to the first record that uses it, and its upload receipt
-follows. Unfinished uploads to the entry are cancelled and their parts removed;
+uses with it. Its own files used elsewhere stay and become owned by the
+website, as **Keep for website** would make them, images and videos alike; their
+upload receipts follow. Until engine 0.20.0 a video passed to the first record
+that used it, because the website could not own one; that made an entry the
+owner of a file it had only chosen, and the next deletion moved it again. Unfinished uploads to the entry are cancelled and their parts removed;
 one being completed at that moment, or a file of the entry being prepared or
 previewed, makes the editor try again in a moment. Writing-assistant requests
 about the entry are deleted; a request already with the provider finishes

@@ -13,7 +13,7 @@ use Utsuri\PortableCms\Conventional\Media\RemovedMedia;
 /**
  * What deleting an archived entry would do, shown before the editor confirms and checked again in
  * the deleting transaction. Its own files that nothing else uses are deleted with it; files used
- * elsewhere stay in the library, owned by the website (images) or by a record that uses them (videos).
+ * elsewhere stay in the library, owned by the website, as Keep for website would make them.
  */
 final readonly class RecordDeletionPlan
 {
@@ -66,8 +66,6 @@ interface RecordDeletionRepository
 
 final class MariaDbRecordDeletion
 {
-    private const RASTER = ['image/jpeg', 'image/png', 'image/webp'];
-
     public function __construct(private readonly PDO $pdo) {}
 
     public function plan(RecordSnapshot $record, \DateTimeImmutable $now): RecordDeletionPlan
@@ -102,12 +100,11 @@ final class MariaDbRecordDeletion
                 return new ValidationFailure($record->body, ['_workflow' => new Message($current['workflow_state'] !== 'archived' ? 'workflow.delete_blocked' : 'record_delete.blocked.' . $plan->blocked())]);
             }
             $this->pdo->prepare('DELETE FROM cms_ai_jobs WHERE record_id = :id')->execute(['id' => $record->id]);
-            $kept = [];
-            foreach ($plan->keeps as $id => $uses) {
-                $owner = in_array($rows[$id]['declared_type'], self::RASTER, true) ? null : self::user($uses);
-                $this->pdo->prepare('UPDATE cms_media SET owner_record_id = :owner, metadata_revision = metadata_revision + 1, updated_at = :time WHERE id = :id')
-                    ->execute(['owner' => $owner, 'time' => self::time($now), 'id' => $id]);
-                $kept[$id] = $owner;
+            // Images and videos alike pass to the website: no other record is made to own what it only uses.
+            $kept = array_keys($plan->keeps);
+            foreach ($kept as $id) {
+                $this->pdo->prepare('UPDATE cms_media SET owner_record_id = NULL, metadata_revision = metadata_revision + 1, updated_at = :time WHERE id = :id')
+                    ->execute(['time' => self::time($now), 'id' => $id]);
             }
             // Receipts of files that stay follow their file's owner and lose their retry scope.
             $this->pdo->prepare('UPDATE cms_media_upload_sessions s JOIN cms_media m ON m.id = s.media_id'
@@ -131,7 +128,7 @@ final class MariaDbRecordDeletion
             }
             $this->pdo->prepare('INSERT INTO cms_audit_events (id, actor_user_id, event_type, metadata_json, occurred_at) VALUES (:id, :actor, :event, :metadata, :at)')->execute(['id' => $auditId, 'actor' => $actorId, 'event' => 'archived_record_deleted', 'metadata' => json_encode([
                 'recordId' => $record->id, 'typeId' => $record->typeId, 'revisionId' => $record->revisionId, 'revisionNumber' => $record->revisionNumber,
-                'deletedMediaIds' => array_keys($deleted), 'keptMedia' => array_map(static fn(string $id, ?string $owner): array => ['mediaId' => $id, 'ownerRecordId' => $owner], array_keys($kept), array_values($kept)),
+                'deletedMediaIds' => array_keys($deleted), 'keptMedia' => array_map(static fn(string $id): array => ['mediaId' => $id, 'ownerRecordId' => null], $kept),
                 'cancelledUploads' => count($cancelled), 'assistanceRequests' => $plan->suggestions,
             ], JSON_THROW_ON_ERROR), 'at' => self::time($now)]);
             $this->pdo->commit();
@@ -169,19 +166,6 @@ final class MariaDbRecordDeletion
         );
     }
 
-    /**
-     * A video must belong to a record, so one that another record uses passes to the first of them.
-     * @param list<MediaUse> $uses
-     */
-    private static function user(array $uses): string
-    {
-        foreach ($uses as $use) {
-            if ($use->recordId !== null) {
-                return $use->recordId;
-            }
-        }
-        throw new \LogicException('A used video must have a record that uses it');
-    }
 
     private static function time(\DateTimeImmutable $now): string
     {

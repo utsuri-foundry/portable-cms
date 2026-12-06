@@ -246,6 +246,15 @@ function importTestCurrentContracts(PDO $pdo, ProfilePackage $package, ContentIm
     assertSameValue('blocked', $video->action, 'unsupported prepared videos cannot queue image processing');
     assertTrueValue(in_array('prepared_video_import_not_supported', array_column($video->issues, 'reason'), true), 'dry run identifies the unsupported video capability');
     assertSameValue('blocked', $videoPlan->records[0]->action, 'a record selecting a blocked video is also blocked');
+    // A website-owned video is read like any other website file and refused for the same reason: import takes no prepared video.
+    $websiteVideoDocument = $videoDocument;
+    $websiteVideoDocument['media'][array_key_last($websiteVideoDocument['media'])]['ownerRecordId'] = null;
+    importTestWrite($state . '/package/export.json', $websiteVideoDocument);
+    $websiteVideoPlan = $service->dryRun($inventory->load($schema), $inventory, 'website-video-proof', $actor);
+    $websiteVideo = array_values(array_filter($websiteVideoPlan->media, static fn($media): bool => $media->value['id'] === $videoId))[0];
+    assertSameValue([null, 'blocked'], [$websiteVideo->ownerId, $websiteVideo->action], 'a website video is planned for the website and blocked');
+    assertTrueValue(in_array('prepared_video_import_not_supported', array_column($websiteVideo->issues, 'reason'), true), 'with the same unsupported video capability');
+    assertSameValue('blocked', $websiteVideoPlan->records[0]->action, 'a record selecting a website video that cannot be imported is also blocked');
     $limited = videoLimitsPackage($state . '/video-limits-profile', ['maximumBytes' => 1048576, 'maximumDurationSeconds' => 15, 'maximumWidth' => 1920, 'maximumHeight' => 1080, 'sound' => 'none']);
     $limitedService = new ContentImportService(
         $repository,

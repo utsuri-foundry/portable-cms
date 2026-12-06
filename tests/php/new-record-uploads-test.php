@@ -3,8 +3,6 @@
 declare(strict_types=1);
 
 use Utsuri\PortableCms\Conventional\Http\Request;
-use Utsuri\PortableCms\Conventional\Http\RequestBody;
-use Utsuri\PortableCms\Conventional\Http\UploadedFile;
 use Utsuri\PortableCms\Conventional\I18n\Translator;
 use Utsuri\PortableCms\Conventional\Media\MediaContract;
 use Utsuri\PortableCms\Conventional\Media\MediaPage;
@@ -36,30 +34,37 @@ $tests['a new record offers its fields\' uploads from the start and keeps nothin
     }
 };
 
-$tests['the Mediateca says in place where a video is uploaded when it is chosen for the website'] = static function (): void {
+$tests['the Mediateca uploads videos for the website in resumable parts within the installation video policy'] = static function (): void {
     $f = editedFieldFixture();
     try {
         $empty = new MediaPage([], false, 1, '');
-        $quiet = MediaLibraryPage::listing($empty, $f['profile'], adminTestChrome(), $f['service'], 'csrf');
-        assertTrueValue(!str_contains($quiet, 'media-upload-refused') && str_contains($quiet, '<details class="admin-media-upload" id="media-upload"><summary'), 'the upload waits folded and says nothing');
-        $refused = quietEditorDom(MediaLibraryPage::listing($empty, $f['profile'], adminTestChrome(), $f['service'], 'csrf', refusedVideo: true));
-        assertTrueValue(quietEditorElement($refused, '//details[@id="media-upload"]')->hasAttribute('open'), 'the upload form is open again');
-        $line = quietEditorElement($refused, '//details[@id="media-upload"]//form//*[@id="media-upload-refused"]');
-        assertSameValue('alert', $line->getAttribute('role'), 'the refusal is announced where the files are chosen');
-        assertSameValue('A video belongs to its page: choose that page under “Belongs to”, or upload the video from its video field (Project). The website itself takes only JPEG, PNG and WebP images.', $line->textContent, 'it names the label and the pages that take videos');
-        foreach (['ca' => '«Pertany a»', 'es' => '«Pertenece a»', 'fr' => '« Appartient à »', 'de' => '„Gehört zu“'] as $language => $owner) {
-            $translated = MediaLibraryPage::listing($empty, $f['profile'], new AdminChrome('csrf', 'Editor', translator: Translator::load($language)), $f['service'], 'csrf', refusedVideo: true);
-            assertTrueValue(str_contains($translated, htmlspecialchars($owner, ENT_QUOTES)) && str_contains($translated, '(Project)'), 'the refusal is translated: ' . $language);
-        }
-        $listing = $f['app']->handle(new Request('GET', '/media', cookies: $f['cookies'], query: ['refused' => 'video']));
-        assertTrueValue(str_contains($listing->body, 'id="media-upload-refused"'), 'the page the upload returns to says it');
-        $video = new UploadedFile('clip.mp4', 'video/mp4', 4, RequestBody::fromString('clip'));
-        $upload = $f['app']->handle(new Request('POST', '/media/upload', contentMutationHeaders(), ['_csrf' => $f['form']['_csrf'], 'owner' => 'website'], $f['cookies'], files: [$video]));
-        if (MediaContract::profileVideoEnabled($f['profile'])) {
-            assertSameValue([303, '/media?refused=video#media-upload'], [$upload->status, $upload->headers()['location'][0] ?? null], 'a video for the website goes back to the open form');
-            assertSameValue([], $f['uploadRepository']->sessions, 'and nothing is received');
+        $policy = new \Utsuri\PortableCms\Conventional\Media\VideoUploadPolicy(52_428_800);
+        $html = MediaLibraryPage::listing($empty, $f['profile'], adminTestChrome(), $f['service'], 'csrf', $policy);
+        $page = quietEditorDom($html);
+        assertTrueValue(!str_contains($html, 'media-upload-refused') && !quietEditorElement($page, '//details[@id="media-upload"]')->hasAttribute('open'), 'the upload waits folded and refuses nothing in advance');
+        $form = quietEditorElement($page, '//details[@id="media-upload"]/form[@data-media-upload]');
+        assertSameValue(['/media/upload', 'multipart/form-data', ''], [$form->getAttribute('action'), $form->getAttribute('enctype'), $form->getAttribute('data-upload-field')], 'without scripts the files go natively; with them the island uploads in parts');
+        assertTrueValue($form->hasAttribute('data-library-upload') && $form->getAttribute('data-csrf-token') === 'csrf', 'the island knows it is the Mediateca and how to send');
+        $website = quietEditorElement($page, '//select[@id="media-owner"]/option[@value="website"]');
+        $video = MediaContract::profileVideoEnabled($f['profile']);
+        $allowance = $video ? min(52_428_800, MediaContract::websiteVideoMaximum($f['profile'])) : 0;
+        assertSameValue((string) $allowance, $website->getAttribute('data-video-max-bytes'), 'the website takes videos up to the greatest video field allowance the host permits');
+        assertSameValue((string) $allowance, $form->getAttribute('data-video-max-bytes'), 'the website is the first owner offered');
+        $accept = quietEditorElement($page, '//input[@id="media-files"]')->getAttribute('accept');
+        if ($video && $allowance > 0) {
+            assertTrueValue(str_contains($accept, 'video/mp4') && str_contains($accept, 'video/webm'), 'videos can be chosen');
+            assertTrueValue(str_contains($html, 'Images up to 40 MB, videos up to ' . round($allowance / 1_048_576, 2) . ' MB.'), 'the rule says both allowances in one line');
         } else {
-            assertTrueValue($upload->status !== 303, 'without video support the ordinary refusal stands');
+            assertSameValue('image/jpeg,image/png,image/webp', $accept, 'without video support the website takes images');
+        }
+        assertTrueValue(str_contains($html, 'data-media-upload-cards') && str_contains($html, 'data-pending-text="Being prepared. Ready in a moment."'), 'uploads become cards of the library while they are prepared');
+        assertTrueValue(str_contains($html, 'id="media-upload-descriptions"') && str_contains($html, 'data-media-description-template'), 'uploaded images are described in place');
+        assertTrueValue(str_contains($html, 'resumable-upload.js'), 'the page loads the upload island');
+        $filtered = MediaLibraryPage::listing(new MediaPage([], false, 1, '', 'images'), $f['profile'], adminTestChrome(), $f['service'], 'csrf', $policy);
+        assertTrueValue(!str_contains($filtered, 'data-media-upload-cards'), 'a filtered page shows the upload in its panel, not among other files');
+        foreach (['ca', 'es', 'fr', 'de'] as $language) {
+            $translated = MediaLibraryPage::listing($empty, $f['profile'], new AdminChrome('csrf', 'Editor', translator: Translator::load($language)), $f['service'], 'csrf', $policy);
+            assertTrueValue(!str_contains($translated, 'media.upload.'), 'the upload is translated: ' . $language);
         }
     } finally {
         editedFieldCleanup($f);

@@ -703,11 +703,15 @@ through HTTP without JavaScript. Export explains exactly what is and is not in
 the downloaded file before its action.
 
 The Media page lists thumbnails and names. Upload is the primary action, a
-disclosure that opens the native upload form in place with the size rule in
-one line. The website's own files are images: a video chosen for it brings the
-form back open with one line saying that a video belongs to its page, chosen
-under Belongs to, or uploaded from that page's video field, naming the kinds
-of pages that have one. A search box and the filters All, Images, Videos and "Need a
+disclosure that opens the upload form in place with the size rule in one line
+(images, and videos where the profile takes them). Belongs to offers the
+website first, then each entry. With scripts the files go in resumable parts and
+each one is a card at the top of the grid with its own progress, then says when
+it will be ready and becomes a ready card by itself, as rows of a field do;
+uploaded images open their description cards under the form. Without scripts
+the native form sends them. A ready video's card shows its frame (or a play
+sign until the browser has drawn one) with its length over it, nothing else.
+A search box and the filters All, Images, Videos and "Need a
 description" (with its count, shown only while it is above zero) narrow the
 grid; the Videos filter exists only when the profile accepts video. An image that
 only decorative video fields use is neither counted nor asked for. A card

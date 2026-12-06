@@ -21,13 +21,17 @@ Raster uploads accept JPEG, PNG and WebP with these limits:
 
 Record uploads name protocol version 1, the record and its current revision, a
 bounded browser upload ID, filename, declared type and exact byte size. Website
-uploads use the same service without a record/revision and have no separate JSON
-creation endpoint.
+uploads use the same service without a record/revision; since engine 0.20.0 the
+Mediateca creates them through `POST /api/media-uploads`, whose body is the same
+without `expectedRevision` (a body naming one is refused). A website video's
+size is bounded by the qualified host ceiling and the greatest video field
+allowance of the profile.
 
 The authenticated JSON routes are:
 
 ```text
 POST   /api/records/{type}/{record}/media-uploads
+POST   /api/media-uploads
 GET    /api/media-uploads/{session}
 PUT    /api/media-uploads/{session}/parts/{number}
 POST   /api/media-uploads/{session}/complete
@@ -41,7 +45,7 @@ The external native ES-module island stores only the client upload ID in `sessio
 
 ## Storage and persistence
 
-Migration `0004-media-uploads.sql` adds generic media, upload-session, upload-part, and job tables. Media belongs to a stable generic record or, since migration `0026`, the website itself. An active client key makes creation idempotent per ownership scope, editor, and browser upload ID. Completion creates the media record, queues one `media_derivatives` job, closes the session, and appends one attributed audit event in a single transaction.
+Migration `0004-media-uploads.sql` adds generic media, upload-session, upload-part, and job tables. Media belongs to a stable generic record or, since migration `0026`, the website itself (raster images, and since `0034` prepared videos). An active client key makes creation idempotent per ownership scope, editor, and browser upload ID. Completion creates the media record, queues one `media_derivatives` job, closes the session, and appends one attributed audit event in a single transaction.
 
 Parts and originals live below the configured private media root, which defaults beside the owner-only runtime configuration and outside the document root. Part writes use new temporary files, bounded streaming, SHA-256, exact byte counts, owner-only permissions, and atomic rename. Completion streams parts in order into a private temporary original, verifies total size and declared JPEG, PNG, or WebP signature, then atomically commits it. Invalid signatures are deleted and terminally rejected. Parts are removed only after durable database completion, allowing safe retry after an interrupted assembly or transaction.
 

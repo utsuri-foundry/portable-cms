@@ -157,6 +157,19 @@ function upgradeTestConfiguration(string $dsn, string $media, string $profile, s
 UpgradeFiles::writeJson($state . '/base.json', upgradeTestConfiguration($dsn, $state . '/base-media', $package->root, $state . '/base-public'));
 $configuration = RuntimeConfiguration::load($state . '/base.json');
 ApplicationFactory::mediaRunner($configuration)->runBounded('upgrade-fixture', 10, 60);
+// The website's own prepared video is write-once media like any other.
+$websiteVideoBytes = (string) file_get_contents($repository . '/tests/fixtures/video/prepared.mp4');
+$websiteVideoUploads = new \Utsuri\PortableCms\Conventional\Media\MediaUploadService(new \Utsuri\PortableCms\Conventional\Media\MariaDbUploadRepository($pdo), new \Utsuri\PortableCms\Conventional\Media\FilesystemUploadStorage($state . '/base-media'), $clock, $random, true, profile: $package->manifest);
+$websiteVideoSession = $websiteVideoUploads->createWebsite('Website showreel.mp4', 'video/mp4', strlen($websiteVideoBytes), 'upgrade-website-video', $actor);
+$websiteVideoStream = \Utsuri\PortableCms\Conventional\Http\RequestBody::fromString($websiteVideoBytes)->open();
+try {
+    $websiteVideoUploads->uploadPart($websiteVideoSession->id, 1, strlen($websiteVideoBytes), $websiteVideoStream, $actor);
+} finally {
+    fclose($websiteVideoStream);
+}
+$websiteVideo = $websiteVideoUploads->complete($websiteVideoSession->id, $actor)['media']['id'];
+ApplicationFactory::mediaRunner($configuration)->runBounded('upgrade-fixture-video', 4, 60);
+assertSameValue([null, 'ready'], [$pdo->query("SELECT owner_record_id FROM cms_media WHERE id = '{$websiteVideo}'")->fetchColumn() ?: null, $pdo->query("SELECT status FROM cms_media WHERE id = '{$websiteVideo}'")->fetchColumn()], 'the fixture holds a prepared website video');
 // Build/approve through ordinary application boundaries, never fabricate an active artifact.
 $compiler = new \Utsuri\PortableCms\Conventional\Preview\ProfilePreviewCompiler($package, $configuration->mediaRoot, $repository . '/schemas');
 $previewService = new \Utsuri\PortableCms\Conventional\Preview\PreviewService(
@@ -787,6 +800,8 @@ PHP);
     $expectedCopies = array_filter($media, static fn(string $path): bool => !MediaBackup::referenced($path), ARRAY_FILTER_USE_KEY);
     assertSameValue([2, count($media), $expectedCopies], [$document['formatVersion'], $document['media']['files'], $copied], 'write-once media is referenced and only the rest is copied');
     assertTrueValue($document['media']['referencedFiles'] > 0 && $copied !== [], 'the fixture has both kinds of media file');
+    $websiteVideoFiles = array_keys(array_filter($media, static fn(string $path): bool => $path === 'originals/' . $websiteVideoSession->id . '/source' || str_starts_with($path, 'derivatives/' . $websiteVideo . '/'), ARRAY_FILTER_USE_KEY));
+    assertTrueValue(count($websiteVideoFiles) === 2 && array_filter($websiteVideoFiles, static fn(string $path): bool => !MediaBackup::referenced($path)) === [], 'the website video\'s original and prepared file are referenced, not copied: ' . implode(', ', $websiteVideoFiles));
     assertSameValue($backupFingerprint($case), (new DatabaseBackup($pdo))->fingerprint(), 'the backup pages hold the exact table set');
     assertSameValue('backup_verified', $resumable($case)->backup($case['backup'])['status'], 'repeating a completed backup verifies it again');
     $original = array_key_first(array_filter($media, static fn(string $path): bool => str_starts_with($path, 'originals/'), ARRAY_FILTER_USE_KEY));
