@@ -6,12 +6,12 @@
     "profile": {
         "id": "reference-studio",
         "version": "1.1.1",
-        "sha256": "b2aa36967c69deacd3e82967b9cce1a89d65dc5f772d2b32d07fe17568665df7"
+        "sha256": "63c43a07f3863483b941f6ec1dd2daa08f21dd7aa77ed1c8b29880b2d7ecaf3c"
     },
     "compiler": {
         "id": "portable-cms-compiler",
         "version": "0.1.0",
-        "sha256": "222c1a1e0412c2cecf2e415e9dd1f262703c2d61cd85d64cb79c22a0514d93f9"
+        "sha256": "e10d98a2c932f5650f347268f2e7a5071cb972ba9f77be4bc31285f805032dce"
     },
     "searchFormatVersion": 1,
     "files": [
@@ -26,7 +26,7 @@
             "path": "assets/design.css",
             "mime": "text/css; charset=utf-8",
             "byteSize": 1116,
-            "sha256": "4a0acc0fbe6a22ab974cb0e3990df8afe03b7be4d881d38fa4a4ed1dbd6ee617",
+            "sha256": "907f270504dfe63c819ba342c30d53b5a3becf689ecce11c05f0574a97742e3a",
             "cachePolicy": "immutable"
         },
         {
@@ -82,119 +82,119 @@
             "path": "ca/about/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4278,
-            "sha256": "30a5a05b28a64a9edcce10610c29363216adb4af314b45590dd2a2ac6b684cc6",
+            "sha256": "c5c3b10910cd6e04682741cf3aed253b72ec5cdbb17ebf860ec081bcfcf1ea70",
             "cachePolicy": "route"
         },
         {
             "path": "ca/articles/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4644,
-            "sha256": "881ce8ae4e80bf54fa6851eae53bd41b0417f9390e8116431d4f64514211fc97",
+            "sha256": "d12b3713338eed1c20cb189d8a4c7099a03dd9d395c76fabb2a6633cc54a0991",
             "cachePolicy": "route"
         },
         {
             "path": "ca/articles/mesurar-lombra/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 5703,
-            "sha256": "2d71f8bc9213690a55b717d86a9c81e6fe05d6cd5d05958cbd6b8ce4f238db8d",
+            "sha256": "6cfc31aec3c37e2ac3a5d024c1fba904ddb3a704d394559d92f17fc92dee8239",
             "cachePolicy": "route"
         },
         {
             "path": "ca/disciplines/arquitectura/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 5521,
-            "sha256": "a4c09a739517e663739c330d62a58c53e76078174bdaaab4d30e6b3044c99d97",
+            "sha256": "d5882ef6f0f5de45fd598c10a68f74eb08c653e9cbfabe55a6ce62a8162d1ed0",
             "cachePolicy": "route"
         },
         {
             "path": "ca/disciplines/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4728,
-            "sha256": "529dbd401d733631ad3279a945548a4dff85c1849458539834ab8bf25b38658a",
+            "sha256": "04d4bb091aa486ae56245d87859670fdf9834baea27a9ec9a2338135c335a648",
             "cachePolicy": "route"
         },
         {
             "path": "ca/disciplines/recerca/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4354,
-            "sha256": "dc166326a5ba02d0e6ef60501259ac4bd075c4f88fb6513275d6e5d7b640644e",
+            "sha256": "c37e01cbbbce7ef525e436a12daa9e933a364fa2cc08763eaa311ccf28ea7fff",
             "cachePolicy": "route"
         },
         {
             "path": "ca/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 7928,
-            "sha256": "0d90b853f462643e39079b2c6dc24c31bd53618cb213bf8c6d3a3e6df5e20032",
+            "sha256": "aa3b4e5e9cb6331d37a3c697f9116953f59750785152230ffc36e5acadfd7fe2",
             "cachePolicy": "route"
         },
         {
             "path": "ca/landing/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4785,
-            "sha256": "a533d93dfafe887f0e4ebcd9e7e23b0c2a2a64baf3e83f349dd4274d031a5bdf",
+            "sha256": "9623486008551dfd76b8e085c43f80264bf9b5c331ac5daa8a135cfb4c4d46ea",
             "cachePolicy": "route"
         },
         {
             "path": "ca/people/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4578,
-            "sha256": "1f51df3d7e11e67f14efd54e0f6979a7671b3ef3a5ed3fc2a5932b3d5e3777eb",
+            "sha256": "c9a671dae18e4e07e7d88fdd2088c4e02d885ef6a1c95835eacc706a5767693e",
             "cachePolicy": "route"
         },
         {
             "path": "ca/people/nora-vidal/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4291,
-            "sha256": "5f9a8d0694c1af69ebfa3d30bea74a924fa34da5e0e29d9bc6161a2a91ba16a1",
+            "sha256": "db242d5f03dedabe82660419b761594407fee171cf0d8a15926edcdd66e184e3",
             "cachePolicy": "route"
         },
         {
             "path": "ca/projects/arxiu-de-la-boira/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 6191,
-            "sha256": "c2cad7714a3b12c4612277b6a5d3da6aa698b0055363fafc3a75894b9ff278ef",
+            "sha256": "1ec4e17dd6d39f6677921f837c6bd8231ca9c6a049a0a10d0a46442b24e6fda6",
             "cachePolicy": "route"
         },
         {
             "path": "ca/projects/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 5370,
-            "sha256": "b16e900a8699eaa81a1d9ac4d0c220e002f98849a277a1959e5f0047926261c9",
+            "sha256": "81c00fd8bb9790db93148625433fa01544b5c5913bda7c47d1c6f168e45a60d7",
             "cachePolicy": "route"
         },
         {
             "path": "ca/search/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 6953,
-            "sha256": "16e78a2b0b445b1dc02693c2ea652dabed3000e99c85adfa9770dc82669804c7",
+            "sha256": "3b4495c51eb3d35a9333fa5d6aac40391a9bcee791f011ea20b234ef2341589f",
             "cachePolicy": "route"
         },
         {
             "path": "ca/sectors/cultura/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4710,
-            "sha256": "ba3c259a3ff37d5cf62bad784bc335033dd6e06521e506a34b87cbb14e303447",
+            "sha256": "7678c66df458ebe69a8a5832037c21e281a5d1d46d08ee3a4dab65fc7e030098",
             "cachePolicy": "route"
         },
         {
             "path": "ca/sectors/habitatge/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4338,
-            "sha256": "c758bd91c5b72dc5e881c6a9e25a80d7956274d78a9ecacfc3ce2a1405746b69",
+            "sha256": "0b16d0b4685791de66fddd1bd3e0805101e9cbef743c4af8abcda422fef75a15",
             "cachePolicy": "route"
         },
         {
             "path": "ca/sectors/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4663,
-            "sha256": "f7e1efdb11cde9df6276f33eb4fda9b6569fda0a2d0320c698ede75da8d87f4a",
+            "sha256": "308ac34602b11a237d89290be3658159c7cbfff6f806b1725c80ece0b3acd2e1",
             "cachePolicy": "route"
         },
         {
             "path": "ca/settings/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 3362,
-            "sha256": "bcf3f104462ea7004c6e449e783a24b1d3523618e1a822a9869d1c401485119c",
+            "sha256": "205c73e6ec27a7dd548d1b6bb8b9c7026cf5aea57f39d477759cf0004fd50ba3",
             "cachePolicy": "route"
         },
         {
@@ -208,238 +208,238 @@
             "path": "en/about/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4255,
-            "sha256": "8930fcc85e0c411badcef27dcbcafa2e775772cdca12bb67e0bbb833927e40a2",
+            "sha256": "b12367efd80df2cb461b44acb0da0a22835afda3fb692bf6b9f1883045c1c757",
             "cachePolicy": "route"
         },
         {
             "path": "en/articles/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4586,
-            "sha256": "26c8a2a41ee7d9f422254fb64f8d49756f61af1832230b55d3f552a0eba346ae",
+            "sha256": "21f31842c7e07473e48748e8741a43f60fc002dfc0039d25c4bfeef34b789df0",
             "cachePolicy": "route"
         },
         {
             "path": "en/articles/measuring-shade/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 5614,
-            "sha256": "8fbde1c5fd71ccf2e3a8160a968768a3a79204e71a11c121b1df87e6f7a13417",
+            "sha256": "cca5d4cf35b215a0fcc087338d0ddf5cc8cd51fc99d41aee800096c0ec8a4dc4",
             "cachePolicy": "route"
         },
         {
             "path": "en/disciplines/architecture/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 5457,
-            "sha256": "6ad534134dcc3db87322756454aea6c9af6aaa2b4d436a1fbb35e66d2b2f5e50",
+            "sha256": "b5bba971a092faec094f7cc38e57126f419f8bc26d097b4838f204fe780308b6",
             "cachePolicy": "route"
         },
         {
             "path": "en/disciplines/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4684,
-            "sha256": "cf63a75eb7dad768996f1ef3ada780200c5c3b8731cb6b14ac92e32635e969f6",
+            "sha256": "72a2694135c00d6ca7301012cf1f5e96aea48d4f640a12bad47cef4a83bcb31a",
             "cachePolicy": "route"
         },
         {
             "path": "en/disciplines/research/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4315,
-            "sha256": "3bd3c00a7c2b98e35c770d95bbcdafcbe13e6f84b1c8b396407f15c2627eb6f5",
+            "sha256": "2149c1bcd4c5443c137eead0dbdc518318efc6d17d0b6ddffa26bf141039e3e0",
             "cachePolicy": "route"
         },
         {
             "path": "en/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 7879,
-            "sha256": "1eecd16d8e434828f71fc48462702ba7b774fceb140f5be5d5f22ee52ded7e78",
+            "sha256": "71d95d664c387c2ec6957d8af53427a3a6abc0aafb1ec874b764561e381c9bd7",
             "cachePolicy": "route"
         },
         {
             "path": "en/landing/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4692,
-            "sha256": "b3e1d595dcf58f3de26df490c786b1b87f58a76a621cb84f0991713578ff65ae",
+            "sha256": "45f55b8270c066ea917ff483ed62bdbaca3ffdfff51a2e77234503e62f1b4963",
             "cachePolicy": "route"
         },
         {
             "path": "en/people/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4521,
-            "sha256": "81f9bb3e6067a8d6d32a390ab0829a2b58beb766491e3948e1ee6bc1d3e4da2f",
+            "sha256": "c96be8c0aef3b2b4cc93420f870ea8151fff214486c743f5cdab7161b82048fe",
             "cachePolicy": "route"
         },
         {
             "path": "en/people/nora-vidal/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4267,
-            "sha256": "a265bc0b3444882bf2ecdd5e1b510366a3360ca3fa46170cf90f215126ef70b2",
+            "sha256": "1d802231e3f22a9b6270c5f00d969cba3016bf2ea29459b9bf409b99fcfe3bbc",
             "cachePolicy": "route"
         },
         {
             "path": "en/projects/archive-of-mist/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 6167,
-            "sha256": "8d9f8012a45838a8ff002478684d1e8189ef3e9db9ccb63a622572a4c5c835db",
+            "sha256": "f9d88071bea87cd0e1acdb973a720d7f50094623ef1d1e4ef896dce1bc8134e5",
             "cachePolicy": "route"
         },
         {
             "path": "en/projects/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 5281,
-            "sha256": "2543156fa5d1c1d68d37a2e13bf03222c997bbced98c2fb6a6da22345de5b766",
+            "sha256": "f772256e47ec1c0889cf124dfa105da4e6c0d45c794ad09041afeafa1b43e37f",
             "cachePolicy": "route"
         },
         {
             "path": "en/search/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 6834,
-            "sha256": "e65a6e27b5d5d391e27fd4efd22ced4b351114184112b4a83f12213773a78f95",
+            "sha256": "b8905aef75ac9e56dedc2c9fcf9abae253fa3bcd6ded6544a5b179011134703a",
             "cachePolicy": "route"
         },
         {
             "path": "en/sectors/culture/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4652,
-            "sha256": "1603bd7af28bbb33422d33bf53ddd08a8c6cc6dd22cb7c1b97d09d08f46ca54b",
+            "sha256": "3826eee631197a7ae2461d350d66f293453c552a5e22e3b3d8cf09a1baecc06c",
             "cachePolicy": "route"
         },
         {
             "path": "en/sectors/housing/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4275,
-            "sha256": "945e36e2ef73655f9abe3832178ea3375402c06762d9c6d76aae1b9103202b42",
+            "sha256": "6c179ddbaa668100dfe5c9a5641da1aa57741c74c0ca87c010c41343d605a7ab",
             "cachePolicy": "route"
         },
         {
             "path": "en/sectors/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4610,
-            "sha256": "3baa6227a396cbb304f35355c43ee8e022255d9cbf5d27b6072fd17357c62ab0",
+            "sha256": "545e40eff7e6da7b8ee5fca1edf55ec51bf56b0219208860035e4d4e249a3dd6",
             "cachePolicy": "route"
         },
         {
             "path": "en/settings/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 3296,
-            "sha256": "eb7ed9efd0a4749682e462d52cbc147fe7bb7123d0ab2107c62ef8939b416c5f",
+            "sha256": "f44d80322bdaa7e5782ea3971f7e5fbc1723353d591b9e78226a6083e6655559",
             "cachePolicy": "route"
         },
         {
             "path": "es/about/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4320,
-            "sha256": "72dbc9f382eca889623fbdee277ed0e1533a80c1da41863b1fb98228c0283add",
+            "sha256": "a7a8e05069381541cddd2d884954a811621262e93e3753d669abdb4672411fb1",
             "cachePolicy": "route"
         },
         {
             "path": "es/articles/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4659,
-            "sha256": "e4018b408989a79cc293e2d0b44499c382fc9ca2906057e70429e5c6bda95641",
+            "sha256": "c96d9eff0191640a27a1dce71edda397f0b47a9d583a4efb940aba00b5cfd588",
             "cachePolicy": "route"
         },
         {
             "path": "es/articles/medir-la-sombra/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 5696,
-            "sha256": "c2d394c52db6dd77ceac67bf435c2efcb8a952b7f0f9b4d4e3673c11ba5222fe",
+            "sha256": "922b2a5605ef3a9332bb124151dc98e3f946ca2e5c7477abb7017b065ef07172",
             "cachePolicy": "route"
         },
         {
             "path": "es/disciplines/arquitectura/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 5555,
-            "sha256": "053dfaa36607b7f10bd1d14f73bb3dab780233594cecd4d7c2931ae0ca1a19f4",
+            "sha256": "c10c49f6c38458cceb100c99d6fa3ab9c8139c445243767dfbc1bf586a1c569e",
             "cachePolicy": "route"
         },
         {
             "path": "es/disciplines/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4767,
-            "sha256": "46f76318c013c74b6b939b90fc74b0641d0381607dfafc955dce0ee09e565895",
+            "sha256": "f29a5813af51940305577a1ddf48bcdad65d43f36b4094c1ac9a74a1bd154e51",
             "cachePolicy": "route"
         },
         {
             "path": "es/disciplines/investigacion/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4426,
-            "sha256": "c6dd4d408896e58ca77d049615a9be774caa2c71f938a19160c3c860656ad209",
+            "sha256": "e457cfc7712bdf470dfe8523c5779101b56296508f6a184d678fe4017c96c695",
             "cachePolicy": "route"
         },
         {
             "path": "es/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 7984,
-            "sha256": "dac440236c27cfb1743946a656ce76018b6a74da024978fde1e4a063266e54bd",
+            "sha256": "92091b76877bb35ed9157456f9c7b8c8a7899a24ced1b8220a37c72148744a03",
             "cachePolicy": "route"
         },
         {
             "path": "es/landing/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4833,
-            "sha256": "7daa9f0ca50e23ca4be9ba9af8d43115f2a4a4902811754a3ef64ab736712945",
+            "sha256": "92ef90dd9d89143d94ee1923b146533715593d8810e3c736dcafc3c190a13775",
             "cachePolicy": "route"
         },
         {
             "path": "es/people/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4597,
-            "sha256": "62018e2720043d77ead41d684d0a2668982e8d10586432263db4e4fbf2b828a4",
+            "sha256": "e3b36d908f718986cd937c3926f8ebc148c4da2c512cf236d533e3ec53257423",
             "cachePolicy": "route"
         },
         {
             "path": "es/people/nora-vidal/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4301,
-            "sha256": "a85b483a3039d0c589da1c5589989a04fc581f37aaa63002d4e1748b974947d0",
+            "sha256": "8585f98246660fedf204990b19b250aff751ba5830ccea3f0e0404ff569b8e9b",
             "cachePolicy": "route"
         },
         {
             "path": "es/projects/archivo-de-la-niebla/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 6241,
-            "sha256": "254ec9f795e905aa135522eee1b85bdb4367d4dcd5fb53d200f5550958a80a34",
+            "sha256": "5898a9d16b396f5f994a3519bc5e160d0d5da9a13a346883c1c487f23b727416",
             "cachePolicy": "route"
         },
         {
             "path": "es/projects/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 5404,
-            "sha256": "9dd7c1ebd58ff87a3179558430c5cc173affcc25184555d804325842e9126d73",
+            "sha256": "0d9ed243e368ed7f6d4a694bb528c9743287f23473a5a54990ce6e591abba83f",
             "cachePolicy": "route"
         },
         {
             "path": "es/search/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 7017,
-            "sha256": "0ecf7840746d10554da86f7a9e685903eaa676f187a16df504ddfbb012aadfd4",
+            "sha256": "60446a7a56913061ece84e51d0d423838534dd7ea1266f9f4d06e7f46da31ad0",
             "cachePolicy": "route"
         },
         {
             "path": "es/sectors/cultura/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4720,
-            "sha256": "7d0592f56b352f31aaeafa1869a4e01623117a543e4b9adc84630c37c8cfb22b",
+            "sha256": "43d9f12cdcbf4b47f9438910ec3ac9128026590c6e4be4831a02887acd7ab34d",
             "cachePolicy": "route"
         },
         {
             "path": "es/sectors/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4684,
-            "sha256": "25c1319055ea1ed5ed31ecd27796ae0a706acc774b03a4720d74d8cda074319a",
+            "sha256": "60d3b07654edfad883337891c8195a4bbbfb71d6da63abb95cca2c10ece8116b",
             "cachePolicy": "route"
         },
         {
             "path": "es/sectors/vivienda/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 4349,
-            "sha256": "751265f1011271b04bac80d48b14d457df14279dea0271b2f3f5f82d4c193845",
+            "sha256": "c587e72573b339f5683c6ac3c0b10424bacb4b0f0cdaa0727f25f0237f5a12b6",
             "cachePolicy": "route"
         },
         {
             "path": "es/settings/index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 3384,
-            "sha256": "2d42b0a979986dd81ee40b03abd15e74c5fb379ae2329f9d945ee3f6fc97ef28",
+            "sha256": "e0eb54059008360b734149b3e41e21e9b3f10c13b27173f99481e5b3d42d8fb6",
             "cachePolicy": "route"
         },
         {
@@ -509,7 +509,7 @@
             "path": "index.html",
             "mime": "text/html; charset=utf-8",
             "byteSize": 7901,
-            "sha256": "9601aedff10b52d31df17adde3a864739f30a3f89b56c5da48c2cd0c3677ce62",
+            "sha256": "0484ac684bb51b491fceacafc4320976ef94c3e92db3b28d08e6e5a94931720e",
             "cachePolicy": "route"
         },
         {

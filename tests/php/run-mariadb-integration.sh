@@ -47,6 +47,7 @@ CREATE DATABASE portable_install CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_c
 CREATE DATABASE portable_journey CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE portable_workflow CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE portable_history CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE portable_terms CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE portable_editor_exact CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE portable_publication CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE portable_holding CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -75,6 +76,7 @@ CREATE DATABASE portable_capacity_preview CHARACTER SET utf8mb4 COLLATE utf8mb4_
 CREATE USER 'portable'@'localhost' IDENTIFIED BY 'integration-secret';
 GRANT ALL PRIVILEGES ON portable_cms.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_history.* TO 'portable'@'localhost';
+GRANT ALL PRIVILEGES ON portable_terms.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_editor_exact.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_identity.* TO 'portable'@'localhost';
 GRANT ALL PRIVILEGES ON portable_website_media.* TO 'portable'@'localhost';
@@ -208,6 +210,8 @@ if [ "${CMS_TEST_RECORD_KEEPING_ONLY:-0}" = 1 ]; then
     php tests/php/record-slugs-integration.php
   CMS_TEST_WORKFLOW_DSN="mysql:unix_socket=$socket;dbname=portable_workflow;charset=utf8mb4" \
     php tests/php/record-workflow-integration.php
+  CMS_TEST_TERMS_DSN="mysql:unix_socket=$socket;dbname=portable_terms;charset=utf8mb4" \
+    php tests/php/taxonomy-terms-integration.php
   exit 0
 fi
 
@@ -284,6 +288,9 @@ CMS_TEST_JOURNEY_DSN="mysql:unix_socket=$socket;dbname=portable_journey;charset=
 
 CMS_TEST_WORKFLOW_DSN="mysql:unix_socket=$socket;dbname=portable_workflow;charset=utf8mb4" \
   php tests/php/record-workflow-integration.php
+
+CMS_TEST_TERMS_DSN="mysql:unix_socket=$socket;dbname=portable_terms;charset=utf8mb4" \
+  php tests/php/taxonomy-terms-integration.php
 
 CMS_TEST_HISTORY_DSN="mysql:unix_socket=$socket;dbname=portable_history;charset=utf8mb4" \
   php tests/php/record-history-integration.php

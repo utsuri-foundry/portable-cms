@@ -6,6 +6,7 @@ namespace Utsuri\PortableCms\Conventional\Content;
 
 use Utsuri\PortableCms\Conventional\Http\Request;
 use Utsuri\PortableCms\Conventional\Http\Response;
+use Utsuri\PortableCms\Conventional\I18n\Message;
 use Utsuri\PortableCms\Conventional\Identity\RandomSource;
 use Utsuri\PortableCms\Conventional\Identity\SessionContext;
 use Utsuri\PortableCms\Conventional\Media\MediaLibrary;
@@ -53,6 +54,9 @@ final class EditorialRecordHttp
         }
         if ($request->method === 'GET' && $request->queryValue('_keep_context') === '1') {
             return Response::json(['csrf' => $session->csrfToken]);
+        }
+        if ($request->method === 'GET' && $type->kind === 'taxonomy' && ($route['kind'] === 'list' && $request->queryValue('_matches') === '1' || $saved !== null && $request->queryValue('_rename_note') === '1')) {
+            return $this->termJson($request, $type, $saved);
         }
         if ($route['kind'] === 'live') {
             return $this->live($request, $type, $saved, $session, $correlationId);
@@ -214,7 +218,7 @@ final class EditorialRecordHttp
                         $undo = json_encode($previous->compact(), JSON_THROW_ON_ERROR);
                     }
                 } catch (\JsonException) {
-                    $errors[$field->id] = new \Utsuri\PortableCms\Conventional\I18n\Message('validation.layout.undo_invalid');
+                    $errors[$field->id] = new Message('validation.layout.undo_invalid');
                 } catch (\InvalidArgumentException $error) {
                     $errors[$field->id] = \Utsuri\PortableCms\Conventional\I18n\Message::fromFailure($error);
                 }
@@ -277,7 +281,7 @@ final class EditorialRecordHttp
                 }
                 // Without a file nothing is kept, and the field says what to choose.
                 $outcome = $saved === null && str_starts_with($action, 'upload-media:')
-                    ? ['values' => $values, 'errors' => [explode(':', $action, 2)[1] => new \Utsuri\PortableCms\Conventional\I18n\Message('upload.error.select_up_to_eight_valid_images_from')], 'notice' => null, 'descriptions' => []]
+                    ? ['values' => $values, 'errors' => [explode(':', $action, 2)[1] => new Message('upload.error.select_up_to_eight_valid_images_from')], 'notice' => null, 'descriptions' => []]
                     : (new EditorialMediaFields($this->profile, $this->media, $this->uploads, $this->random))->apply($request, $type, $saved, $editingConflict && str_starts_with($action, 'upload-media:') ? 0 : (int) $revision, $session->userId, $values, $action);
                 $values = $outcome['values'];
                 $errors = $outcome['errors'];
@@ -295,20 +299,19 @@ final class EditorialRecordHttp
                 if ($field === null || $field->type !== 'taxonomy_references') {
                     throw new \InvalidArgumentException('The term target is invalid.');
                 }
-                $label = [];
-                foreach ($this->profile->locales as $locale) {
-                    $label[$locale] = $request->formValue('_term_' . $fieldId . '__' . $locale);
+                [$values, $error, $notice] = $this->createTerm($request, $type, $field, $fieldId, $values, $session);
+                if ($error !== null) {
+                    $errors[$fieldId] = $error;
                 }
-                $selected = $request->formValues($fieldId);
-                if (count($selected) >= (int) $field->maximumItems) {
-                    $errors[$fieldId] = new \Utsuri\PortableCms\Conventional\I18n\Message('validation.term.limit');
-                } else {
-                    $term = $this->content->create((string) $field->targetType, ['label' => $label], $session->userId);
-                    if ($term instanceof ValidationFailure) {
-                        $errors[$fieldId] = new \Utsuri\PortableCms\Conventional\I18n\Message('validation.term.label');
-                    } else {
-                        $values = EditorialControls::apply(new Request('POST', $request->path, form: ['_editor_action' => 'select:' . $fieldId . ':' . $term->id]), $type, $this->profile, $values, $this->random);
+                if ($notice !== null) {
+                    // The box is empty again for the next term, and the field says what happened.
+                    $cleared = $request->form;
+                    foreach (array_keys($cleared) as $name) {
+                        if ($name === '_query_' . $fieldId || str_starts_with($name, '_term_' . $fieldId . '__')) {
+                            $cleared[$name] = '';
+                        }
                     }
+                    $controls = (new ReferenceControls($this->content, $this->profile, new Request($request->method, $request->path, $request->headers, $cleared), $this->media, $this->chrome?->translator()))->withNotice($fieldId, $notice);
                 }
             } elseif ($action !== '' && !str_starts_with($action, 'search:') && !str_starts_with($action, 'page:')) {
                 $values = EditorialControls::apply($request, $type, $this->profile, $values, $this->random);
@@ -525,6 +528,67 @@ final class EditorialRecordHttp
         }
         $plan = $this->content->workflow()->deletionPlan($type->id, $record->id, $session);
         return new Response($status, \Utsuri\PortableCms\Conventional\View\RecordDeletionPage::render($this->profile, $type, $record, $plan, $this->content, $this->media, $session->csrfToken, $this->chrome, $conflict));
+    }
+
+    /**
+     * What a taxonomy field shows while typing (`?_matches=1&q=`), or what a term's page says about a
+     * label being typed (`?_rename_note=1&label__<language>=`). Both read only.
+     */
+    private function termJson(Request $request, RecordTypeDefinition $type, ?RecordSnapshot $saved): Response
+    {
+        $t = $this->chrome?->translator() ?? \Utsuri\PortableCms\Conventional\I18n\Translator::english();
+        if ($saved === null) {
+            return Response::json(\Utsuri\PortableCms\Conventional\View\TaxonomyPicker::json($this->content->terms()->matches($type, $request->queryValue('q'), 1), $type, $this->profile, $t));
+        }
+        $label = [];
+        foreach ($this->profile->locales as $locale) {
+            $label[$locale] = TaxonomyTerms::clean(mb_substr($request->queryValue('label__' . $locale), 0, 100));
+        }
+        $note = $this->content->terms()->renameNote($type, $saved, [...$saved->body, 'label' => $label]);
+        return Response::json(['lines' => \Utsuri\PortableCms\Conventional\View\TaxonomyTermNote::lines($note, $type, $this->profile, $t)]);
+    }
+
+    /**
+     * Creating a term from a record's field: its label in each language, or the typed text where the
+     * website has one language. A label that names an existing term, or would give it the same page,
+     * adds that term instead; nothing existing is changed.
+     *
+     * @param array<string, mixed> $values
+     * @return array{0: array<string, mixed>, 1: ?Message, 2: ?Message}
+     */
+    private function createTerm(Request $request, RecordTypeDefinition $type, FieldDefinition $field, string $fieldId, array $values, SessionContext $session): array
+    {
+        $target = $this->profile->type((string) $field->targetType) ?? throw new \InvalidArgumentException('The term target is invalid.');
+        $singular = ($this->chrome?->translator() ?? \Utsuri\PortableCms\Conventional\I18n\Translator::english())->inlineLabel($target->singularLabel);
+        $labels = [];
+        foreach ($this->profile->locales as $locale) {
+            $labels[$locale] = TaxonomyTerms::clean(mb_substr($request->formValue('_term_' . $fieldId . '__' . $locale), 0, 100));
+        }
+        // Text typed in the box may be in any language: it is compared with every label of a term.
+        $typed = array_filter($labels) === [];
+        if ($typed) {
+            $labels[$this->profile->defaultLocale] = TaxonomyTerms::clean(mb_substr($request->formValue('_query_' . $fieldId), 0, 100));
+        }
+        $selected = $request->formValues($fieldId);
+        $select = fn(string $id): array => EditorialControls::apply(new Request('POST', $request->path, form: ['_editor_action' => 'select:' . $fieldId . ':' . $id]), $type, $this->profile, $values, $this->random);
+        $existing = $this->content->terms()->duplicate($target, array_filter($labels, static fn(string $label): bool => $label !== ''), anyLanguage: $typed);
+        if ($existing !== null) {
+            $name = RecordLabels::label($existing, $this->profile);
+            return match (true) {
+                in_array($existing->id, $selected, true) => [$values, null, new Message('picker.term.already', ['label' => $name])],
+                $existing->workflowState === 'archived' || ($existing->body['deprecated'] ?? false) === true => [$values, new Message('picker.term.unavailable', ['label' => $name]), null],
+                count($selected) >= (int) $field->maximumItems => [$values, new Message('validation.term.limit'), null],
+                default => [$select($existing->id), null, new Message('picker.term.reused', ['singular' => $singular, 'label' => $name])],
+            };
+        }
+        if (count($selected) >= (int) $field->maximumItems) {
+            return [$values, new Message('validation.term.limit'), null];
+        }
+        $term = $this->content->create($target->id, ['label' => $labels], $session->userId);
+        if ($term instanceof ValidationFailure) {
+            return [$values, new Message('validation.term.label'), null];
+        }
+        return [$select($term->id), null, new Message('picker.term.created', ['singular' => $singular, 'label' => RecordLabels::label($term, $this->profile)])];
     }
 
     private function listing(Request $request, RecordTypeDefinition $type, SessionContext $session): Response

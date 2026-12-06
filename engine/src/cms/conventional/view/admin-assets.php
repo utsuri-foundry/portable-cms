@@ -59,6 +59,7 @@ final class AdminAssets
         'rich-text-selection.js' => 'text/javascript; charset=utf-8',
         'rich-text-surface.js' => 'text/javascript; charset=utf-8',
         'slug-fields.js' => 'text/javascript; charset=utf-8',
+        'taxonomy-picker.js' => 'text/javascript; charset=utf-8',
         'video-previews.css' => 'text/css; charset=utf-8',
         'video-previews.js' => 'text/javascript; charset=utf-8',
         'vimeo-player.js' => 'text/javascript; charset=utf-8',

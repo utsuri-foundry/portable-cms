@@ -34,7 +34,14 @@ current edits; archived records are always excluded.
 record's newer saved edits. Both require the existing status-change permission,
 the current revision, and publish validation for required public-language fields,
 published references and ready media. They append a content-preserving
-concurrency revision and select it as the published version. Editors without
+concurrency revision and select it as the published version. A taxonomy namespace
+whose profile sets `"workflow": "with_referrer"` lets a record bring its new
+terms along: drafts never marked as ready before become ready in the same
+transaction, by the same person and permission, each audited, and published-only
+exact previews and releases then take them with the record, not before. A ready
+term with unpublished changes, such as a pending rename, never blocks a record:
+releases use its ready version until the change is marked as ready on the
+term's own page ([profile fields](profile-fields.md#taxonomy-terms-made-in-a-record)). Editors without
 that permission can keep editing and see the pending status.
 
 **Discard changes** requires a separate confirmation and current revision. It

@@ -7,7 +7,7 @@
   "profile": {
     "id": "reference-studio",
     "version": "1.1.1",
-    "packageSha256": "b2aa36967c69deacd3e82967b9cce1a89d65dc5f772d2b32d07fe17568665df7",
+    "packageSha256": "63c43a07f3863483b941f6ec1dd2daa08f21dd7aa77ed1c8b29880b2d7ecaf3c",
     "defaultLocale": "ca",
     "locales": ["ca", "es", "en"]
   },

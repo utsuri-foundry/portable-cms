@@ -173,7 +173,7 @@ final readonly class ProfileManifestChanges
                     continue;
                 }
                 $location = $entry . '/' . $key;
-                $presentation = $fields ? ['label', 'hint', 'editorialSection'] : ['label', 'singularLabel', 'renderer', 'routePrefix', 'routePath'];
+                $presentation = $fields ? ['label', 'hint', 'editorialSection'] : ['label', 'singularLabel', 'renderer', 'routePrefix', 'routePath', 'workflow'];
                 if (in_array($key, $presentation, true)) {
                     $neutral[] = $location;
                 } elseif (!$fields && $key === 'fields') {

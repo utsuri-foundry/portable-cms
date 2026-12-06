@@ -292,7 +292,7 @@ final class EditorialControls
                             continue;
                         }
                         $control = self::childDefinition($child, $controlId, $locale !== '');
-                        $single = new RecordTypeDefinition($type->id, $type->label, $type->singularLabel, [$control], $type->kind, $type->archetype, $type->renderer, $type->route);
+                        $single = new RecordTypeDefinition($type->id, $type->label, $type->singularLabel, [$control], $type->kind, $type->archetype, $type->renderer, $type->route, $type->workflow);
                         $updated = self::apply($request, $single, $profile, [$controlId => $item[$child->id] ?? null], $random);
                         $item[$child->id] = $child->type === 'media_references' ? self::structured($updated[$controlId]) : $updated[$controlId];
                         $items[$position] = $item;

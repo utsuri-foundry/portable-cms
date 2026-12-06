@@ -929,7 +929,8 @@
         "singularLabel": { "$ref": "#/$defs/label" },
         "archetype": { "const": "taxonomy_term" },
         "renderer": { "$ref": "#/$defs/canonicalId" },
-        "fields": { "$ref": "#/$defs/fields" }
+        "fields": { "$ref": "#/$defs/fields" },
+        "workflow": { "enum": ["separate", "with_referrer"] }
       }
     },
     "fields": {

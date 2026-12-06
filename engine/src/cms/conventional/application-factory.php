@@ -119,6 +119,11 @@ final class ApplicationFactory
                 $design,
                 static fn(): array => $siteLanguages->load()->public(),
                 static fn(): Content\WebsiteIdentity => self::websitePublication($profile, $pdo)->load()->identity(),
+                // The profile's site builder says where a term's page is, when its terms have pages.
+                $package === null ? null : static function () use ($package): ?Content\TaxonomyTermAddresses {
+                    $builder = $package->siteBuilder();
+                    return $builder instanceof Content\TaxonomyTermAddresses ? $builder : null;
+                },
             ),
             $profile,
             new MediaUploadService(

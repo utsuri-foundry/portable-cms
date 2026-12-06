@@ -203,6 +203,12 @@
     ],
     "env": {}
   },
+  "taxonomy-terms": {
+    "files": [
+      "taxonomy-terms-journey.mjs"
+    ],
+    "env": {}
+  },
   "interface-language": {
     "files": [
       "interface-language-journey.mjs"

@@ -221,8 +221,47 @@ final class ContentTestMediaJobs implements MediaJobRepository
     }
 }
 
-final class MemoryRecordRepository implements RecordRepository, \Utsuri\PortableCms\Conventional\Content\RecordBrowser, \Utsuri\PortableCms\Conventional\Content\PublishedRecordRepository, \Utsuri\PortableCms\Conventional\Content\RecordSlugLookup, \Utsuri\PortableCms\Conventional\Content\RecordDuplicationRepository, \Utsuri\PortableCms\Conventional\Content\RecordDeletionRepository
+final class MemoryRecordRepository implements RecordRepository, \Utsuri\PortableCms\Conventional\Content\RecordBrowser, \Utsuri\PortableCms\Conventional\Content\PublishedRecordRepository, \Utsuri\PortableCms\Conventional\Content\RecordSlugLookup, \Utsuri\PortableCms\Conventional\Content\RecordDuplicationRepository, \Utsuri\PortableCms\Conventional\Content\RecordDeletionRepository, \Utsuri\PortableCms\Conventional\Content\TaxonomyTermDirectory, \Utsuri\PortableCms\Conventional\Content\RecordReadyTogether
 {
+    /** @var array<string, true> Records marked as ready at least once, as an audit trail would say. */
+    public array $readyOnce = [];
+
+    public function terms(string $typeId, int $limit): array
+    {
+        $terms = array_values(array_filter($this->records, static fn(RecordSnapshot $record): bool => $record->typeId === $typeId));
+        usort($terms, static fn(RecordSnapshot $a, RecordSnapshot $b): int => $a->id <=> $b->id);
+        return array_slice($terms, 0, $limit + 1);
+    }
+
+    public function termUsage(string $typeId): array
+    {
+        $usage = [];
+        foreach ($this->relationships as $recordId => $relationships) {
+            foreach (array_unique(array_map(static fn($relationship): string => $relationship->targetRecordId, $relationships)) as $target) {
+                if (($this->records[$target] ?? null)?->typeId === $typeId) {
+                    $usage[$target] = ($usage[$target] ?? 0) + 1;
+                }
+            }
+        }
+        return $usage;
+    }
+
+    public function atomically(\Closure $work): mixed
+    {
+        $saved = [$this->records, $this->publishedRecords, $this->relationships, $this->readyOnce];
+        try {
+            return $work();
+        } catch (\Throwable $error) {
+            [$this->records, $this->publishedRecords, $this->relationships, $this->readyOnce] = $saved;
+            throw $error;
+        }
+    }
+
+    public function everReady(string $recordId): bool
+    {
+        return isset($this->readyOnce[$recordId]);
+    }
+
     /** What the next deletion plan reports; deleting follows it. */
     public ?\Utsuri\PortableCms\Conventional\Content\RecordDeletionPlan $deletionPlan = null;
     /** @var array<string, RecordSnapshot> */
@@ -304,6 +343,7 @@ final class MemoryRecordRepository implements RecordRepository, \Utsuri\Portable
         }
         $result = new RecordSnapshot($record->id, $record->typeId, $state, $revisionId, $record->revisionNumber + 1, $record->body, $now);
         if ($state === 'published') {
+            $this->readyOnce[$record->id] = true;
             $this->publishedRecords[$record->id] = $result;
         } else {
             unset($this->publishedRecords[$record->id]);
@@ -638,7 +678,7 @@ $tests['localized taxonomy terms and typed relationships use the generic form an
     );
     assertTrueValue(
         preg_match('/<fieldset[^>]*class="admin-field admin-picker admin-picker--records admin-picker--rows" id="field-featuredEntry"/', $edit->body) === 1
-        && preg_match('/<fieldset[^>]*class="admin-field admin-picker" id="field-topics"/', $edit->body) === 1,
+        && preg_match('/<fieldset[^>]*class="admin-field admin-picker admin-picker--terms" id="field-topics"/', $edit->body) === 1,
         'record references are ordered rows while taxonomy terms stay chips',
     );
 };

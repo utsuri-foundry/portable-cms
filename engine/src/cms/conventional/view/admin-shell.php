@@ -103,7 +103,7 @@ final class AdminShell
             . '<div class="admin-page admin-page--' . Html::attribute($measure) . '">'
             . $body->value . '</div></main></div>'
             . '<script type="module" data-admin-enhancement="shell" src="' . Html::url(AdminAssets::url('admin-shell.js')) . '"></script>';
-        // Record editors also style their group fields; a stylesheet in the body would pause parsing before the form.
+        // Record editors also style their group and taxonomy fields; a stylesheet in the body would pause parsing before the form.
         return self::document($title, 'admin-application', $content, $t->locale(), $measure === 'editor' ? AdminAssets::url('groups.css') : null);
     }
 

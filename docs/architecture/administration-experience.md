@@ -424,8 +424,13 @@ must pass the same allowlist as the server. Without JavaScript the ordered
 native block rows remain the complete editing path. Localized groups follow the
 record language. Media and record references render as ordered rows, a record
 row carrying the picture its type shares when the record has one; taxonomy
-terms render as removable chips. Each has one add action whose search opens on
-demand, and taxonomy term creation lives in the same panel. Booleans are native checkbox
+terms render as removable chips. Media and record references have one add
+action whose search opens on demand. A taxonomy field has one visible box that
+finds a term while typing (exact names first, with how many records use each),
+attaches a match at once, offers the existing term for a look-alike and creates
+a new one in the same place; a term's own page says, under its label, how many
+records a new label changes and what it does to the term's page address
+([taxonomy fields](../development/editorial-controls.md#taxonomy-fields)). Booleans are native checkbox
 switches. Lengths attach their unit to the value.
 
 The record shows a Layout summary card; Edit layout opens the workspace, which

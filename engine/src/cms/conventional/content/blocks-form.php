@@ -106,7 +106,7 @@ final class BlocksForm
     /** @param list<FieldDefinition> $fields */
     public static function type(RecordTypeDefinition $parent, array $fields): RecordTypeDefinition
     {
-        return new RecordTypeDefinition($parent->id, $parent->label, $parent->singularLabel, $fields, $parent->kind, $parent->archetype, $parent->renderer, $parent->route);
+        return new RecordTypeDefinition($parent->id, $parent->label, $parent->singularLabel, $fields, $parent->kind, $parent->archetype, $parent->renderer, $parent->route, $parent->workflow);
     }
 
     /** @param array<string, mixed> $values

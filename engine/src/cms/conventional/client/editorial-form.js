@@ -6,6 +6,7 @@ import { mountRecordAutosave } from "./record-autosave.js";
 import { mountRichTextEditor } from "./rich-text-editor.js";
 import { createRichPreviewEditors } from "./rich-text-preview.js";
 import { mountSlugFields } from "./slug-fields.js";
+import { mountTaxonomyPickers } from "./taxonomy-picker.js";
 
 /** Per-locale state shown on the record language switch and coverage card. */
 export function localeState(panels) {
@@ -49,14 +50,16 @@ function enhanceEditorialForm(form, window, own) {
 	].map((root) => own(mountCompositionEditor(root, autosave?.flush)));
 	const disposeRows = own(mountGroupRows(form, window));
 	const disposeSlugs = own(mountSlugFields(form));
+	const disposeTerms = own(mountTaxonomyPickers(form, window));
 	const livePane = document.querySelector("[data-live-preview]");
 	const disposeLive = livePane
 		? own(mountLivePreview(livePane, form, previewEditors, autosave?.flush))
 		: () => {};
-	// File transfers and controls owned by another form are not canonical record values.
+	// File transfers, controls owned by another form and a picker's search are not canonical record values.
 	const controls = [...form.querySelectorAll("input, textarea, select")].filter(
 		(control) =>
 			control.name &&
+			!/^_(?:query|term|page|type|replace)_/.test(control.name) &&
 			control.type !== "hidden" &&
 			control.type !== "file" &&
 			control.type !== "submit" &&
@@ -381,6 +384,7 @@ function enhanceEditorialForm(form, window, own) {
 		for (const dispose of compositionEditors) dispose();
 		disposeRows();
 		disposeSlugs();
+		disposeTerms();
 		disposeLive();
 		if (switcher) switcher.hidden = true;
 		delete form.dataset.recordLocale;

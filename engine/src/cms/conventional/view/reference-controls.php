@@ -44,7 +44,30 @@ final class ReferenceControls
      */
     public function forRecord(\Utsuri\PortableCms\Conventional\Content\RecordTypeDefinition $type, ?RecordSnapshot $record, array $opened = []): self
     {
-        return new self($this->content, $this->profile, $this->request, $this->media, $this->t, RecordReturn::path($type, $record), $opened);
+        $controls = new self($this->content, $this->profile, $this->request, $this->media, $this->t, RecordReturn::path($type, $record), $opened);
+        $controls->notices = $this->notices;
+        return $controls;
+    }
+
+    /** @var array<string, Message> What a field says after an action, such as reusing an existing term. */
+    private array $notices = [];
+
+    public function withNotice(string $fieldId, Message $notice): self
+    {
+        $controls = clone $this;
+        $controls->notices[$fieldId] = $notice;
+        return $controls;
+    }
+
+    /**
+     * On a taxonomy term's own page, under its label: how many records use it and what saving the
+     * label in `$values` does to its page.
+     *
+     * @param array<string, mixed> $values
+     */
+    public function termNote(\Utsuri\PortableCms\Conventional\Content\RecordTypeDefinition $type, RecordSnapshot $record, array $values): string
+    {
+        return TaxonomyTermNote::render($this->content->terms()->renameNote($type, $record, [...$record->body, 'label' => $values['label'] ?? ($record->body['label'] ?? null)]), $type, $record, $this->profile, $this->t);
     }
 
     public function translator(): Translator
@@ -82,6 +105,9 @@ final class ReferenceControls
         }
         if ($field->type === 'video_reference') {
             return VideoReferenceControl::field($field, $value, $error, $this->profile, $this->request, $this->media, $t, $tile, $this->from, $this->opened);
+        }
+        if ($field->type === 'taxonomy_references') {
+            return TaxonomyPicker::render($field, $value, $error, $this->notices[$field->id] ?? null, $this->content, $this->profile, $this->request, $t, $this->focusAttributes($field->id));
         }
         $selected = EditorialControls::selections($value, $field);
         $query = mb_substr($this->request->formValue('_query_' . $field->id), 0, 100);
@@ -195,7 +221,7 @@ final class ReferenceControls
             . '<div class="admin-picker__pagination"><span>' . $t->html('records.pages.current', ['page' => (string) $page]) . '</span>'
             . ($page > 1 ? self::button('page:' . $field->id . ':' . ($page - 1), $t->text('records.pages.previous')) : '')
             . ($results?->hasNext === true ? self::button('page:' . $field->id . ':' . ($page + 1), $t->text('records.pages.next')) : '') . '</div>'
-            . ($field->type === 'taxonomy_references' ? $this->inlineTerm($field) : '') . '</details>' . ($tile === '' ? '' : '</div>');
+            . '</details>' . ($tile === '' ? '' : '</div>');
         return $markup . '</fieldset>';
     }
 
@@ -319,20 +345,6 @@ final class ReferenceControls
     {
         $action = explode(':', $this->request->formValue('_editor_action'));
         return ' tabindex="-1"' . ($this->request->method === 'POST' && ($action[1] ?? '') === $fieldId ? ' autofocus' : '');
-    }
-
-    private function inlineTerm(FieldDefinition $field): string
-    {
-        $target = $this->profile->type((string) $field->targetType);
-        if ($target === null || $target->kind !== 'taxonomy') {
-            return '';
-        }
-        $markup = '<details><summary>' . $this->t->html('picker.term.create', ['singular' => $this->t->inlineLabel($target->singularLabel)]) . '</summary><p class="admin-help">' . $this->t->html('picker.term.help') . '</p>';
-        foreach ($this->profile->localeDefinitions as $locale) {
-            $name = '_term_' . $field->id . '__' . $locale->id;
-            $markup .= '<label for="' . Html::attribute($name) . '">' . Html::text($locale->label) . '</label><input type="text" id="' . Html::attribute($name) . '" name="' . Html::attribute($name) . '" maxlength="100" value="' . Html::attribute($this->request->formValue($name)) . '">';
-        }
-        return $markup . self::button('term:' . $field->id, $this->t->text('picker.term.submit')) . '</details>';
     }
 
     public static function button(string $action, string $label, ?string $accessibleLabel = null, string $class = ''): string

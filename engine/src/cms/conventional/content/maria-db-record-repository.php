@@ -7,7 +7,7 @@ namespace Utsuri\PortableCms\Conventional\Content;
 use PDO;
 use Throwable;
 
-final class MariaDbRecordRepository implements RecordRepository, RecordBrowser, RecordActivity, PublishedRecordRepository, RecordDeletionRepository, EditingRecordRepository, RecordSlugLookup, RecordDuplicationRepository
+final class MariaDbRecordRepository implements RecordRepository, RecordBrowser, RecordActivity, PublishedRecordRepository, RecordDeletionRepository, EditingRecordRepository, RecordSlugLookup, RecordDuplicationRepository, TaxonomyTermDirectory, RecordReadyTogether
 {
     /** Whether a record deleted since an older revision pointed at it stands in as an empty archived entry. */
     private bool $deletedTargets = false;
@@ -134,6 +134,61 @@ SQL);
         $statement->execute([...$parameters, 'query' => $pattern, ...(in_array($state, ['', 'published_changes'], true) ? [] : ['workflow_state' => $state])]);
         $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
         return new RecordPage(array_map($this->hydrate(...), array_slice($rows, 0, 20)), count($rows) > 20, $page, $query);
+    }
+
+    public function terms(string $typeId, int $limit): array
+    {
+        $limit = max(1, min(TaxonomyTerms::BOUND, $limit)) + 1;
+        $statement = $this->pdo->prepare(<<<SQL
+SELECT r.id, r.type_id, r.workflow_state, r.current_revision_id,
+       r.current_revision_number, rr.body_json, rr.site_sequence, r.updated_at, r.published_revision_id,
+       pv.revision_number AS published_revision_number, pv.created_at AS published_at
+FROM cms_records r JOIN cms_record_revisions rr ON rr.id = r.current_revision_id
+LEFT JOIN cms_record_revisions pv ON pv.id = r.published_revision_id AND pv.record_id = r.id
+WHERE r.type_id = :type_id
+ORDER BY r.id ASC LIMIT {$limit}
+SQL);
+        $statement->execute(['type_id' => $typeId]);
+        return array_map($this->hydrate(...), $statement->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    public function termUsage(string $typeId): array
+    {
+        $statement = $this->pdo->prepare('SELECT i.target_record_id, COUNT(DISTINCT i.record_id) AS total FROM cms_record_relationship_index i JOIN cms_records t ON t.id = i.target_record_id'
+            . ' WHERE t.type_id = :type_id GROUP BY i.target_record_id');
+        $statement->execute(['type_id' => $typeId]);
+        $usage = [];
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $usage[(string) $row['target_record_id']] = (int) $row['total'];
+        }
+        return $usage;
+    }
+
+    public function atomically(\Closure $work): mixed
+    {
+        // Owns its transaction: beginning inside another one fails before anything is written.
+        $this->pdo->beginTransaction();
+        try {
+            $result = $work();
+            $this->pdo->commit();
+            return $result;
+        } catch (Throwable $error) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    public function everReady(string $recordId): bool
+    {
+        if (preg_match('/\A[a-f0-9]{32}\z/', $recordId) !== 1) {
+            return false;
+        }
+        // Every revision, status and discard event names the published revision it left; a string there means it was ready.
+        $statement = $this->pdo->prepare("SELECT 1 FROM cms_audit_events WHERE metadata_json LIKE :pattern AND JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '\$.recordId')) = :id AND JSON_TYPE(JSON_EXTRACT(metadata_json, '\$.publishedRevisionId')) = 'STRING' LIMIT 1");
+        $statement->execute(['pattern' => '%' . $recordId . '%', 'id' => $recordId]);
+        return $statement->fetchColumn() !== false;
     }
 
     public function stateCounts(string $typeId): array

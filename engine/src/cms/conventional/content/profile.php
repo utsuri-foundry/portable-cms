@@ -291,6 +291,8 @@ final readonly class RecordTypeDefinition
         public string $archetype,
         public string $renderer,
         public ?string $route = null,
+        /** How a taxonomy term reaches the Ready state: on its own (`separate`), or also with a record that refers to it (`with_referrer`). */
+        public string $workflow = 'separate',
     ) {
         if (
             !ProfileManifest::canonicalId($id)
@@ -326,6 +328,9 @@ final readonly class RecordTypeDefinition
         }
         if ($kind === 'taxonomy' && $route !== null) {
             throw new \InvalidArgumentException('Taxonomy cannot declare a public route');
+        }
+        if (!in_array($workflow, ['separate', 'with_referrer'], true) || ($kind !== 'taxonomy' && $workflow !== 'separate')) {
+            throw new \InvalidArgumentException('Taxonomy workflow is invalid');
         }
         $ids = [];
         foreach ($fields as $field) {
@@ -448,7 +453,7 @@ final readonly class PrivacyDeclaration
 
 final readonly class ProfileManifest
 {
-    public const ENGINE_VERSION = '0.18.1';
+    public const ENGINE_VERSION = '0.19.0';
 
     /** @var array<string, RecordTypeDefinition> */
     private array $typesById;
@@ -798,6 +803,7 @@ final readonly class ProfileManifest
                     self::stringValue($value, 'archetype'),
                     self::stringValue($value, 'renderer'),
                     $route,
+                    $kind === 'taxonomy' && array_key_exists('workflow', $value) ? (is_string($value['workflow']) ? $value['workflow'] : '') : 'separate',
                 );
             }
         }

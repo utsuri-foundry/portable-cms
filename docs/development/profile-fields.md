@@ -191,6 +191,39 @@ it under `items` with the group path (`"project.credits"`). Both settings are
 administration presentation: content, compiler input and routes are unchanged,
 and a release that only adds or changes them upgrades without `upgrade.json`.
 
+## Taxonomy terms made in a record
+
+A record's taxonomy field finds, reuses and creates terms from one box (see
+[editorial controls](editorial-controls.md#taxonomy-fields)). By default a new
+term is a draft that is marked as ready on its own page before a record that
+uses it can be. For simple vocabularies such as tags, a taxonomy namespace may
+opt in to becoming ready with the record:
+
+```json
+{
+  "id": "tag",
+  "label": "Tags",
+  "singularLabel": "Tag",
+  "archetype": "taxonomy_term",
+  "renderer": "tag",
+  "workflow": "with_referrer",
+  "fields": [ ... ]
+}
+```
+
+`workflow` is `"separate"` (the default, today's behaviour) or
+`"with_referrer"`. With `with_referrer`, **Mark as ready** and **Mark changes as
+ready** on a record also mark as ready every term of that namespace it refers to
+that is new: a draft never marked as ready before, whose own fields would pass
+Mark as ready. They are marked in the same transaction, by the same person,
+under the same permission, and each is audited. An archived term, one that was
+ready before and went back to draft, or one with invalid labels keeps the
+record waiting as before. A ready term with unpublished changes (a pending
+rename) never blocks the record: releases use its ready version, and the
+change waits until it is marked as ready on the term's own page. The option
+changes no stored content, so adding or removing it upgrades without
+`upgrade.json`; profiles using it require engine 0.19.0.
+
 ## Typed page blocks
 
 A `blocks` field is an ordered list of bounded shapes defined by reviewed profile
