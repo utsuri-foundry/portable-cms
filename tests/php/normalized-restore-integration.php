@@ -173,7 +173,10 @@ try {
     $videoIds = [];
     foreach (['mp4', 'webm'] as $extension) {
         $videoBytes = (string) file_get_contents($root . '/tests/fixtures/video/prepared.' . $extension);
-        $upload = $uploads->create('project', $recordId, 1, 'Prepared film.' . $extension, 'video/' . $extension, strlen($videoBytes), 'restore-video-' . $extension, $sourceActor);
+        // The WebM belongs to the website from its upload; the MP4 to the project, until it is kept for the website.
+        $upload = $extension === 'webm'
+            ? $uploads->createWebsite('Prepared film.' . $extension, 'video/' . $extension, strlen($videoBytes), 'restore-video-' . $extension, $sourceActor)
+            : $uploads->create('project', $recordId, 1, 'Prepared film.' . $extension, 'video/' . $extension, strlen($videoBytes), 'restore-video-' . $extension, $sourceActor);
         $stream = \Utsuri\PortableCms\Conventional\Http\RequestBody::fromString($videoBytes)->open();
         try {
             $uploads->uploadPart($upload->id, 1, strlen($videoBytes), $stream, $sourceActor);
@@ -190,6 +193,8 @@ try {
     $focalAsset = $library->find($focalId);
     assertSameValue(true, $library->rename($focalId, $focalAsset->metadataRevision, $focalAsset->name, $sourceActor, focalPoint: new \Utsuri\PortableCms\Conventional\Media\FocalPoint(85, 20)), 'source focal metadata is authored');
     assertSameValue(true, $library->keepForWebsite($focalId, $library->find($focalId)->metadataRevision, $sourceActor), 'a content image can be retained for the website without changing its uses');
+    assertSameValue(true, $library->keepForWebsite($videoIds['mp4'], $library->find($videoIds['mp4'])->metadataRevision, $sourceActor), 'a prepared video can be retained for the website as an image is');
+    assertSameValue([null, null], [$library->find($videoIds['mp4'])?->ownerRecordId, $library->find($videoIds['webm'])?->ownerRecordId], 'both videos belong to the website');
     $videoContent = new ContentService(new MariaDbRecordRepository($source), $package->manifest, $clock, $random, $library);
     $project = $videoContent->find('project', $recordId);
     $videoInput = $project->body;
@@ -489,6 +494,10 @@ try {
     $pair = $restoredLogos->resolve($restoredIdentity);
     assertSameValue(null, (new \Utsuri\PortableCms\Conventional\Media\MariaDbMediaLibrary($destination))->find($iconId)?->ownerRecordId, 'website-owned icon and branding survive real byte-package restore without an owner');
     assertSameValue(null, (new \Utsuri\PortableCms\Conventional\Media\MariaDbMediaLibrary($destination))->find($focalId)?->ownerRecordId, 'restored content references still select the website-owned image');
+    foreach ($videoIds as $extension => $videoId) {
+        $restoredVideo = (new \Utsuri\PortableCms\Conventional\Media\MariaDbMediaLibrary($destination))->find($videoId);
+        assertSameValue([null, 'ready', 'prepared-video'], [$restoredVideo?->ownerRecordId, $restoredVideo?->status, $restoredVideo?->thumbnail?->variant], 'the website-owned ' . $extension . ' video is restored with its prepared bytes');
+    }
     assertTrueValue($pair !== null && !$pair->icon, 'restored selection resolves through destination media');
     assertSameValue(200, $restoredLogos->serve($restoredIdentity, $pair->light->sha256)->status, 'restored prepared logo bytes are verified and served from destination storage');
     $restoredPage = $destinationPreview->artifact($destinationPreviewId, 'en/index.html')->contents;

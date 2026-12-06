@@ -75,3 +75,20 @@
 	font-size: var(--admin-text-xs, 0.75rem);
 	font-weight: 400;
 }
+/* A library video's length sits on its frame, as a player would show it. */
+.admin-media-card__picture {
+	position: relative;
+	display: grid;
+}
+.admin-media-card__duration {
+	position: absolute;
+	right: var(--admin-space-1, 0.25rem);
+	bottom: var(--admin-space-1, 0.25rem);
+	padding: 0 var(--admin-space-1, 0.25rem);
+	border-radius: var(--admin-radius-small, 0.25rem);
+	background: rgb(0 0 0 / 0.72);
+	color: #fff;
+	font-size: var(--admin-text-xs, 0.75rem);
+	font-variant-numeric: tabular-nums;
+	line-height: 1.5;
+}

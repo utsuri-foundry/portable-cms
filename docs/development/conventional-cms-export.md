@@ -20,13 +20,15 @@ The structural contract is [`portable-cms-export-v1.schema.json`](../../schemas/
 - every record names a revision in the same export as its current revision;
 - revision IDs and each record's revision numbers are unique;
 - relationships resolve source and target records and identify the retained current or published source revision;
-- every nonnull media owner resolves a record; an explicit null owner means a website-owned raster image;
+- every nonnull media owner resolves a record; an explicit null owner means a website-owned raster image or prepared MP4/WebM video;
 - derivative variants are unique per media record; and
 - collections, nested JSON, and the final encoded document are bounded.
 
 The required `ownerRecordId` field accepts null for website-owned JPEG, PNG and
-WebP images in v1 and v2 exports and frozen snapshots. Omitting the field remains
-invalid. Existing string owners retain exactly their previous meaning; restore
+WebP images and, since engine 0.20.0, MP4 and WebM videos in v1 and v2 exports
+and frozen snapshots. The JSON schemas are unchanged; the PHP graph rule widened,
+so an export holding a website-owned video needs engine 0.20.0 or later to
+restore. Omitting the field remains invalid. Existing string owners retain exactly their previous meaning; restore
 does not promote old images automatically. Media references, checksum inventories
 and Website settings keep the same IDs. Imports into existing installations
 transfer website originals through the ordinary upload/processing pipeline

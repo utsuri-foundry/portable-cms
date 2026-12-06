@@ -68,7 +68,8 @@ final readonly class FrozenMedia
         public ?int $durationMilliseconds = null,
         public ?bool $hasAudio = null,
     ) {
-        if (($ownerRecordId === null && !str_starts_with($mime, 'image/')) || !array_is_list($widths) || count($widths) > 3 || ($widths !== [] && $mime !== 'image/webp')) {
+        // The website owns images and prepared videos.
+        if (($ownerRecordId === null && !str_starts_with($mime, 'image/') && !in_array($mime, ['video/mp4', 'video/webm'], true)) || !array_is_list($widths) || count($widths) > 3 || ($widths !== [] && $mime !== 'image/webp')) {
             throw new \InvalidArgumentException('Frozen image widths are invalid');
         }
         if (($durationMilliseconds === null) !== ($hasAudio === null)

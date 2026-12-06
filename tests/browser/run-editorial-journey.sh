@@ -359,3 +359,7 @@ if ! node tests/browser/media-deletion-journey.mjs; then
   cat "$state/server.log" "$state/browser.log" >&2
   exit 1
 fi
+if ! node tests/browser/website-video-journey.mjs; then
+  cat "$state/server.log" "$state/browser.log" >&2
+  exit 1
+fi

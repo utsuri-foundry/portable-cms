@@ -149,7 +149,7 @@ final class MariaDbMediaLibrary implements MediaLibraryRepository, MediaDeletion
         try {
             $update = $this->pdo->prepare('UPDATE cms_media SET original_name = :name, text_json = COALESCE(:text, text_json), focal_x = COALESCE(:focal_x, focal_x), focal_y = COALESCE(:focal_y, focal_y), metadata_revision = metadata_revision + 1, updated_at = :time'
                 . ($keepForWebsite ? ', owner_record_id = NULL' : '') . ' WHERE id = :id AND metadata_revision = :revision'
-                . ($keepForWebsite ? " AND owner_record_id IS NOT NULL AND status = 'ready' AND declared_type IN ('image/jpeg', 'image/png', 'image/webp')" : ''));
+                . ($keepForWebsite ? " AND owner_record_id IS NOT NULL AND status = 'ready' AND declared_type IN ('image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm')" : ''));
             $update->execute(['name' => $name, 'focal_x' => $focalPoint?->x, 'focal_y' => $focalPoint?->y, 'text' => $text === null ? null : json_encode($text->document(), JSON_THROW_ON_ERROR), 'time' => $now->format('Y-m-d H:i:s.u'), 'id' => $id, 'revision' => $expectedRevision]);
             if ($update->rowCount() !== 1) {
                 $this->pdo->rollBack();

@@ -251,8 +251,8 @@ final class MediaLibrary
     public function keepForWebsite(string $id, int $revision, string $actorId): bool
     {
         $media = $this->find($id);
-        if ($media === null || $media->status !== 'ready' || !in_array($media->mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
-            throw new \Utsuri\PortableCms\Conventional\I18n\InvalidInput('website_media.image_required');
+        if ($media === null || $media->status !== 'ready' || !in_array($media->mime, MediaContract::uploadTypes(true), true)) {
+            throw new \Utsuri\PortableCms\Conventional\I18n\InvalidInput('website_media.prepared_required');
         }
         if ($media->ownerRecordId === null) {
             return $media->metadataRevision === $revision;

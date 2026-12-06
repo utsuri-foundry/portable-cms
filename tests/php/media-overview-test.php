@@ -87,7 +87,8 @@ $tests['media library filters by kind and missing description and its cards say 
         $cookies = authenticatedTestCookies($state['app']);
         $listing = $state['app']->handle(new Request('GET', '/media', cookies: $cookies, query: ['show' => 'images', 'q' => 'De']))->body;
         assertTrueValue(str_contains($listing, '<details class="admin-media-upload" id="media-upload"><summary class="admin-button admin-button--primary">Upload</summary>'), 'Upload is the primary action and opens in place');
-        assertTrueValue(str_contains($listing, 'Images up to 40 MB.') && str_contains($listing, '<option value="website">The website</option>') && str_contains($listing, 'id="media-owner"') && str_contains($listing, 'id="media-files"'), 'the rule is one line and the native controls keep their identities');
+        $rule = \Utsuri\PortableCms\Conventional\Media\MediaContract::profileVideoEnabled($profile) ? 'Images up to 40 MB, videos up to ' : 'Images up to 40 MB.';
+        assertTrueValue(str_contains($listing, $rule) && preg_match('#<option value="website" data-video-max-bytes="\d+">The website</option>#', $listing) === 1 && str_contains($listing, 'id="media-owner"') && str_contains($listing, 'id="media-files"'), 'the rule is one line and the native controls keep their identities');
         assertTrueValue(!str_contains($listing, 'JPEG') && !str_contains($listing, 'Keep images with'), 'formats and the storage model stay out of the editor\'s way');
         assertSameValue(3, substr_count($listing, 'admin-media-card"'), 'search and filter combine');
         assertTrueValue(str_contains($listing, 'aria-current="page" data-media-filter="images"') && str_contains($listing, 'href="/media?q=De"'), 'filters keep the search and All drops the filter');

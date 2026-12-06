@@ -9,14 +9,19 @@ const WAKE_MILLISECONDS = 120000;
 /** When this tab last uploaded, so the page that follows keeps asking until no media work remains. */
 const UPLOADED_KEY = "utsuri-portable-cms:media-uploaded";
 
-export function uploadFileMaximum(file, limits) {
-	const video =
-		file.type.startsWith("video/") || (!file.type && /\.(mp4|webm)$/i.test(file.name));
-	return Number(video ? limits.videoMaxBytes : limits.imageMaxBytes);
+function isVideo(file) {
+	return (
+		file.type.startsWith("video/") || (!file.type && /\.(mp4|webm)$/i.test(file.name))
+	);
 }
 
+export function uploadFileMaximum(file, limits) {
+	return Number(isVideo(file) ? limits.videoMaxBytes : limits.imageMaxBytes);
+}
+
+/** A file resumes with the same owner it started with: a record, or the website when none is named. */
 function storageKey(recordId, file) {
-	return `${STORAGE_PREFIX}${recordId}:${file.name}:${file.size}:${file.lastModified}`;
+	return `${STORAGE_PREFIX}${recordId || "website"}:${file.name}:${file.size}:${file.lastModified}`;
 }
 
 async function json(response, fallback) {
@@ -65,15 +70,18 @@ async function uploadFile(panel, file, onProgress) {
 	const commonHeaders = { "X-CSRF-Token": csrf };
 	const incomplete = messages(panel)("upload.incomplete");
 	const read = (response) => json(response, incomplete);
+	// The website's own upload names no record and expects no revision.
 	const created = await read(
 		await fetch(
-			`/api/records/${encodeURIComponent(recordType)}/${encodeURIComponent(recordId)}/media-uploads`,
+			recordId
+				? `/api/records/${encodeURIComponent(recordType)}/${encodeURIComponent(recordId)}/media-uploads`
+				: "/api/media-uploads",
 			{
 				method: "POST",
 				headers: { ...commonHeaders, "Content-Type": "application/json" },
 				body: JSON.stringify({
 					formatVersion: 1,
-					expectedRevision: revision,
+					...(recordId ? { expectedRevision: revision } : {}),
 					filename: file.name,
 					declaredType:
 						file.type ||
@@ -248,9 +256,64 @@ function uploadRows(panel, files) {
 	});
 }
 
+/**
+ * In the Mediateca each chosen file is a card at the top of the grid with its own progress, as a
+ * field shows rows; null where the page lists something else (a search, a filter, a later page).
+ */
+export function uploadCards(panel, files) {
+	const grid = panel.ownerDocument.querySelector("[data-media-upload-cards]");
+	if (!grid) return null;
+	const document = panel.ownerDocument;
+	for (const card of grid.querySelectorAll("[data-upload-card]")) card.remove();
+	const entries = files.map((file) => {
+		const card = document.createElement("li");
+		card.className = "admin-card admin-media-card";
+		card.dataset.mediaCard = "pending";
+		card.dataset.uploadCard = "";
+		card.dataset.mediaKind = isVideo(file) ? "video" : "image";
+		const link = document.createElement("a");
+		const thumbnail = document.createElement("span");
+		thumbnail.className = "admin-thumbnail admin-thumbnail--pending";
+		thumbnail.setAttribute("aria-hidden", "true");
+		thumbnail.textContent = "…";
+		const name = document.createElement("strong");
+		name.textContent = file.name;
+		link.append(thumbnail, name);
+		const progress = document.createElement("progress");
+		progress.className = "admin-progress";
+		progress.max = 1;
+		progress.value = 0;
+		progress.setAttribute("aria-label", file.name);
+		card.append(link, progress);
+		return { row: card, text: card, progress, thumbnail, link };
+	});
+	// Newest first, as the library lists them once the page is drawn again.
+	grid.prepend(...entries.map((entry) => entry.row).reverse());
+	grid.hidden = false;
+	// An empty library says so beside the grid; the first card ends that.
+	const empty = grid.nextElementSibling;
+	if (empty?.classList.contains("admin-empty")) empty.hidden = true;
+	return entries;
+}
+
+/** An uploaded file's card leads to its page and says it is being prepared, until the page learns more. */
+export function settleUploadCard(entry, media, text) {
+	entry.progress.remove();
+	entry.link.href = `/media/${media.id}`;
+	entry.row.dataset.mediaId = media.id;
+	entry.row.dataset.mediaPending = media.id;
+	const state = entry.row.ownerDocument.createElement("p");
+	state.className = "admin-meta";
+	state.setAttribute("role", "status");
+	state.dataset.mediaState = "";
+	state.textContent = text;
+	entry.row.append(state);
+}
+
 function failUploadRow(entry, message) {
 	entry.progress.remove();
 	entry.thumbnail.textContent = "!";
+	entry.row.dataset.mediaCard &&= "failed";
 	const note = entry.row.ownerDocument.createElement("small");
 	note.className = "admin-field__error";
 	note.textContent = message;
@@ -272,6 +335,7 @@ export function showPreparation(row, item) {
 			state.className = "admin-field__error";
 		}
 		if (thumbnail) thumbnail.textContent = "!";
+		row.dataset.mediaCard &&= "failed";
 		// A file that could not be prepared needs no description.
 		for (const node of row.parentElement
 			?.closest("[data-reference-control]")
@@ -306,6 +370,29 @@ export function showPreparation(row, item) {
 				"[data-video-frame-fallback]",
 			);
 			if (fallback) fallback.hidden = true;
+		}
+	}
+	row.dataset.mediaCard &&= "ready";
+	if (row.dataset.mediaKind === "video") {
+		// A library card of a ready video shows its frame, or the play sign, and how long it lasts.
+		const shown = row.querySelector(".admin-thumbnail");
+		if (shown && !item.thumbnail) {
+			// The play sign sits where the frame will be, as on a card the server draws.
+			shown.className = "admin-thumbnail admin-video-thumbnail";
+			shown.textContent = "▶";
+		}
+		if (shown && item.duration) {
+			const document = row.ownerDocument;
+			const picture = document.createElement("span");
+			picture.className = "admin-media-card__picture";
+			const duration = document.createElement("small");
+			duration.className = "admin-media-card__duration";
+			const kind = document.createElement("span");
+			kind.className = "admin-visually-hidden";
+			kind.textContent = `${item.kind ?? ""}, `;
+			duration.append(kind, item.duration);
+			shown.replaceWith(picture);
+			picture.append(shown, duration);
 		}
 	}
 	if (!item.thumbnail && thumbnail && row.dataset.videoRow === "video") {
@@ -455,6 +542,22 @@ export async function recordFor(panel, owner) {
 	return Boolean(panel.dataset.recordId);
 }
 
+/**
+ * The Mediateca's upload sends to the owner chosen under "Belongs to": the website, or an entry
+ * named as type/id/revision. Each owner has its own video allowance.
+ */
+export function chooseLibraryOwner(panel) {
+	const select = panel.querySelector("[data-media-upload-owner]");
+	const option = select?.selectedOptions?.[0];
+	if (!option) return;
+	const [type = "", id = "", revision = ""] =
+		option.value === "website" ? [] : option.value.split("/");
+	panel.dataset.recordType = type;
+	panel.dataset.recordId = id;
+	panel.dataset.recordRevision = revision;
+	panel.dataset.videoMaxBytes = option.dataset.videoMaxBytes ?? "0";
+}
+
 /** The poster's file name: the video's own name with the poster's ending. */
 function posterName(name) {
 	return `${name.replace(/\.[a-z0-9]+$/i, "")}-poster.jpg`;
@@ -469,9 +572,24 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 	const status = panel.querySelector("[data-media-upload-status]");
 	const nativeButton = panel.querySelector("[data-native-upload-start]");
 	const owner = panel.closest("[data-editorial-form]") ?? panel;
+	const library = panel.hasAttribute("data-library-upload");
 	const t = messages(panel);
-	// Only the record's library upload has cards of its own; a field's images are described in their rows.
+	// Only a library upload (a record's or the Mediateca's) has cards of its own; a field's images are described in their rows.
 	const descriptions = mountMediaDescriptions(panel);
+	if (library) {
+		// The form's own submission becomes the resumable upload, which also says how far each file is.
+		panel.addEventListener("submit", (event) => {
+			event.preventDefault();
+			button.click();
+		});
+		// An uploaded image's description card shows the image once its card is ready.
+		document
+			.querySelector("[data-media-upload-cards]")
+			?.addEventListener("change", (event) => {
+				const id = event.target?.dataset?.mediaId;
+				if (id) descriptions.ready(id);
+			});
+	}
 	if (nativeButton) nativeButton.hidden = true;
 	const chooseButtons = [...panel.querySelectorAll("[data-media-upload-choose]")];
 	const disclosure = panel.closest(".admin-picker__upload");
@@ -533,12 +651,14 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 		const files = [...input.files];
 		if (files.length > 8) return refuse(t("upload.limit"));
 		if (files.length === 0) return refuse(t("upload.select"));
+		if (library) chooseLibraryOwner(panel);
 		for (const file of files) {
 			const maximum = uploadFileMaximum(file, panel.dataset);
 			const accepted = sessionStorage.getItem(
 				`${storageKey(panel.dataset.recordId, file)}:accepted`,
 			);
-			if (!accepted && file.size > maximum)
+			// An owner that takes no videos at all is explained by the server in its own words.
+			if (!accepted && maximum > 0 && file.size > maximum)
 				return refuse(
 					t("upload.too_large", {
 						name: file.name,
@@ -577,8 +697,9 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 					}),
 				);
 		}
-		// Only now, with files that fit, does a new record get kept for them.
-		if (!(await recordFor(panel, owner))) return refuse(t("upload.record_failed"));
+		// Only now, with files that fit, does a new record get kept for them. The Mediateca names its owner.
+		if (!library && !(await recordFor(panel, owner)))
+			return refuse(t("upload.record_failed"));
 		const starts = [
 			...owner.querySelectorAll(
 				"[data-media-upload-start], [data-media-upload-choose]",
@@ -586,7 +707,14 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 		];
 		for (const start of starts) start.disabled = true;
 		input.disabled = true;
-		const rows = choose ? uploadRows(panel, files) : null;
+		const rows = choose
+			? uploadRows(panel, files)
+			: library
+				? uploadCards(panel, files)
+				: null;
+		// Cards ask the page where their files stand, as rows of a field do.
+		const cards = library && rows !== null;
+		let settled = 0;
 		// The rows show progress; the status line still narrates it to assistive technology.
 		status.classList.toggle("admin-visually-hidden", rows !== null);
 		status.classList.remove("admin-field__error");
@@ -615,7 +743,7 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 					return completed;
 				},
 				wait: async (jobId, onStatus) => {
-					if (panel.dataset.uploadField) return false;
+					if (panel.dataset.uploadField || cards) return false;
 					const ready = await waitForJob(
 						jobId,
 						onStatus,
@@ -631,8 +759,15 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 						name: file.name,
 					});
 				},
-				onQueued: ({ queuedCount, total, completed }) => {
+				onQueued: ({ index, queuedCount, total, completed }) => {
 					if (panel.dataset.uploadField) sessions.push(completed.upload.id);
+					if (cards)
+						settleUploadCard(
+							rows[index],
+							completed.media,
+							panel.dataset.pendingText ?? "",
+						);
+					settled += 1;
 					status.textContent = t("upload.queued", { count: queuedCount, total });
 				},
 				onProcessing: ({ total, readyCount, jobStatus }) => {
@@ -647,8 +782,8 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 				? t.plural("upload.prepared", files.length)
 				: t.plural("upload.pending", files.length);
 			input.value = "";
-			// Without a round trip to a page that asks, this page asks for what remains.
-			if (!submitUploadSelection(panel, sessions) && panel.dataset.mediaWake)
+			// Without a round trip to a page that asks, this page asks for what remains; cards always ask.
+			if (!submitUploadSelection(panel, sessions) && (panel.dataset.mediaWake || cards))
 				watchPreparation(document);
 		} catch (error) {
 			// A dropped connection is a TypeError in the browser's own words; the server explains the rest.
@@ -658,8 +793,9 @@ for (const panel of globalThis.document?.querySelectorAll("[data-media-upload]")
 					: t("upload.failed");
 			status.textContent = rows ? `${reason} ${t("upload.again")}` : reason;
 			// Files that did not finish say so in their own row; finished ones still join the field.
-			for (const entry of rows?.slice(sessions.length) ?? [])
+			for (const entry of rows?.slice(cards ? settled : sessions.length) ?? [])
 				failUploadRow(entry, `${reason} ${t("upload.again")}`);
+			if (cards && settled > 0) watchPreparation(document);
 			submitUploadSelection(panel, sessions, true);
 		} finally {
 			owner.removeAttribute("data-upload-busy");

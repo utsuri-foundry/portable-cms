@@ -381,6 +381,26 @@ final class ProfilePreviewCompiler implements PreparedPreviewCompiler
         return new PreviewBuild($artifacts, $result->placed);
     }
 
+    /**
+     * One prepared file as the frozen snapshot carries it, owned by a record or by the website (null).
+     * A video's duration and sound are read from its checksum-verified prepared bytes.
+     * @return array<string, mixed>
+     */
+    private function frozenMedia(PreviewMedia $asset, ?string $ownerRecordId, \Utsuri\PortableCms\Conventional\Compiler\SnapshotLanguages $languages): array
+    {
+        $video = [];
+        if (str_starts_with($asset->mime, 'video/')) {
+            $source = new \Utsuri\PortableCms\Conventional\Compiler\FrozenMedia($asset->id, $ownerRecordId, 'prepared_video', $asset->mime, $asset->byteSize, $asset->checksum, $asset->width, $asset->height);
+            $path = (new FilesystemMediaSource($this->mediaRoot, privateDerivatives: true))->file($source);
+            $facts = \Utsuri\PortableCms\Conventional\Media\PreencodedVideoProcessor::inspectFile($path, $asset->mime, $asset->byteSize);
+            if ($facts['width'] !== $asset->width || $facts['height'] !== $asset->height) {
+                throw new \InvalidArgumentException('Prepared video geometry changed');
+            }
+            $video = ['durationMilliseconds' => $facts['durationMilliseconds'], 'hasAudio' => $facts['hasAudio']];
+        }
+        return ['id' => $asset->id, 'ownerRecordId' => $ownerRecordId, ...$video, 'variant' => str_starts_with($asset->mime, 'video/') ? 'prepared_video' : 'display_960_webp', 'mime' => $asset->mime, 'byteSize' => $asset->byteSize, 'sha256' => $asset->checksum, 'width' => $asset->width, 'height' => $asset->height, 'focalPoint' => $asset->focalPoint->document(), 'text' => $languages->mediaText(($asset->text ?? \Utsuri\PortableCms\Conventional\Media\MediaText::from())->document()), 'widths' => array_map(static fn(\Utsuri\PortableCms\Conventional\Media\RasterImageWidth $width): array => $width->document(), $asset->widths)];
+    }
+
     public function freeze(PreviewSnapshot $snapshot): FrozenSnapshot
     {
         if ($snapshot->profileChecksum !== $this->package->checksum) {
@@ -420,21 +440,11 @@ final class ProfilePreviewCompiler implements PreparedPreviewCompiler
             }
             $records[] = ['id' => $record->id, 'typeId' => $record->typeId, 'workflowState' => $record->workflowState, 'revisionId' => $record->revisionId, 'revisionNumber' => $record->revisionNumber, 'body' => $type === null ? $record->body : $languages->record($type, $record->body), 'relationships' => $relations];
             foreach ($record->media as $asset) {
-                $video = [];
-                if (str_starts_with($asset->mime, 'video/')) {
-                    $source = new \Utsuri\PortableCms\Conventional\Compiler\FrozenMedia($asset->id, $record->id, 'prepared_video', $asset->mime, $asset->byteSize, $asset->checksum, $asset->width, $asset->height);
-                    $path = (new FilesystemMediaSource($this->mediaRoot, privateDerivatives: true))->file($source);
-                    $facts = \Utsuri\PortableCms\Conventional\Media\PreencodedVideoProcessor::inspectFile($path, $asset->mime, $asset->byteSize);
-                    if ($facts['width'] !== $asset->width || $facts['height'] !== $asset->height) {
-                        throw new \InvalidArgumentException('Prepared video geometry changed');
-                    }
-                    $video = ['durationMilliseconds' => $facts['durationMilliseconds'], 'hasAudio' => $facts['hasAudio']];
-                }
-                $media[] = ['id' => $asset->id, 'ownerRecordId' => $record->id, ...$video, 'variant' => str_starts_with($asset->mime, 'video/') ? 'prepared_video' : 'display_960_webp', 'mime' => $asset->mime, 'byteSize' => $asset->byteSize, 'sha256' => $asset->checksum, 'width' => $asset->width, 'height' => $asset->height, 'focalPoint' => $asset->focalPoint->document(), 'text' => $languages->mediaText(($asset->text ?? \Utsuri\PortableCms\Conventional\Media\MediaText::from())->document()), 'widths' => array_map(static fn(\Utsuri\PortableCms\Conventional\Media\RasterImageWidth $width): array => $width->document(), $asset->widths)];
+                $media[] = $this->frozenMedia($asset, $record->id, $languages);
             }
         }
         foreach ($snapshot->websiteMedia as $asset) {
-            $media[] = ['id' => $asset->id, 'ownerRecordId' => null, 'variant' => 'display_960_webp', 'mime' => $asset->mime, 'byteSize' => $asset->byteSize, 'sha256' => $asset->checksum, 'width' => $asset->width, 'height' => $asset->height, 'focalPoint' => $asset->focalPoint->document(), 'text' => $languages->mediaText(($asset->text ?? \Utsuri\PortableCms\Conventional\Media\MediaText::from())->document()), 'widths' => array_map(static fn(\Utsuri\PortableCms\Conventional\Media\RasterImageWidth $width): array => $width->document(), $asset->widths)];
+            $media[] = $this->frozenMedia($asset, null, $languages);
         }
         $document = [
             'formatVersion' => 1,

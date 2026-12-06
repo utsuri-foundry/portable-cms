@@ -453,15 +453,6 @@ final class IdentityApplication
             if (!$session->editorial() || $session->userId === null || $this->mutationRejection($request, $session) !== null) {
                 return $this->withSessionCookies(new Response(403, Pages::error(403, $correlationId, $t)), $session);
             }
-            // The website's own files are images. A video chosen for it goes back to the Mediateca's
-            // upload form, which says where videos are uploaded; nothing is received.
-            if ($libraryUploadRoute && $nativeMatch[2] === null && \Utsuri\PortableCms\Conventional\Media\MediaContract::profileVideoEnabled($profile)) {
-                foreach ($request->files as $file) {
-                    if (str_starts_with($file->mime, 'video/')) {
-                        return $this->withSessionCookies(Response::redirect('/media?refused=video#media-upload'), $session);
-                    }
-                }
-            }
             try {
                 $response = \Utsuri\PortableCms\Conventional\Media\NativeUploadHttp::handle(
                     $request,
@@ -803,27 +794,34 @@ final class IdentityApplication
             throw new UploadFailure('content_type_required', 415, 'upload.error.upload_creation_requires_json');
         }
         $body = $request->jsonBody();
-        $allowedKeys = ['formatVersion', 'expectedRevision', 'filename', 'declaredType', 'byteSize', 'clientUploadId'];
+        $website = $route['recordId'] === null;
+        // The website has no revision to expect; a record upload names the one it started from.
+        $allowedKeys = ['formatVersion', ...($website ? [] : ['expectedRevision']), 'filename', 'declaredType', 'byteSize', 'clientUploadId'];
         $receivedKeys = array_keys($body);
         sort($allowedKeys, SORT_STRING);
         sort($receivedKeys, SORT_STRING);
         if ($receivedKeys !== $allowedKeys) {
             throw new UploadFailure('invalid_upload_intent', 422, 'upload.error.the_upload_request_is_invalid');
         }
-        foreach (['formatVersion', 'expectedRevision', 'filename', 'declaredType', 'byteSize', 'clientUploadId'] as $key) {
+        foreach ($allowedKeys as $key) {
             if (!array_key_exists($key, $body)) {
                 throw new UploadFailure('invalid_upload_intent', 422, 'upload.error.the_upload_request_is_incomplete');
             }
         }
         if (
             $body['formatVersion'] !== 1
-            || !is_int($body['expectedRevision'])
+            || (!$website && !is_int($body['expectedRevision']))
             || !is_string($body['filename'])
             || !is_string($body['declaredType'])
             || !is_int($body['byteSize'])
             || !is_string($body['clientUploadId'])
         ) {
             throw new UploadFailure('invalid_upload_intent', 422, 'upload.error.the_upload_request_is_invalid');
+        }
+        if ($website) {
+            $upload = $this->mediaUploads?->createWebsite($body['filename'], $body['declaredType'], $body['byteSize'], $body['clientUploadId'], $actorUserId)
+                ?? throw new \RuntimeException('Media upload service is unavailable');
+            return Response::json(['upload' => $upload->publicValue()], 201);
         }
         $ownerType = $this->profile?->type((string) $route['typeId']);
         if ($ownerType === null || $ownerType->kind !== 'collection') {
@@ -927,6 +925,10 @@ final class IdentityApplication
     /** @return array{kind: 'create'|'status'|'part'|'complete'|'abort', typeId: string|null, recordId: string|null, sessionId: string|null, partNumber: int|null}|null */
     private function mediaRoute(string $method, string $path): ?array
     {
+        // The website's own upload names no record.
+        if ($method === 'POST' && $path === '/api/media-uploads') {
+            return ['kind' => 'create', 'typeId' => null, 'recordId' => null, 'sessionId' => null, 'partNumber' => null];
+        }
         if (
             $method === 'POST'
             && preg_match('#\A/api/records/([a-z][a-z0-9]*(?:[-_][a-z0-9]+)*)/([a-f0-9]{32})/media-uploads\z#', $path, $match) === 1

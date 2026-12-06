@@ -58,11 +58,12 @@ final class MediaUploadService
     {
         $website = $recordId === null;
         $maximum = $this->videoUploads->maximumBytes;
-        if ($this->profile !== null && $typeId !== null) {
-            $maximum = min($maximum, MediaContract::videoFieldMaximum($this->profile->type($typeId)->fields ?? []));
+        if ($this->profile !== null) {
+            // A record's upload can serve any video field of its type; the website's, any video field of the profile.
+            $maximum = min($maximum, $typeId === null ? MediaContract::websiteVideoMaximum($this->profile) : MediaContract::videoFieldMaximum($this->profile->type($typeId)->fields ?? []));
         }
         // An acknowledged session retains its original size even if its parts consume qualification headroom.
-        $intent = MediaContract::uploadIntent($filename, $declaredType, $byteSize, !$website && $this->videoEnabled && PreencodedVideoProcessor::available(), VideoSupport::MAX_BYTES);
+        $intent = MediaContract::uploadIntent($filename, $declaredType, $byteSize, $this->videoEnabled && PreencodedVideoProcessor::available(), VideoSupport::MAX_BYTES);
         $clientUploadId = MediaContract::clientUploadId($clientUploadId);
         $owner = $recordId === null ? null : $this->repository->ownerRecord($recordId);
         if (!$website && ($owner === null || $owner['typeId'] !== $typeId)) {
@@ -91,7 +92,7 @@ final class MediaUploadService
         if (!$website && $owner['revisionNumber'] !== $expectedRevision) {
             throw new UploadFailure('revision_conflict', 409, 'upload.error.the_record_changed_before_the_upload_started');
         }
-        MediaContract::uploadIntent($filename, $declaredType, $byteSize, !$website && $this->videoEnabled && $maximum > 0 && PreencodedVideoProcessor::available(), $maximum);
+        MediaContract::uploadIntent($filename, $declaredType, $byteSize, $this->videoEnabled && $maximum > 0 && PreencodedVideoProcessor::available(), $maximum);
         $this->storage->assertHeadroom($intent['byteSize'], str_starts_with($declaredType, 'video/'));
         $partCount = (int) ceil($intent['byteSize'] / MediaContract::PART_BYTES);
         $id = bin2hex($this->random->bytes(16));

@@ -206,17 +206,39 @@ try {
     assertSameValue(0, (int) $pdo->query("SELECT (SELECT COUNT(*) FROM cms_record_revisions WHERE record_id = '{$a->id}') + (SELECT COUNT(*) FROM cms_ai_jobs WHERE record_id = '{$a->id}') + (SELECT COUNT(*) FROM cms_media_upload_sessions WHERE owner_record_id = '{$a->id}')")->fetchColumn(), 'its history, assistant requests and receipts are gone');
     assertSameValue(null, $library->find($onlyA), 'its own unused file is deleted');
     assertTrueValue(!file_exists($state . '/media/derivatives/' . $onlyA), 'with its private bytes');
-    assertSameValue([null, null, $b->id], [$library->find($shared)?->ownerRecordId, $library->find($poster)?->ownerRecordId, $library->find($video)?->ownerRecordId], 'images used elsewhere belong to the website; the video belongs to the film that uses it');
-    assertSameValue(0, (int) $pdo->query("SELECT COUNT(*) FROM cms_media_upload_sessions WHERE media_id IN ('{$shared}', '{$poster}') AND (owner_record_id IS NOT NULL OR initial_record_revision IS NOT NULL)")->fetchColumn(), 'kept images\' receipts follow them to the website');
-    assertSameValue($b->id, $pdo->query("SELECT owner_record_id FROM cms_media_upload_sessions WHERE media_id = '{$video}'")->fetchColumn(), 'the kept video\'s receipt follows it to Film B');
+    assertSameValue([null, null, null], [$library->find($shared)?->ownerRecordId, $library->find($poster)?->ownerRecordId, $library->find($video)?->ownerRecordId], 'images and the video used elsewhere belong to the website; no other film is made to own them');
+    assertSameValue(0, (int) $pdo->query("SELECT COUNT(*) FROM cms_media_upload_sessions WHERE media_id IN ('{$shared}', '{$poster}', '{$video}') AND (owner_record_id IS NOT NULL OR initial_record_revision IS NOT NULL)")->fetchColumn(), 'kept files\' receipts follow them to the website');
+    assertSameValue([[$b->id, 'trailer']], array_map(static fn($use): array => [$use->recordId, $use->fieldId], $library->uses([$video])[$video]), 'Film B still uses the video');
     $audit = json_decode((string) $pdo->query("SELECT metadata_json FROM cms_audit_events WHERE event_type = 'archived_record_deleted'")->fetchColumn(), true, 8, JSON_THROW_ON_ERROR);
     assertSameValue([[$onlyA], 1, 1], [$audit['deletedMediaIds'], $audit['cancelledUploads'], $audit['assistanceRequests']], 'the deletion is audited with what went');
+    $keptAudit = array_column($audit['keptMedia'], 'ownerRecordId', 'mediaId');
+    ksort($keptAudit);
+    $expectedAudit = array_fill_keys($expectedKeeps, null);
+    ksort($expectedAudit);
+    assertSameValue($expectedAudit, $keptAudit, 'the audit says every kept file went to the website');
     assertSameValue(3, (int) $pdo->query("SELECT COUNT(*) FROM cms_audit_events WHERE event_type = 'media_deleted'")->fetchColumn(), 'its file is audited as deleted too');
+
+    // The website's own video: deleted like an image when nothing uses it, kept with its uses when something does.
+    $loop = mediaDeletionUpload($uploads, $content, null, 'Website loop.webm', 'video/webm', (string) file_get_contents($root . '/tests/fixtures/video/prepared.webm'), $actor);
+    $runner->runBounded('media-deletion-website-video', 4, 60);
+    $prepared = $library->find($loop);
+    assertSameValue([null, 'ready', 'prepared-video'], [$prepared?->ownerRecordId, $prepared?->status, $prepared?->thumbnail?->variant], 'the website video is prepared by the ordinary queue');
+    $frameKey = $state . '/media/video-frames/' . $loop . '-' . $prepared->thumbnail->checksum . '.webp';
+    mkdir(dirname($frameKey), 0700, true);
+    file_put_contents($frameKey, 'cached frame');
+    $loopOriginal = (string) $pdo->query("SELECT original_key FROM cms_media WHERE id = '{$loop}'")->fetchColumn();
+    $result = $library->delete([$loop, $video], $actor);
+    assertSameValue([$loop], array_map(static fn($removed): string => $removed->id, $result->removed), 'the unused website video is deleted');
+    assertSameValue('used', $result->kept[$video] ?? null, 'the website video Film B uses is kept, with the reason');
+    assertSameValue(0, (int) $pdo->query("SELECT (SELECT COUNT(*) FROM cms_media WHERE id = '{$loop}') + (SELECT COUNT(*) FROM cms_media_derivatives WHERE media_id = '{$loop}') + (SELECT COUNT(*) FROM cms_media_upload_sessions WHERE media_id = '{$loop}')")->fetchColumn(), 'its rows and receipt are gone');
+    assertTrueValue(!file_exists($state . '/media/derivatives/' . $loop) && !file_exists($state . '/media/' . dirname($loopOriginal)) && !file_exists($frameKey), 'its original, prepared video and cached frame are gone');
+    assertSameValue(4, (int) $pdo->query("SELECT COUNT(*) FROM cms_audit_events WHERE event_type = 'media_deleted'")->fetchColumn(), 'and its deletion is audited');
 
     // Export, backup and restore planning accept what deletion leaves behind.
     $export = (new MariaDbExportRepository($pdo, $profile->designRegistries))->create(bin2hex($random->bytes(16)), bin2hex($random->bytes(16)), $actor, $profile->id, $profile->version, $profile->locales, $clock->now());
     $exported = array_column($export->document['media'], 'id');
     assertTrueValue(!in_array($old, $exported, true) && !in_array($onlyA, $exported, true) && in_array($video, $exported, true), 'the export carries only the remaining files');
+    assertSameValue(null, array_column($export->document['media'], 'ownerRecordId', 'id')[$video], 'the export carries the website-owned video without a record');
     $normalized = new NormalizedExport($export->document);
     $restorePlan = new RestorePlan($normalized, hash('sha256', $normalized->json()), $package, $clock, $random);
     assertSameValue(count($export->document['revisions']), $restorePlan->report()['revisions'], 'a restore accepts the old revision that names a deleted file');
@@ -225,7 +247,7 @@ try {
     $backup->capture($state . '/database-backup');
     $backup->restore($state . '/database-backup', replace: true);
     assertSameValue($fingerprint, $backup->fingerprint(), 'the PHP-only database backup restores exactly after deletions');
-    printf("PASS media deletion: used rule across fields, ready versions and Website settings; busy files; unused files with widths, receipts, jobs and originals deleted and audited; archived film deletion with references named, own files deleted, images to the website, the video to the film that uses it, uploads and assistant requests cancelled; export, restore plan and backup after deletion.\n");
+    printf("PASS media deletion: used rule across fields, ready versions and Website settings; busy files; unused files with widths, receipts, jobs and originals deleted and audited; archived film deletion with references named, own files deleted, images and the video to the website, an unused website video deleted with its frame, uploads and assistant requests cancelled; export, restore plan and backup after deletion.\n");
 } finally {
     RestoreTestFixture::remove($state);
 }

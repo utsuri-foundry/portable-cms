@@ -167,7 +167,7 @@ final readonly class PreviewSnapshot
      * @param list<PreviewRecord> $records
      * @param list<string> $preparationLocales Languages among $locales drawn for review only.
      * @param list<array{key: string, locale: string, text: string}> $wording The installation's site wording in $locales where it differs from the profile's defaults.
-     * @param list<PreviewMedia> $websiteMedia Prepared images without an owning record.
+     * @param list<PreviewMedia> $websiteMedia Prepared images and videos without an owning record.
      */
     public function __construct(
         public string $profileId,
@@ -227,7 +227,7 @@ final readonly class PreviewSnapshot
             throw new \InvalidArgumentException('Preview website media is invalid');
         }
         foreach ($websiteMedia as $asset) {
-            if (!$asset instanceof PreviewMedia || !str_starts_with($asset->mime, 'image/')) {
+            if (!$asset instanceof PreviewMedia || (!str_starts_with($asset->mime, 'image/') && !in_array($asset->mime, ['video/mp4', 'video/webm'], true))) {
                 throw new \InvalidArgumentException('Preview website media is invalid');
             }
         }
