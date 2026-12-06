@@ -5,6 +5,55 @@ Engine versions come from `ProfileManifest::ENGINE_VERSION`. See the
 This changelog starts at the first version that covers the changes accumulated
 after 0.1.2; older commits are not assigned invented release versions.
 
+## 0.20.0
+
+The website owns videos as it owns images.
+
+- Mediateca: **The website** under "Belongs to" takes prepared MP4 and WebM
+  videos as well as images, under the installation's video upload policy: the
+  `preencoded_video` capability and a size up to the qualified host ceiling and
+  the greatest `maximumBytes` of any video field in the profile (a profile with
+  no video field offers the website none). The rule line says both allowances.
+  With scripts the files go in the same resumable 5 MiB parts as a field upload;
+  each is a card at the top of the library's first page with its progress, then
+  "Being prepared…", then ready or failed, learnt by itself as a field's rows
+  learn it; uploaded images open their description cards under the form. The
+  native form remains the fallback. The library has no field, so no first-frame
+  poster is made there.
+- Library cards of ready videos show their length over the frame (or the play
+  sign until the browser has drawn a frame), and nothing else.
+- Video fields: a website video is offered in **Choose from library** like any
+  other, one activation. A video that breaks the field's duration, size,
+  dimension or sound rule is listed with the measured value and the field's
+  plain message, not offered; save, Publish, freezing and restore still check
+  each field's limits.
+- **Keep for website** applies to prepared videos as to prepared images
+  (administrators, same revision check and audit). Deleting an archived entry
+  now passes its files used elsewhere to the website, videos included, with
+  their upload receipts; a video no longer passes to the first record that uses
+  it. A website video nothing uses is deleted like an image, with its prepared
+  file and cached frame; a used one lists its pages.
+- The refusal of a video for the website (`media.upload.video_elsewhere`, since
+  0.15.13) is gone.
+- API: `POST /api/media-uploads` creates a website upload (the record upload's
+  body without `expectedRevision`); parts, completion and status are the
+  existing routes. `/media/status` answers a ready video's `kind` and
+  `duration`.
+- Migration `0034-website-owned-videos`: the website-ownership check
+  constraints of media and upload sessions take `video/mp4` and `video/webm`
+  besides raster images. Every other ownership rule is unchanged.
+- Export, restore and backups: no schema or `formatVersion` change. Normalized
+  exports (v1 and v2) accept a null owner for MP4 and WebM media; an export
+  holding a website video needs engine 0.20.0 or later to restore. Frozen
+  snapshots and previews carry website videos with their measured duration and
+  sound. The PHP database backup and the upgrade backup (write-once media
+  referenced by inventory) carry them like any file. Existing-installation
+  import plans a website video for the website and blocks it with
+  `prepared_video_import_not_supported`, as every prepared video.
+- Interface messages: `media.upload.video_elsewhere` and
+  `website_media.image_required` are removed; `website_media.prepared_required`
+  is new; `media.upload.rule_video` now takes `{images}` and `{videos}`;
+  `website_media.keep_help` speaks of a file.
 ## 0.19.0
 
 Tags and other taxonomy terms are found, reused and created in the record's own
